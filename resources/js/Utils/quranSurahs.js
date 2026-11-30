@@ -114,3 +114,248 @@ export const QURAN_SURAHS = [
     { no: 113, name: 'Al-Falaq', verses: 5, juz: 30 },
     { no: 114, name: 'An-Nas', verses: 6, juz: 30 },
 ];
+
+export const QURAN_JUZ_BOUNDARIES = [
+    { juz: 1, startSurah: 1, startAyat: 1, endSurah: 2, endAyat: 141 },
+    { juz: 2, startSurah: 2, startAyat: 142, endSurah: 2, endAyat: 252 },
+    { juz: 3, startSurah: 2, startAyat: 253, endSurah: 3, endAyat: 92 },
+    { juz: 4, startSurah: 3, startAyat: 93, endSurah: 4, endAyat: 23 },
+    { juz: 5, startSurah: 4, startAyat: 24, endSurah: 4, endAyat: 147 },
+    { juz: 6, startSurah: 4, startAyat: 148, endSurah: 5, endAyat: 81 },
+    { juz: 7, startSurah: 5, startAyat: 82, endSurah: 6, endAyat: 110 },
+    { juz: 8, startSurah: 6, startAyat: 111, endSurah: 7, endAyat: 87 },
+    { juz: 9, startSurah: 7, startAyat: 88, endSurah: 8, endAyat: 40 },
+    { juz: 10, startSurah: 8, startAyat: 41, endSurah: 9, endAyat: 92 },
+    { juz: 11, startSurah: 9, startAyat: 93, endSurah: 11, endAyat: 5 },
+    { juz: 12, startSurah: 11, startAyat: 6, endSurah: 12, endAyat: 52 },
+    { juz: 13, startSurah: 12, startAyat: 53, endSurah: 14, endAyat: 52 },
+    { juz: 14, startSurah: 15, startAyat: 1, endSurah: 16, endAyat: 128 },
+    { juz: 15, startSurah: 17, startAyat: 1, endSurah: 18, endAyat: 74 },
+    { juz: 16, startSurah: 18, startAyat: 75, endSurah: 20, endAyat: 135 },
+    { juz: 17, startSurah: 21, startAyat: 1, endSurah: 22, endAyat: 78 },
+    { juz: 18, startSurah: 23, startAyat: 1, endSurah: 25, endAyat: 20 },
+    { juz: 19, startSurah: 25, startAyat: 21, endSurah: 27, endAyat: 55 },
+    { juz: 20, startSurah: 27, startAyat: 56, endSurah: 29, endAyat: 45 },
+    { juz: 21, startSurah: 29, startAyat: 46, endSurah: 33, endAyat: 30 },
+    { juz: 22, startSurah: 33, startAyat: 31, endSurah: 36, endAyat: 27 },
+    { juz: 23, startSurah: 36, startAyat: 28, endSurah: 39, endAyat: 31 },
+    { juz: 24, startSurah: 39, startAyat: 32, endSurah: 41, endAyat: 46 },
+    { juz: 25, startSurah: 41, startAyat: 47, endSurah: 45, endAyat: 37 },
+    { juz: 26, startSurah: 46, startAyat: 1, endSurah: 51, endAyat: 30 },
+    { juz: 27, startSurah: 51, startAyat: 31, endSurah: 57, endAyat: 29 },
+    { juz: 28, startSurah: 58, startAyat: 1, endSurah: 66, endAyat: 12 },
+    { juz: 29, startSurah: 67, startAyat: 1, endSurah: 77, endAyat: 50 },
+    { juz: 30, startSurah: 78, startAyat: 1, endSurah: 114, endAyat: 6 },
+];
+
+const SURAH_BY_NO = new Map(QURAN_SURAHS.map((s) => [s.no, s]));
+const SURAH_BY_NAME = new Map(QURAN_SURAHS.map((s) => [s.name.toLowerCase(), s]));
+
+export function getSurahByName(name) {
+    if (!name) return null;
+    return SURAH_BY_NAME.get(String(name).trim().toLowerCase()) || null;
+}
+
+export function getNextSurahStart(latest) {
+    if (!latest) {
+        return { surah: 'An-Naba', ayat: '', juz: 30 };
+    }
+
+    const lastName = latest.surah_selesai || latest.surah_mulai || 'An-Naba';
+    const lastSurah = getSurahByName(lastName);
+    const lastAyat = latest.ayat_selesai ? Number(latest.ayat_selesai) : null;
+
+    if (lastSurah && lastAyat && lastAyat >= lastSurah.verses) {
+        const nextSurah = SURAH_BY_NO.get(lastSurah.no + 1) || lastSurah;
+        return {
+            surah: nextSurah.name,
+            ayat: 1,
+            juz: nextSurah.juz,
+        };
+    }
+
+    return {
+        surah: lastName,
+        ayat: lastAyat ? lastAyat + 1 : '',
+        juz: latest.juz || lastSurah?.juz || 30,
+    };
+}
+
+/**
+ * Hitung daftar surah beserta rentang ayat yang tercakup oleh 1 setoran.
+ */
+export function getEntrySurahSpans(entry) {
+    if (!entry || entry.hadir === false) return [];
+    const startSurah = getSurahByName(entry.surah_mulai);
+    if (!startSurah) return [];
+
+    const endSurah = getSurahByName(entry.surah_selesai) || startSurah;
+    const rawAyatMulai = entry.ayat_mulai ? Number(entry.ayat_mulai) : 1;
+    const rawAyatSelesai = entry.ayat_selesai ? Number(entry.ayat_selesai) : endSurah.verses;
+
+    if (startSurah.no === endSurah.no) {
+        const a1 = Math.max(1, Math.min(startSurah.verses, rawAyatMulai));
+        const a2 = Math.max(1, Math.min(startSurah.verses, rawAyatSelesai));
+        const lo = Math.min(a1, a2);
+        const hi = Math.max(a1, a2);
+        return [
+            {
+                surah: startSurah,
+                ayatStart: lo,
+                ayatEnd: hi,
+                isComplete: lo <= 1 && hi >= startSurah.verses,
+            },
+        ];
+    }
+
+    const spans = [];
+    const step = startSurah.no < endSurah.no ? 1 : -1;
+
+    for (let no = startSurah.no; step > 0 ? no <= endSurah.no : no >= endSurah.no; no += step) {
+        const surah = SURAH_BY_NO.get(no);
+        if (!surah) continue;
+
+        let a1 = 1;
+        let a2 = surah.verses;
+
+        if (no === startSurah.no) {
+            a1 = Math.max(1, Math.min(surah.verses, rawAyatMulai));
+            a2 = surah.verses;
+        } else if (no === endSurah.no) {
+            a1 = 1;
+            a2 = Math.max(1, Math.min(surah.verses, rawAyatSelesai));
+        }
+
+        const lo = Math.min(a1, a2);
+        const hi = Math.max(a1, a2);
+
+        spans.push({
+            surah,
+            ayatStart: lo,
+            ayatEnd: hi,
+            isComplete: lo <= 1 && hi >= surah.verses,
+        });
+    }
+
+    return spans;
+}
+
+function mergeIntervals(intervals) {
+    if (!intervals || intervals.length === 0) return [];
+    const sorted = [...intervals].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const merged = [[sorted[0][0], sorted[0][1]]];
+
+    for (let i = 1; i < sorted.length; i++) {
+        const [start, end] = sorted[i];
+        const last = merged[merged.length - 1];
+        if (start <= last[1] + 1) {
+            last[1] = Math.max(last[1], end);
+        } else {
+            merged.push([start, end]);
+        }
+    }
+
+    return merged;
+}
+
+function countOverlapInRange(mergedIntervals, reqStart, reqEnd) {
+    if (!mergedIntervals || mergedIntervals.length === 0) return 0;
+    let covered = 0;
+
+    for (const [s, e] of mergedIntervals) {
+        const lo = Math.max(reqStart, s);
+        const hi = Math.min(reqEnd, e);
+        if (lo <= hi) {
+            covered += hi - lo + 1;
+        }
+    }
+
+    return covered;
+}
+
+/**
+ * Bangun rekap progres per Juz (1..30) beserta daftar surah yang tercentang selesai.
+ */
+export function buildJuzChecklist(entries) {
+    const intervalsBySurah = new Map();
+
+    (entries || []).forEach((entry) => {
+        if (!entry?.hadir) return;
+        const spans = getEntrySurahSpans(entry);
+        spans.forEach(({ surah, ayatStart, ayatEnd }) => {
+            if (!intervalsBySurah.has(surah.no)) {
+                intervalsBySurah.set(surah.no, []);
+            }
+            intervalsBySurah.get(surah.no).push([ayatStart, ayatEnd]);
+        });
+    });
+
+    const mergedBySurah = new Map();
+    intervalsBySurah.forEach((list, no) => {
+        mergedBySurah.set(no, mergeIntervals(list));
+    });
+
+    const completedSurahNos = new Set();
+    QURAN_SURAHS.forEach((s) => {
+        const merged = mergedBySurah.get(s.no);
+        if (countOverlapInRange(merged, 1, s.verses) >= s.verses) {
+            completedSurahNos.add(s.no);
+        }
+    });
+
+    const juzList = QURAN_JUZ_BOUNDARIES.map((b) => {
+        const items = [];
+        let completedCount = 0;
+        let partialCount = 0;
+
+        for (let no = b.startSurah; no <= b.endSurah; no++) {
+            const surah = SURAH_BY_NO.get(no);
+            if (!surah) continue;
+
+            const reqStart = no === b.startSurah ? b.startAyat : 1;
+            const reqEnd = no === b.endSurah ? b.endAyat : surah.verses;
+            const needed = Math.max(1, reqEnd - reqStart + 1);
+            const merged = mergedBySurah.get(no);
+            const covered = countOverlapInRange(merged, reqStart, reqEnd);
+
+            let status = 'none';
+            if (covered >= needed) {
+                status = 'completed';
+                completedCount++;
+            } else if (covered > 0) {
+                status = 'partial';
+                partialCount++;
+            }
+
+            const isSplitSurah = reqStart > 1 || reqEnd < surah.verses;
+
+            items.push({
+                no: surah.no,
+                name: surah.name,
+                verses: surah.verses,
+                reqStart,
+                reqEnd,
+                covered,
+                needed,
+                isSplitSurah,
+                status,
+            });
+        }
+
+        return {
+            juz: b.juz,
+            items,
+            totalItems: items.length,
+            completedCount,
+            partialCount,
+            hasProgress: completedCount > 0 || partialCount > 0,
+            isJuzCompleted: items.length > 0 && completedCount === items.length,
+        };
+    });
+
+    return {
+        juzList,
+        totalCompletedSurahs: completedSurahNos.size,
+        completedJuzCount: juzList.filter((j) => j.isJuzCompleted).length,
+    };
+}

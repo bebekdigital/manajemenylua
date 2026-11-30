@@ -4,6 +4,7 @@ import { Head, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import PptqJournalModal from './PptqJournalModal.vue';
 import { getGenderBadgeClass } from '@/Utils/studentBadges';
+import { buildJuzChecklist, getEntrySurahSpans } from '@/Utils/quranSurahs';
 
 defineOptions({
     layout: AppLayout,
@@ -136,7 +137,37 @@ const isDeleting = ref(false);
 // History modal per santri
 const historyModalStudent = ref(null);
 const historyEntries = ref([]);
+const historyProgressEntries = ref([]);
+const historyTab = ref('checklist'); // 'checklist' | 'log'
+const historyJenisScope = ref('all'); // 'all' | 'Ziyadah'
+const showEmptyJuz = ref(false);
+const expandedJuzSet = ref(new Set([30]));
 const isLoadingHistory = ref(false);
+
+const scopedProgressEntries = computed(() => {
+    if (historyJenisScope.value === 'Ziyadah') {
+        return historyProgressEntries.value.filter((e) => e.jenis === 'Ziyadah');
+    }
+    return historyProgressEntries.value;
+});
+
+const historyChecklist = computed(() => buildJuzChecklist(scopedProgressEntries.value));
+
+const visibleJuzList = computed(() => {
+    const list = historyChecklist.value.juzList;
+    if (showEmptyJuz.value) {
+        return [...list].sort((a, b) => Number(b.hasProgress) - Number(a.hasProgress) || b.juz - a.juz);
+    }
+    const withProgress = list.filter((j) => j.hasProgress).sort((a, b) => b.juz - a.juz);
+    return withProgress;
+});
+
+function toggleJuzExpand(juzNo) {
+    const next = new Set(expandedJuzSet.value);
+    if (next.has(juzNo)) next.delete(juzNo);
+    else next.add(juzNo);
+    expandedJuzSet.value = next;
+}
 
 function navigateDate(dateStr) {
     if (!dateStr) return;
@@ -356,6 +387,10 @@ function executeDeleteJournal() {
 async function openStudentHistory(student) {
     historyModalStudent.value = student;
     historyEntries.value = [];
+    historyProgressEntries.value = [];
+    historyTab.value = 'checklist';
+    historyJenisScope.value = 'all';
+    showEmptyJuz.value = false;
     isLoadingHistory.value = true;
     try {
         const res = await fetch(`/pembelajaran/jurnal-kbm/student/${student.id}`, {
@@ -365,9 +400,18 @@ async function openStudentHistory(student) {
         if (res.ok) {
             const data = await res.json();
             historyEntries.value = Array.isArray(data.entries) ? data.entries : [];
+            historyProgressEntries.value = Array.isArray(data.progress_entries)
+                ? data.progress_entries
+                : historyEntries.value;
+
+            const withProgress = buildJuzChecklist(historyProgressEntries.value)
+                .juzList.filter((j) => j.hasProgress)
+                .map((j) => j.juz);
+            expandedJuzSet.value = new Set(withProgress.length > 0 ? withProgress : [30]);
         }
     } catch {
         historyEntries.value = [];
+        historyProgressEntries.value = [];
     } finally {
         isLoadingHistory.value = false;
     }
@@ -1093,65 +1137,241 @@ onUnmounted(() => {
                 class="fixed inset-0 z-[105] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50 backdrop-blur-xs"
                 @click.self="historyModalStudent = null"
             >
-                <div class="w-full sm:max-w-2xl bg-white rounded-t-3xl sm:rounded-3xl max-h-[88vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
-                    <div class="px-5 py-4 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between gap-3">
+                <div class="w-full sm:max-w-3xl bg-white rounded-t-3xl sm:rounded-3xl max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+                    <div class="px-5 py-4 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between gap-3 shrink-0">
                         <div class="min-w-0">
                             <h3 class="text-base font-extrabold text-slate-900 truncate">
                                 Riwayat Hafalan — {{ historyModalStudent.nama }}
                             </h3>
                             <p class="text-xs text-slate-500 mt-0.5">
-                                {{ historyModalStudent.kelas ? `Kelas ${historyModalStudent.kelas} • ` : '' }}60 catatan terakhir
+                                {{ historyModalStudent.kelas ? `Kelas ${historyModalStudent.kelas} • ` : '' }}
+                                <strong class="text-emerald-800">{{ historyChecklist.totalCompletedSurahs }}/114 surah</strong> selesai disetor
                             </p>
                         </div>
                         <button
                             type="button"
                             @click="historyModalStudent = null"
-                            class="w-8 h-8 rounded-full hover:bg-slate-200/70 text-slate-500 flex items-center justify-center cursor-pointer"
+                            class="w-8 h-8 rounded-full hover:bg-slate-200/70 text-slate-500 flex items-center justify-center cursor-pointer shrink-0"
                         >
                             <span class="material-symbols-outlined text-[20px]">close</span>
                         </button>
                     </div>
 
-                    <div class="p-5 overflow-y-auto space-y-2.5">
+                    <!-- Switcher Tab Checklist Juz vs Log Setoran -->
+                    <div class="px-5 py-2.5 border-b border-slate-100 bg-white flex flex-wrap items-center justify-between gap-2 shrink-0">
+                        <div class="bg-slate-100 p-0.5 rounded-full inline-flex items-center gap-0.5 border border-slate-200">
+                            <button
+                                type="button"
+                                @click="historyTab = 'checklist'"
+                                :class="[
+                                    'inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs transition-all cursor-pointer',
+                                    historyTab === 'checklist'
+                                        ? 'bg-emerald-100 text-emerald-950 font-bold border border-emerald-300 shadow-2xs'
+                                        : 'text-slate-600 hover:text-slate-900 font-medium border border-transparent',
+                                ]"
+                            >
+                                <span class="material-symbols-outlined text-[15px]">checklist</span>
+                                <span>Checklist Surat per Juz</span>
+                                <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-emerald-900 text-yellow-200">
+                                    {{ historyChecklist.totalCompletedSurahs }}
+                                </span>
+                            </button>
+                            <button
+                                type="button"
+                                @click="historyTab = 'log'"
+                                :class="[
+                                    'inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs transition-all cursor-pointer',
+                                    historyTab === 'log'
+                                        ? 'bg-emerald-100 text-emerald-950 font-bold border border-emerald-300 shadow-2xs'
+                                        : 'text-slate-600 hover:text-slate-900 font-medium border border-transparent',
+                                ]"
+                            >
+                                <span class="material-symbols-outlined text-[15px]">history</span>
+                                <span>Log Setoran ({{ historyEntries.length }})</span>
+                            </button>
+                        </div>
+
+                        <div v-if="historyTab === 'checklist'" class="flex items-center gap-1.5">
+                            <select
+                                v-model="historyJenisScope"
+                                class="py-1 pl-2.5 pr-6 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-700 focus:outline-none"
+                            >
+                                <option value="all">Semua Jenis Setoran</option>
+                                <option value="Ziyadah">Ziyadah Saja</option>
+                            </select>
+                            <button
+                                type="button"
+                                @click="showEmptyJuz = !showEmptyJuz"
+                                class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-bold text-slate-600 cursor-pointer"
+                            >
+                                {{ showEmptyJuz ? 'Hanya Juz Terisi' : 'Lihat 30 Juz' }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="p-5 overflow-y-auto space-y-3">
                         <div v-if="isLoadingHistory" class="py-10 text-center text-xs text-slate-400">
                             Memuat riwayat hafalan...
                         </div>
-                        <div v-else-if="historyEntries.length > 0" class="space-y-2">
-                            <div
-                                v-for="entry in historyEntries"
-                                :key="entry.id"
-                                class="p-3 rounded-2xl border flex items-start justify-between gap-3 text-xs"
-                                :class="entry.hadir ? 'bg-white border-slate-200' : 'bg-rose-50/50 border-rose-200'"
-                            >
-                                <div class="min-w-0">
-                                    <div class="flex items-center gap-1.5 flex-wrap">
-                                        <span class="font-bold text-slate-500">{{ entry.tanggal_human }}</span>
-                                        <span class="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-bold text-slate-700">{{ entry.sesi }}</span>
-                                        <span
-                                            v-if="entry.hadir"
-                                            :class="['px-1.5 py-0.5 rounded border text-[10px] font-bold', getJenisBadgeClass(entry.jenis)]"
+
+                        <!-- Tab 1: Checklist Surat per Juz -->
+                        <template v-else-if="historyTab === 'checklist'">
+                            <div v-if="visibleJuzList.length > 0" class="space-y-2.5">
+                                <div
+                                    v-for="juzItem in visibleJuzList"
+                                    :key="`juz-${juzItem.juz}`"
+                                    class="rounded-2xl border overflow-hidden"
+                                    :class="juzItem.isJuzCompleted ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200 bg-white'"
+                                >
+                                    <button
+                                        type="button"
+                                        @click="toggleJuzExpand(juzItem.juz)"
+                                        class="w-full px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors cursor-pointer text-left"
+                                    >
+                                        <div class="flex items-center gap-2.5 min-w-0">
+                                            <span
+                                                :class="[
+                                                    'px-2.5 py-0.5 rounded-full text-xs font-extrabold border',
+                                                    juzItem.isJuzCompleted
+                                                        ? 'bg-emerald-900 text-yellow-200 border-emerald-950'
+                                                        : juzItem.hasProgress
+                                                            ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                                                            : 'bg-slate-100 text-slate-600 border-slate-200',
+                                                ]"
+                                            >
+                                                Juz {{ juzItem.juz }}
+                                            </span>
+                                            <span class="text-xs font-bold text-slate-700">
+                                                {{ juzItem.completedCount }}/{{ juzItem.totalItems }} surat selesai
+                                            </span>
+                                            <span
+                                                v-if="juzItem.partialCount > 0"
+                                                class="text-[10.5px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.2 rounded"
+                                            >
+                                                +{{ juzItem.partialCount }} berjalan
+                                            </span>
+                                        </div>
+                                        <span class="material-symbols-outlined text-[18px] text-slate-400">
+                                            {{ expandedJuzSet.has(juzItem.juz) ? 'expand_less' : 'expand_more' }}
+                                        </span>
+                                    </button>
+
+                                    <div
+                                        v-if="expandedJuzSet.has(juzItem.juz)"
+                                        class="px-4 pb-3.5 pt-2 border-t border-slate-100 flex flex-wrap gap-1.5 bg-white/80"
+                                    >
+                                        <div
+                                            v-for="item in juzItem.items"
+                                            :key="`j-${juzItem.juz}-s-${item.no}`"
+                                            :class="[
+                                                'inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11.5px] font-semibold',
+                                                item.status === 'completed'
+                                                    ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                                                    : item.status === 'partial'
+                                                        ? 'bg-amber-50 border-amber-300 text-amber-900'
+                                                        : 'bg-slate-50 border-slate-200 text-slate-400',
+                                            ]"
+                                            :title="
+                                                item.status === 'completed'
+                                                    ? `${item.name} selesai disetor`
+                                                    : item.status === 'partial'
+                                                        ? `${item.name}: ${item.covered}/${item.needed} ayat`
+                                                        : `${item.name}: belum disetor`
+                                            "
                                         >
-                                            {{ entry.jenis }}
-                                        </span>
-                                        <span :class="['px-1.5 py-0.5 rounded border text-[10px] font-bold', getPredikatBadgeClass(entry.predikat)]">
-                                            {{ entry.predikat }}
-                                        </span>
+                                            <span
+                                                v-if="item.status === 'completed'"
+                                                class="material-symbols-outlined text-[14px] text-emerald-700"
+                                            >
+                                                check_circle
+                                            </span>
+                                            <span
+                                                v-else-if="item.status === 'partial'"
+                                                class="material-symbols-outlined text-[14px] text-amber-600"
+                                            >
+                                                pending
+                                            </span>
+                                            <span
+                                                v-else
+                                                class="material-symbols-outlined text-[14px] text-slate-300"
+                                            >
+                                                radio_button_unchecked
+                                            </span>
+                                            <span>{{ item.no }}. {{ item.name }}</span>
+                                            <span v-if="item.isSplitSurah" class="text-[10px] opacity-75">
+                                                ({{ item.reqStart }}–{{ item.reqEnd }})
+                                            </span>
+                                            <span v-else-if="item.status === 'partial'" class="text-[10px] text-amber-700 font-bold">
+                                                ({{ item.covered }}/{{ item.needed }})
+                                            </span>
+                                        </div>
                                     </div>
-                                    <p class="font-extrabold text-slate-900 mt-1">
-                                        {{ formatSurahRange(entry) }}
-                                        <span v-if="entry.hadir && entry.juz" class="font-semibold text-emerald-800"> • Juz {{ entry.juz }}</span>
-                                    </p>
-                                    <p v-if="entry.musyrif_name || entry.catatan" class="text-[11px] text-slate-500 mt-0.5">
-                                        <span v-if="entry.musyrif_name">{{ entry.musyrif_name }}</span>
-                                        <span v-if="entry.musyrif_name && entry.catatan"> • </span>
-                                        <span v-if="entry.catatan" class="italic">"{{ entry.catatan }}"</span>
-                                    </p>
                                 </div>
                             </div>
-                        </div>
-                        <div v-else class="py-10 text-center text-xs text-slate-400">
-                            Belum ada riwayat capaian hafalan untuk santri ini.
-                        </div>
+                            <div v-else class="py-10 text-center space-y-2">
+                                <p class="text-xs text-slate-400">Belum ada surat yang tercatat disetor.</p>
+                                <button
+                                    type="button"
+                                    @click="showEmptyJuz = true"
+                                    class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                                >
+                                    Tampilkan Semua 30 Juz
+                                </button>
+                            </div>
+                        </template>
+
+                        <!-- Tab 2: Log Setoran -->
+                        <template v-else>
+                            <div v-if="historyEntries.length > 0" class="space-y-2">
+                                <div
+                                    v-for="entry in historyEntries"
+                                    :key="entry.id"
+                                    class="p-3 rounded-2xl border flex items-start justify-between gap-3 text-xs"
+                                    :class="entry.hadir ? 'bg-white border-slate-200' : 'bg-rose-50/50 border-rose-200'"
+                                >
+                                    <div class="min-w-0">
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <span class="font-bold text-slate-500">{{ entry.tanggal_human }}</span>
+                                            <span class="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-bold text-slate-700">{{ entry.sesi }}</span>
+                                            <span
+                                                v-if="entry.hadir"
+                                                :class="['px-1.5 py-0.5 rounded border text-[10px] font-bold', getJenisBadgeClass(entry.jenis)]"
+                                            >
+                                                {{ entry.jenis }}
+                                            </span>
+                                            <span :class="['px-1.5 py-0.5 rounded border text-[10px] font-bold', getPredikatBadgeClass(entry.predikat)]">
+                                                {{ entry.predikat }}
+                                            </span>
+                                        </div>
+                                        <p class="font-extrabold text-slate-900 mt-1">
+                                            {{ formatSurahRange(entry) }}
+                                            <span v-if="entry.hadir && entry.juz" class="font-semibold text-emerald-800"> • Juz {{ entry.juz }}</span>
+                                        </p>
+                                        <div
+                                            v-if="entry.hadir && getEntrySurahSpans(entry).filter((sp) => sp.isComplete).length > 0"
+                                            class="flex flex-wrap items-center gap-1 mt-1"
+                                        >
+                                            <span
+                                                v-for="sp in getEntrySurahSpans(entry).filter((sp) => sp.isComplete)"
+                                                :key="`log-${entry.id}-s-${sp.surah.no}`"
+                                                class="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-800"
+                                            >
+                                                <span class="material-symbols-outlined text-[12px]">check</span>
+                                                {{ sp.surah.name }}
+                                            </span>
+                                        </div>
+                                        <p v-if="entry.musyrif_name || entry.catatan" class="text-[11px] text-slate-500 mt-0.5">
+                                            <span v-if="entry.musyrif_name">{{ entry.musyrif_name }}</span>
+                                            <span v-if="entry.musyrif_name && entry.catatan"> • </span>
+                                            <span v-if="entry.catatan" class="italic">"{{ entry.catatan }}"</span>
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div v-else class="py-10 text-center text-xs text-slate-400">
+                                Belum ada riwayat capaian hafalan untuk santri ini.
+                            </div>
+                        </template>
                     </div>
                 </div>
             </div>

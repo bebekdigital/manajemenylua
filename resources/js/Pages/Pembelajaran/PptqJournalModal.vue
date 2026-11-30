@@ -1,7 +1,12 @@
 <script setup>
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useForm, usePage } from '@inertiajs/vue3';
-import { QURAN_SURAHS } from '@/Utils/quranSurahs';
+import {
+    QURAN_SURAHS,
+    getEntrySurahSpans,
+    getNextSurahStart,
+    getSurahByName,
+} from '@/Utils/quranSurahs';
 
 const props = defineProps({
     show: {
@@ -57,6 +62,32 @@ const form = useForm({
 });
 
 const isEditing = computed(() => Boolean(props.editing));
+const localAyatError = ref('');
+
+const startSurahObj = computed(() => getSurahByName(form.surah_mulai) || QURAN_SURAHS[77]);
+const endSurahObj = computed(
+    () => getSurahByName(form.surah_selesai || form.surah_mulai) || startSurahObj.value
+);
+const startMaxAyat = computed(() => startSurahObj.value?.verses || 286);
+const endMaxAyat = computed(() => endSurahObj.value?.verses || 286);
+
+const ayatMulaiExceeded = computed(
+    () => Boolean(form.hadir && form.ayat_mulai && Number(form.ayat_mulai) > startMaxAyat.value)
+);
+const ayatSelesaiExceeded = computed(
+    () => Boolean(form.hadir && form.ayat_selesai && Number(form.ayat_selesai) > endMaxAyat.value)
+);
+
+const coveredSurahsPreview = computed(() => {
+    if (!form.hadir || !form.surah_mulai) return [];
+    return getEntrySurahSpans({
+        hadir: true,
+        surah_mulai: form.surah_mulai,
+        ayat_mulai: form.ayat_mulai,
+        surah_selesai: form.surah_selesai || form.surah_mulai,
+        ayat_selesai: form.ayat_selesai,
+    });
+});
 
 const selectedStudentLatest = computed(() => {
     const sid = form.student_id;
@@ -65,20 +96,42 @@ const selectedStudentLatest = computed(() => {
 });
 
 function onSurahMulaiChange() {
-    const matched = QURAN_SURAHS.find((s) => s.name === form.surah_mulai);
+    localAyatError.value = '';
+    const matched = getSurahByName(form.surah_mulai);
     if (matched) {
         form.juz = matched.juz;
+        if (form.ayat_mulai && Number(form.ayat_mulai) > matched.verses) {
+            form.ayat_mulai = 1;
+        }
     }
     if (!form.surah_selesai) {
         form.surah_selesai = form.surah_mulai;
     }
 }
 
+function onSurahSelesaiChange() {
+    localAyatError.value = '';
+    const matched = getSurahByName(form.surah_selesai);
+    if (matched && form.ayat_selesai && Number(form.ayat_selesai) > matched.verses) {
+        form.ayat_selesai = matched.verses;
+    }
+}
+
+watch(
+    () => form.surah_mulai,
+    (newVal, oldVal) => {
+        if (!isEditing.value && oldVal && (form.surah_selesai === oldVal || !form.surah_selesai)) {
+            form.surah_selesai = newVal;
+        }
+    }
+);
+
 watch(
     () => props.show,
     (open) => {
         if (!open) return;
         form.clearErrors();
+        localAyatError.value = '';
 
         if (props.editing) {
             form.student_id = props.editing.student_id;
@@ -101,19 +154,18 @@ watch(
 
         const presetSid = props.presetStudent?.id || '';
         const latest = presetSid ? props.latestByStudent?.[presetSid] : null;
-        const startSurah = latest?.surah_selesai || latest?.surah_mulai || 'An-Naba';
-        const matchedSurah = QURAN_SURAHS.find((s) => s.name === startSurah);
+        const nextStart = getNextSurahStart(latest);
 
         form.student_id = presetSid;
         form.tanggal = props.selectedDate;
         form.sesi = 'Pagi';
         form.jenis = 'Ziyadah';
         form.hadir = true;
-        form.surah_mulai = startSurah;
-        form.ayat_mulai = latest?.ayat_selesai ? Number(latest.ayat_selesai) + 1 : '';
-        form.surah_selesai = startSurah;
+        form.surah_mulai = nextStart.surah;
+        form.ayat_mulai = nextStart.ayat;
+        form.surah_selesai = nextStart.surah;
         form.ayat_selesai = '';
-        form.juz = latest?.juz || matchedSurah?.juz || 30;
+        form.juz = nextStart.juz;
         form.jumlah_baris = '';
         form.jumlah_halaman = '';
         form.predikat = 'Lancar';
@@ -128,18 +180,27 @@ watch(
         if (isEditing.value || !props.show || !newSid) return;
         const latest = props.latestByStudent?.[newSid];
         if (latest) {
-            const nextSurah = latest.surah_selesai || latest.surah_mulai || form.surah_mulai;
-            const matched = QURAN_SURAHS.find((s) => s.name === nextSurah);
-            form.surah_mulai = nextSurah;
-            form.surah_selesai = nextSurah;
-            form.ayat_mulai = latest.ayat_selesai ? Number(latest.ayat_selesai) + 1 : '';
-            form.juz = latest.juz || matched?.juz || form.juz;
+            const nextStart = getNextSurahStart(latest);
+            form.surah_mulai = nextStart.surah;
+            form.surah_selesai = nextStart.surah;
+            form.ayat_mulai = nextStart.ayat;
+            form.juz = nextStart.juz;
         }
     }
 );
 
 function submit() {
     if (form.processing) return;
+    localAyatError.value = '';
+
+    if (ayatMulaiExceeded.value) {
+        localAyatError.value = `Ayat Mulai tidak boleh melebihi batas maksimal ${form.surah_mulai} (${startMaxAyat.value} ayat).`;
+        return;
+    }
+    if (ayatSelesaiExceeded.value) {
+        localAyatError.value = `Ayat Akhir tidak boleh melebihi batas maksimal ${endSurahObj.value.name} (${endMaxAyat.value} ayat).`;
+        return;
+    }
 
     if (isEditing.value) {
         form.put(`/pembelajaran/jurnal-kbm/${props.editing.id}`, {
@@ -323,24 +384,42 @@ function submit() {
                                         class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
                                     >
                                         <option v-for="s in QURAN_SURAHS" :key="`m-${s.no}`" :value="s.name">
-                                            {{ s.no }}. {{ s.name }}
+                                            {{ s.no }}. {{ s.name }} ({{ s.verses }} ayat)
                                         </option>
                                     </select>
                                     <p v-if="form.errors.surah_mulai" class="text-[11px] text-rose-600 mt-1">{{ form.errors.surah_mulai }}</p>
                                 </div>
 
                                 <div class="sm:col-span-2">
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                        Ayat Mulai
-                                    </label>
+                                    <div class="flex items-center justify-between gap-1 mb-1">
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                                            Ayat Mulai
+                                        </label>
+                                        <button
+                                            type="button"
+                                            @click="form.ayat_mulai = 1"
+                                            class="text-[10px] font-bold text-emerald-700 hover:text-emerald-900 underline cursor-pointer"
+                                            title="Isi ayat 1"
+                                        >
+                                            Ayat 1
+                                        </button>
+                                    </div>
                                     <input
-                                        v-model="form.ayat_mulai"
+                                        v-model.number="form.ayat_mulai"
                                         type="number"
                                         min="1"
-                                        max="300"
-                                        placeholder="1"
-                                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                        :max="startMaxAyat"
+                                        :placeholder="`1–${startMaxAyat}`"
+                                        :class="[
+                                            'w-full px-3 py-2 rounded-xl border bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none',
+                                            ayatMulaiExceeded
+                                                ? 'border-rose-500 focus:border-rose-600 ring-2 ring-rose-500/20'
+                                                : 'border-slate-300 focus:border-emerald-600',
+                                        ]"
                                     />
+                                    <p class="text-[10px] mt-0.5" :class="ayatMulaiExceeded ? 'text-rose-600 font-bold' : 'text-slate-400'">
+                                        Maks {{ startMaxAyat }} ayat
+                                    </p>
                                 </div>
 
                                 <div class="sm:col-span-3">
@@ -349,27 +428,72 @@ function submit() {
                                     </label>
                                     <select
                                         v-model="form.surah_selesai"
+                                        @change="onSurahSelesaiChange"
                                         class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
                                     >
                                         <option v-for="s in QURAN_SURAHS" :key="`s-${s.no}`" :value="s.name">
-                                            {{ s.no }}. {{ s.name }}
+                                            {{ s.no }}. {{ s.name }} ({{ s.verses }} ayat)
                                         </option>
                                     </select>
                                 </div>
 
                                 <div class="sm:col-span-2">
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                        Ayat Akhir
-                                    </label>
+                                    <div class="flex items-center justify-between gap-1 mb-1">
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                                            Ayat Akhir
+                                        </label>
+                                        <button
+                                            type="button"
+                                            @click="form.ayat_selesai = endMaxAyat"
+                                            class="text-[10px] font-bold text-emerald-700 hover:text-emerald-900 underline cursor-pointer"
+                                            :title="`Isi ayat terakhir (${endMaxAyat})`"
+                                        >
+                                            Selesai ({{ endMaxAyat }})
+                                        </button>
+                                    </div>
                                     <input
-                                        v-model="form.ayat_selesai"
+                                        v-model.number="form.ayat_selesai"
                                         type="number"
                                         min="1"
-                                        max="300"
-                                        placeholder="20"
-                                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                        :max="endMaxAyat"
+                                        :placeholder="String(endMaxAyat)"
+                                        :class="[
+                                            'w-full px-3 py-2 rounded-xl border bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none',
+                                            ayatSelesaiExceeded
+                                                ? 'border-rose-500 focus:border-rose-600 ring-2 ring-rose-500/20'
+                                                : 'border-slate-300 focus:border-emerald-600',
+                                        ]"
                                     />
+                                    <p class="text-[10px] mt-0.5" :class="ayatSelesaiExceeded ? 'text-rose-600 font-bold' : 'text-slate-400'">
+                                        Maks {{ endMaxAyat }} ayat
+                                    </p>
                                 </div>
+                            </div>
+
+                            <p v-if="localAyatError" class="text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                                {{ localAyatError }}
+                            </p>
+
+                            <!-- Preview cakupan multi-surah / surah selesai -->
+                            <div
+                                v-if="coveredSurahsPreview.length > 1 || (coveredSurahsPreview.length === 1 && coveredSurahsPreview[0].isComplete)"
+                                class="flex flex-wrap items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50/80 border border-emerald-200 text-[11px]"
+                            >
+                                <span class="font-bold text-emerald-900 mr-0.5">Cakupan Surah:</span>
+                                <span
+                                    v-for="span in coveredSurahsPreview"
+                                    :key="`cov-${span.surah.no}`"
+                                    :class="[
+                                        'inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-semibold',
+                                        span.isComplete
+                                            ? 'bg-emerald-100 border-emerald-300 text-emerald-950'
+                                            : 'bg-white border-amber-300 text-amber-900',
+                                    ]"
+                                >
+                                    <span v-if="span.isComplete" class="material-symbols-outlined text-[13px] text-emerald-700">check_circle</span>
+                                    <span>{{ span.surah.name }}</span>
+                                    <span v-if="!span.isComplete" class="text-[10px] text-amber-700">({{ span.ayatStart }}–{{ span.ayatEnd }}/{{ span.surah.verses }})</span>
+                                </span>
                             </div>
 
                             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">

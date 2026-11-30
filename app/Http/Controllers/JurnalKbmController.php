@@ -237,7 +237,10 @@ class JurnalKbmController extends Controller
     public function studentHistory(Student $student): JsonResponse
     {
         if (! Schema::hasTable('pptq_hafalan_journals')) {
-            return response()->json(['entries' => []]);
+            return response()->json([
+                'entries' => [],
+                'progress_entries' => [],
+            ]);
         }
 
         $entries = PptqHafalanJournal::with('classroom:id,name,grade')
@@ -249,7 +252,27 @@ class JurnalKbmController extends Controller
             ->map(fn (PptqHafalanJournal $j) => $this->formatJournalRow($j))
             ->values();
 
-        return response()->json(['entries' => $entries]);
+        $progressEntries = PptqHafalanJournal::query()
+            ->where('student_id', $student->id)
+            ->where('hadir', true)
+            ->orderBy('tanggal')
+            ->orderBy('id')
+            ->get(['jenis', 'surah_mulai', 'ayat_mulai', 'surah_selesai', 'ayat_selesai', 'juz', 'hadir'])
+            ->map(fn (PptqHafalanJournal $j) => [
+                'jenis' => $j->jenis,
+                'surah_mulai' => $j->surah_mulai,
+                'ayat_mulai' => $j->ayat_mulai,
+                'surah_selesai' => $j->surah_selesai,
+                'ayat_selesai' => $j->ayat_selesai,
+                'juz' => $j->juz,
+                'hadir' => (bool) $j->hadir,
+            ])
+            ->values();
+
+        return response()->json([
+            'entries' => $entries,
+            'progress_entries' => $progressEntries,
+        ]);
     }
 
     /**

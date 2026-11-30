@@ -299,7 +299,10 @@ class JurnalKbmTest extends TestCase
         $this->actingAs($this->user)
             ->getJson("/pembelajaran/jurnal-kbm/student/{$activePptq->id}")
             ->assertOk()
-            ->assertJsonCount(1, 'entries');
+            ->assertJsonCount(1, 'entries')
+            ->assertJsonCount(1, 'progress_entries')
+            ->assertJsonPath('progress_entries.0.surah_mulai', 'An-Naba')
+            ->assertJsonPath('progress_entries.0.ayat_selesai', 40);
 
         // Delete
         $this->actingAs($this->user)
