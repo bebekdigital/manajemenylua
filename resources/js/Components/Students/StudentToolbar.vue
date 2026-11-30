@@ -35,6 +35,14 @@ const props = defineProps({
         type: String,
         default: '',
     },
+    activeAyahStatus: {
+        type: String,
+        default: '',
+    },
+    activeIbuStatus: {
+        type: String,
+        default: '',
+    },
     activeUnit: {
         type: String,
         default: 'all',
@@ -51,6 +59,8 @@ const emit = defineEmits([
     'filter-angkatan',
     'filter-jenjang',
     'filter-jk',
+    'filter-ayah-status',
+    'filter-ibu-status',
     'filter-unit',
     'update:per-page',
     'reset-filters',
@@ -128,12 +138,19 @@ function onUnitChange(val) {
     emit('filter-unit', value);
 }
 
-const activeFiltersCount = computed(() => {
+const dropdownFiltersCount = computed(() => {
     let count = 0;
-    if (props.activeStatus && props.activeStatus !== 'semua') count++;
     if (props.activeAngkatan && props.activeAngkatan.length > 0) count += props.activeAngkatan.length;
     if (props.activeJenjang && props.activeJenjang.length > 0) count += props.activeJenjang.length;
     if (props.activeJk) count++;
+    if (props.activeAyahStatus) count++;
+    if (props.activeIbuStatus) count++;
+    return count;
+});
+
+const activeFiltersCount = computed(() => {
+    let count = dropdownFiltersCount.value;
+    if (props.activeStatus && props.activeStatus !== 'semua') count++;
     if (searchQuery.value.trim()) count++;
     return count;
 });
@@ -188,6 +205,20 @@ function removeJenjang(j) {
 function selectJk(jk) {
     emit('filter-jk', jk);
 }
+
+function selectAyahStatus(status) {
+    emit('filter-ayah-status', status);
+}
+
+function selectIbuStatus(status) {
+    emit('filter-ibu-status', status);
+}
+
+const parentLifeStatusOptions = [
+    { value: '', label: 'Semua' },
+    { value: 'Hidup', label: 'Hidup' },
+    { value: 'Meninggal', label: 'Meninggal' },
+];
 
 function onPerPageChange(val) {
     const value = typeof val === 'object' && val !== null && 'target' in val ? val.target.value : val;
@@ -302,7 +333,7 @@ onUnmounted(() => {
                     @click="isFilterOpen = !isFilterOpen"
                     :class="[
                         'inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border text-[13px] font-semibold transition-all shadow-2xs cursor-pointer shrink-0',
-                        isFilterOpen || activeFiltersCount > 0
+                        isFilterOpen || dropdownFiltersCount > 0
                             ? 'bg-emerald-50 border-emerald-600 text-emerald-950 ring-2 ring-emerald-600/10'
                             : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
                     ]"
@@ -310,10 +341,10 @@ onUnmounted(() => {
                     <span class="material-symbols-outlined text-[18px]">tune</span>
                     <span>Filter</span>
                     <span
-                        v-if="activeFiltersCount > 0"
+                        v-if="dropdownFiltersCount > 0"
                         class="px-1.5 py-0.5 rounded-full bg-emerald-900 text-yellow-200 text-[11px] font-bold leading-none"
                     >
-                        {{ activeFiltersCount }}
+                        {{ dropdownFiltersCount }}
                     </span>
                     <span class="material-symbols-outlined text-[16px] text-slate-400 transition-transform duration-200" :class="{ 'rotate-180': isFilterOpen }">
                         expand_more
@@ -336,7 +367,7 @@ onUnmounted(() => {
                         <div class="flex items-center justify-between pb-2 border-b border-slate-100">
                             <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Pilih Filter</span>
                             <button
-                                v-if="activeFiltersCount > 0"
+                                v-if="dropdownFiltersCount > 0"
                                 type="button"
                                 @click="resetAll"
                                 class="text-[11px] font-semibold text-emerald-700 hover:text-emerald-950 cursor-pointer"
@@ -429,24 +460,49 @@ onUnmounted(() => {
                             </div>
                         </div>
 
-                        <!-- Status Keaktifan Radio -->
+                        <!-- Status Hidup Ayah -->
                         <div class="pt-2 border-t border-slate-100">
-                            <span class="text-[12px] font-bold text-slate-700 block mb-2">Status Keaktifan</span>
-                            <div class="space-y-1">
-                                <label
-                                    v-for="s in statusTabs"
-                                    :key="s.key"
-                                    class="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 cursor-pointer text-[12.5px] transition-colors"
+                            <span class="text-[12px] font-bold text-slate-700 block mb-2">Status Hidup Ayah</span>
+                            <div class="grid grid-cols-3 gap-1.5">
+                                <button
+                                    v-for="opt in parentLifeStatusOptions"
+                                    :key="`ayah-${opt.value || 'all'}`"
+                                    type="button"
+                                    @click="selectAyahStatus(opt.value)"
+                                    :class="[
+                                        'py-1.5 px-2 rounded-lg text-[12px] font-medium transition-all text-center cursor-pointer border',
+                                        activeAyahStatus === opt.value
+                                            ? (opt.value === 'Meninggal'
+                                                ? 'bg-slate-800 text-white border-slate-800 font-bold'
+                                                : 'bg-emerald-900 text-yellow-200 border-emerald-900 font-bold')
+                                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                                    ]"
                                 >
-                                    <span class="text-slate-700 font-medium">{{ s.label }}</span>
-                                    <input
-                                        type="radio"
-                                        name="student_status_radio"
-                                        :checked="activeStatus === s.key"
-                                        @change="selectStatusTab(s.key)"
-                                        class="w-4 h-4 text-emerald-800 border-slate-300 focus:ring-emerald-500 cursor-pointer"
-                                    />
-                                </label>
+                                    {{ opt.label }}
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Status Hidup Ibu -->
+                        <div class="pt-2 border-t border-slate-100">
+                            <span class="text-[12px] font-bold text-slate-700 block mb-2">Status Hidup Ibu</span>
+                            <div class="grid grid-cols-3 gap-1.5">
+                                <button
+                                    v-for="opt in parentLifeStatusOptions"
+                                    :key="`ibu-${opt.value || 'all'}`"
+                                    type="button"
+                                    @click="selectIbuStatus(opt.value)"
+                                    :class="[
+                                        'py-1.5 px-2 rounded-lg text-[12px] font-medium transition-all text-center cursor-pointer border',
+                                        activeIbuStatus === opt.value
+                                            ? (opt.value === 'Meninggal'
+                                                ? 'bg-slate-800 text-white border-slate-800 font-bold'
+                                                : 'bg-emerald-900 text-yellow-200 border-emerald-900 font-bold')
+                                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                                    ]"
+                                >
+                                    {{ opt.label }}
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -526,6 +582,40 @@ onUnmounted(() => {
                         @click="selectJk('')"
                         class="text-slate-400 hover:text-slate-700 ml-0.5 flex items-center cursor-pointer"
                         title="Hapus filter jenis kelamin"
+                    >
+                        <span class="material-symbols-outlined text-[15px]">close</span>
+                    </button>
+                </div>
+
+                <!-- Status Hidup Ayah Chip -->
+                <div
+                    v-if="activeAyahStatus"
+                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-50 border border-slate-300 text-[12.5px] shadow-2xs"
+                >
+                    <span class="text-slate-500">Ayah:</span>
+                    <strong class="text-slate-800 font-semibold">{{ activeAyahStatus }}</strong>
+                    <button
+                        type="button"
+                        @click="selectAyahStatus('')"
+                        class="text-slate-400 hover:text-slate-700 ml-0.5 flex items-center cursor-pointer"
+                        title="Hapus filter status hidup ayah"
+                    >
+                        <span class="material-symbols-outlined text-[15px]">close</span>
+                    </button>
+                </div>
+
+                <!-- Status Hidup Ibu Chip -->
+                <div
+                    v-if="activeIbuStatus"
+                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-50 border border-slate-300 text-[12.5px] shadow-2xs"
+                >
+                    <span class="text-slate-500">Ibu:</span>
+                    <strong class="text-slate-800 font-semibold">{{ activeIbuStatus }}</strong>
+                    <button
+                        type="button"
+                        @click="selectIbuStatus('')"
+                        class="text-slate-400 hover:text-slate-700 ml-0.5 flex items-center cursor-pointer"
+                        title="Hapus filter status hidup ibu"
                     >
                         <span class="material-symbols-outlined text-[15px]">close</span>
                     </button>

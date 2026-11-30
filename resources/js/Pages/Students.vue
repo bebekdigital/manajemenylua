@@ -112,6 +112,8 @@ function switchUnitTab(unitId) {
     angkatanFilters.value = [];
     jenjangFilters.value = [];
     jkFilter.value = '';
+    ayahStatusFilter.value = '';
+    ibuStatusFilter.value = '';
     sortBy.value = 'nama';
     sortDirection.value = 'asc';
     currentPage.value = 1;
@@ -125,6 +127,13 @@ const statusFilter = ref('aktif');
 const angkatanFilters = ref([]);
 const jenjangFilters = ref([]);
 const jkFilter = ref('');
+const ayahStatusFilter = ref('');
+const ibuStatusFilter = ref('');
+const parentLifeStatusOptions = [
+    { value: '', label: 'Semua' },
+    { value: 'Hidup', label: 'Hidup' },
+    { value: 'Meninggal', label: 'Meninggal' },
+];
 const sortBy = ref('nama');
 const sortDirection = ref('asc');
 const currentPage = ref(1);
@@ -315,6 +324,8 @@ const activeExtraFiltersCount = computed(() => {
     if (angkatanFilters.value.length > 0) count += angkatanFilters.value.length;
     if (jenjangFilters.value.length > 0) count += jenjangFilters.value.length;
     if (jkFilter.value) count++;
+    if (ayahStatusFilter.value) count++;
+    if (ibuStatusFilter.value) count++;
     return count;
 });
 
@@ -324,6 +335,8 @@ const hasActiveFilters = computed(() => {
         angkatanFilters.value.length > 0 ||
         jenjangFilters.value.length > 0 ||
         jkFilter.value ||
+        ayahStatusFilter.value ||
+        ibuStatusFilter.value ||
         (statusFilter.value && statusFilter.value !== 'aktif') ||
         (searchQuery.value && searchQuery.value.trim())
     );
@@ -335,6 +348,8 @@ const hasAdditionalFilters = computed(() => {
         angkatanFilters.value.length > 0 ||
         jenjangFilters.value.length > 0 ||
         jkFilter.value ||
+        ayahStatusFilter.value ||
+        ibuStatusFilter.value ||
         (searchQuery.value && searchQuery.value.trim())
     );
 });
@@ -390,6 +405,26 @@ const activeFilterChips = computed(() => {
             },
         });
     }
+    if (ayahStatusFilter.value) {
+        chips.push({
+            id: 'ayah-status',
+            label: `Ayah: ${ayahStatusFilter.value}`,
+            onRemove: () => {
+                ayahStatusFilter.value = '';
+                currentPage.value = 1;
+            },
+        });
+    }
+    if (ibuStatusFilter.value) {
+        chips.push({
+            id: 'ibu-status',
+            label: `Ibu: ${ibuStatusFilter.value}`,
+            onRemove: () => {
+                ibuStatusFilter.value = '';
+                currentPage.value = 1;
+            },
+        });
+    }
     if (searchQuery.value.trim()) {
         chips.push({
             id: 'search',
@@ -429,6 +464,14 @@ function getAvatarStyle(item) {
     }
     const index = Math.abs(hash + id) % pastelPalette.length;
     return pastelPalette[index];
+}
+
+function matchesParentLifeStatus(rawStatus, targetFilter) {
+    if (!targetFilter) return true;
+    const norm = (rawStatus || 'Hidup').toString().toLowerCase().trim();
+    const isDeceased = norm.includes('meninggal') || norm.includes('almarhum') || norm === 'wafat';
+    if (targetFilter === 'Meninggal') return isDeceased;
+    return !isDeceased;
 }
 
 const filteredStudents = computed(() => {
@@ -483,6 +526,14 @@ const filteredStudents = computed(() => {
     // JK filter
     if (jkFilter.value) {
         result = result.filter(s => s.jk === jkFilter.value);
+    }
+
+    // Status hidup ayah & ibu filter
+    if (ayahStatusFilter.value) {
+        result = result.filter(s => matchesParentLifeStatus(s.ayah?.status, ayahStatusFilter.value));
+    }
+    if (ibuStatusFilter.value) {
+        result = result.filter(s => matchesParentLifeStatus(s.ibu?.status, ibuStatusFilter.value));
     }
 
     // Sorting via table header
@@ -556,6 +607,16 @@ function onFilterJk(jk) {
     currentPage.value = 1;
 }
 
+function onFilterAyahStatus(status) {
+    ayahStatusFilter.value = status;
+    currentPage.value = 1;
+}
+
+function onFilterIbuStatus(status) {
+    ibuStatusFilter.value = status;
+    currentPage.value = 1;
+}
+
 function onSortChange({ field, direction }) {
     if (sortBy.value === field && !direction) {
         sortDirection.value = sortDirection.value === 'asc' ? 'desc' : 'asc';
@@ -572,6 +633,8 @@ function onResetFilters() {
     angkatanFilters.value = [];
     jenjangFilters.value = [];
     jkFilter.value = '';
+    ayahStatusFilter.value = '';
+    ibuStatusFilter.value = '';
     sortBy.value = 'nama';
     sortDirection.value = 'asc';
     currentPage.value = 1;
@@ -1071,6 +1134,56 @@ const downloadTemplate = async () => {
                                 </div>
                             </div>
 
+                            <!-- Status Hidup Ayah -->
+                            <div class="mb-5">
+                                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+                                    Status Hidup Ayah
+                                </label>
+                                <div class="grid grid-cols-3 gap-2">
+                                    <button
+                                        v-for="opt in parentLifeStatusOptions"
+                                        :key="`m-ayah-${opt.value || 'all'}`"
+                                        type="button"
+                                        @click="ayahStatusFilter = opt.value"
+                                        :class="[
+                                            'py-2 px-3 rounded-xl border text-xs font-semibold cursor-pointer transition-colors text-center',
+                                            ayahStatusFilter === opt.value
+                                                ? (opt.value === 'Meninggal'
+                                                    ? 'border-slate-800 bg-slate-800 text-white font-bold'
+                                                    : 'border-emerald-600 bg-emerald-50 text-emerald-950 font-bold')
+                                                : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                                        ]"
+                                    >
+                                        {{ opt.label }}
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Status Hidup Ibu -->
+                            <div class="mb-5">
+                                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+                                    Status Hidup Ibu
+                                </label>
+                                <div class="grid grid-cols-3 gap-2">
+                                    <button
+                                        v-for="opt in parentLifeStatusOptions"
+                                        :key="`m-ibu-${opt.value || 'all'}`"
+                                        type="button"
+                                        @click="ibuStatusFilter = opt.value"
+                                        :class="[
+                                            'py-2 px-3 rounded-xl border text-xs font-semibold cursor-pointer transition-colors text-center',
+                                            ibuStatusFilter === opt.value
+                                                ? (opt.value === 'Meninggal'
+                                                    ? 'border-slate-800 bg-slate-800 text-white font-bold'
+                                                    : 'border-emerald-600 bg-emerald-50 text-emerald-950 font-bold')
+                                                : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                                        ]"
+                                    >
+                                        {{ opt.label }}
+                                    </button>
+                                </div>
+                            </div>
+
                             <!-- Tombol Aksi Modal Filter -->
                             <div class="flex items-center gap-2 pt-2 border-t border-slate-100">
                                 <button
@@ -1361,6 +1474,8 @@ const downloadTemplate = async () => {
                     :active-angkatan="angkatanFilters"
                     :active-jenjang="jenjangFilters"
                     :active-jk="jkFilter"
+                    :active-ayah-status="ayahStatusFilter"
+                    :active-ibu-status="ibuStatusFilter"
                     :active-unit="activeUnitTab"
                     :unit-options="unitOptions"
                     @filter-unit="switchUnitTab"
@@ -1370,6 +1485,8 @@ const downloadTemplate = async () => {
                     @filter-angkatan="onFilterAngkatan"
                     @filter-jenjang="onFilterJenjang"
                     @filter-jk="onFilterJk"
+                    @filter-ayah-status="onFilterAyahStatus"
+                    @filter-ibu-status="onFilterIbuStatus"
                     @reset-filters="onResetFilters"
                 />
 
