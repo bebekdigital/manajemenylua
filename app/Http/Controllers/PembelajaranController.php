@@ -41,14 +41,14 @@ class PembelajaranController extends Controller
                 'academic_year_id' => $c->academic_year_id,
             ]);
 
-        // Get currently selected academic year from query, session, or active year
-        $selectedAcademicYearId = $request->query('ta') ?: session('selected_academic_year_id');
-        if (! $selectedAcademicYearId) {
-            $selectedAcademicYearId = $academicYears->first()['id'] ?? null;
-        }
+        // Gunakan Tahun Ajaran aktif saat ini (atau parameter ta eksplisit jika ada)
+        $selectedAcademicYearId = $request->query('ta')
+            ? (int) $request->query('ta')
+            : (AcademicYear::current()?->id ?? ($academicYears->first()['id'] ?? null));
 
-        // Save back to session so other parts of the app remember it
-        session(['selected_academic_year_id' => $selectedAcademicYearId]);
+        if ($selectedAcademicYearId) {
+            session(['selected_academic_year_id' => $selectedAcademicYearId]);
+        }
 
         // Fetch students with their academic records for the selected TA
         $students = Student::with(['academicRecords' => function ($query) use ($selectedAcademicYearId) {

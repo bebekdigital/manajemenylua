@@ -2,7 +2,6 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
-import AppSelect from '@/Components/Shared/AppSelect.vue';
 import ClassroomFormModal from './ClassroomFormModal.vue';
 import ClassroomAddStudentModal from './ClassroomAddStudentModal.vue';
 import {
@@ -158,7 +157,6 @@ watch(
 );
 
 const activeUnitTab = ref('all');
-const gradeFilter = ref('');
 const classSearchQuery = ref('');
 const classSortBy = ref('grade');
 const classSortDirection = ref('asc');
@@ -180,16 +178,9 @@ const isDeletingClassroom = ref(false);
 // ============================================================
 // Computed Data Kelas & Anggota
 // ============================================================
-const academicYearOptions = computed(() =>
-    props.academicYears.map((ta) => ({
-        value: ta.id,
-        label: `${ta.name} (${ta.semester})`,
-    }))
-);
-
 const selectedTaName = computed(() => {
     const ta = props.academicYears.find((t) => t.id === selectedAcademicYearId.value);
-    return ta ? `${ta.name} (${ta.semester})` : 'Pilih TA';
+    return ta ? `${ta.name} (${ta.semester})` : 'Tahun Ajaran Aktif';
 });
 
 const classesInSelectedTa = computed(() => {
@@ -262,27 +253,8 @@ const unitTabs = computed(() => {
     ];
 });
 
-const gradeOptions = computed(() => {
-    const grades = new Set(
-        classesInSelectedTa.value
-            .filter((c) => matchesClassUnit(c, activeUnitTab.value))
-            .map((c) => c.grade)
-            .filter((g) => g !== null && g !== undefined)
-    );
-    return [
-        { value: '', label: 'Semua Tingkat' },
-        ...Array.from(grades)
-            .sort((a, b) => a - b)
-            .map((g) => ({ value: String(g), label: `Tingkat ${g}` })),
-    ];
-});
-
 const filteredClasses = computed(() => {
     let list = classesInSelectedTa.value.filter((c) => matchesClassUnit(c, activeUnitTab.value));
-
-    if (gradeFilter.value) {
-        list = list.filter((c) => String(c.grade) === String(gradeFilter.value));
-    }
 
     if (classSearchQuery.value.trim()) {
         const q = classSearchQuery.value.toLowerCase().trim();
@@ -312,7 +284,7 @@ const filteredClasses = computed(() => {
 });
 
 const hasClassFilters = computed(() => {
-    return Boolean(activeUnitTab.value !== 'all' || gradeFilter.value || classSearchQuery.value.trim());
+    return Boolean(activeUnitTab.value !== 'all' || classSearchQuery.value.trim());
 });
 
 function handleClassSort(field) {
@@ -326,16 +298,7 @@ function handleClassSort(field) {
 
 function resetClassFilters() {
     activeUnitTab.value = 'all';
-    gradeFilter.value = '';
     classSearchQuery.value = '';
-}
-
-function changeTA(val) {
-    const id = Number(val);
-    selectedAcademicYearId.value = id;
-    viewMode.value = 'classes';
-    selectedClassId.value = null;
-    router.get('/pembelajaran/kelas', { ta: id }, { preserveState: true, preserveScroll: true });
 }
 
 // ============================================================
@@ -591,16 +554,16 @@ function statusLabel(status) {
                     </button>
                 </div>
 
-                <!-- Toolbar: Row 1 Unit Tabs + AppSelect TA & Tingkat -->
+                <!-- Toolbar: Row 1 Unit Tabs -->
                 <div class="mb-4 space-y-3">
-                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div>
                         <!-- Segmented Unit Tabs -->
-                        <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 overflow-x-auto custom-tab-scrollbar max-w-full border border-slate-200/90 shrink-0">
+                        <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 overflow-x-auto custom-tab-scrollbar max-w-full border border-slate-200/90">
                             <button
                                 v-for="tab in unitTabs"
                                 :key="tab.id"
                                 type="button"
-                                @click="activeUnitTab = tab.id; gradeFilter = ''"
+                                @click="activeUnitTab = tab.id"
                                 :class="[
                                     'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs sm:text-[13px] transition-all duration-150 cursor-pointer shrink-0',
                                     activeUnitTab === tab.id
@@ -620,25 +583,6 @@ function statusLabel(status) {
                                     {{ tab.count }}
                                 </span>
                             </button>
-                        </div>
-
-                        <!-- Right Selectors: Tahun Ajaran & Tingkat -->
-                        <div class="flex items-center gap-2 self-end lg:self-auto shrink-0 flex-wrap">
-                            <AppSelect
-                                :model-value="selectedAcademicYearId"
-                                :options="academicYearOptions"
-                                icon="calendar_month"
-                                title="Pilih Tahun Ajaran"
-                                placement="right"
-                                @update:model-value="changeTA"
-                            />
-                            <AppSelect
-                                v-model="gradeFilter"
-                                :options="gradeOptions"
-                                icon="filter_list"
-                                title="Filter Tingkat"
-                                placement="right"
-                            />
                         </div>
                     </div>
 
