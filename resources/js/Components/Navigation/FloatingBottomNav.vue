@@ -171,10 +171,17 @@ const navItems = computed(() => {
                 external: false,
             },
             {
-                label: 'Pembelajaran',
+                label: 'Daftar Kelas',
                 href: '/pembelajaran/kelas',
-                icon: 'menu_book',
-                active: path.startsWith('/pembelajaran'),
+                icon: 'meeting_room',
+                active: path.startsWith('/pembelajaran/kelas'),
+                external: false,
+            },
+            {
+                label: 'Jurnal KBM',
+                href: '/pembelajaran/jurnal-kbm',
+                icon: 'auto_stories',
+                active: path.startsWith('/pembelajaran/jurnal-kbm'),
                 external: false,
             },
             {

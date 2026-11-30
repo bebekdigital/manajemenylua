@@ -1,0 +1,294 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\AcademicYear;
+use App\Models\Employee;
+use App\Models\PptqHafalanJournal;
+use App\Models\Student;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class JurnalKbmController extends Controller
+{
+    public function index(Request $request): Response
+    {
+        $rawDate = $request->query('tanggal');
+        try {
+            $selectedDate = $rawDate ? Carbon::parse($rawDate)->toDateString() : now()->toDateString();
+        } catch (\Throwable) {
+            $selectedDate = now()->toDateString();
+        }
+
+        $activeYear = AcademicYear::current();
+        $tableReady = Schema::hasTable('pptq_hafalan_journals');
+
+        // Ambil siswa aktif unit PPTQ (unit/unit_pesantren PPTQ atau program Boarding/Tahfidz)
+        $pptqStudents = Student::with(['currentRecord.classroom:id,name,grade,unit'])
+            ->where(function ($q) {
+                $q->whereNull('status_keaktifan')
+                    ->orWhereRaw("LOWER(TRIM(status_keaktifan)) = 'aktif'");
+            })
+            ->where(function ($q) {
+                $q->where('unit', 'like', '%PPTQ%')
+                    ->orWhere('unit_pesantren', 'like', '%PPTQ%')
+                    ->orWhere('program', 'like', '%Boarding%')
+                    ->orWhere('program', 'like', '%Tahfidz%');
+            })
+            ->orderBy('nama')
+            ->get()
+            ->map(function (Student $s) {
+                $record = $s->currentRecord;
+                $classroom = $record?->classroom;
+
+                return [
+                    'id' => $s->id,
+                    'nisn' => $s->nisn,
+                    'nama' => $s->nama,
+                    'jk' => $s->jk,
+                    'angkatan' => $s->angkatan,
+                    'unit' => $s->unit,
+                    'unit_pesantren' => $s->unit_pesantren,
+                    'program' => $record?->program ?? $s->program,
+                    'classroom_id' => $record?->classroom_id,
+                    'kelas' => $classroom?->name,
+                    'tingkat' => $classroom?->grade,
+                ];
+            })
+            ->values();
+
+        $studentIds = $pptqStudents->pluck('id')->all();
+
+        $dailyJournals = [];
+        $latestByStudent = [];
+        $stats30dByStudent = [];
+
+        if ($tableReady && count($studentIds) > 0) {
+            $dailyJournals = PptqHafalanJournal::with(['student:id,nama,nisn,jk', 'classroom:id,name,grade'])
+                ->where('tanggal', $selectedDate)
+                ->whereIn('student_id', $studentIds)
+                ->orderByDesc('id')
+                ->get()
+                ->map(fn (PptqHafalanJournal $j) => $this->formatJournalRow($j))
+                ->values()
+                ->all();
+
+            // Capaian terakhir tiap santri (1 query efisien)
+            $recentAll = PptqHafalanJournal::query()
+                ->whereIn('student_id', $studentIds)
+                ->where('hadir', true)
+                ->orderByDesc('tanggal')
+                ->orderByDesc('id')
+                ->get()
+                ->unique('student_id');
+
+            foreach ($recentAll as $j) {
+                $latestByStudent[$j->student_id] = [
+                    'tanggal' => $j->tanggal?->format('Y-m-d'),
+                    'tanggal_human' => $j->tanggal?->translatedFormat('d M Y'),
+                    'jenis' => $j->jenis,
+                    'surah_mulai' => $j->surah_mulai,
+                    'ayat_mulai' => $j->ayat_mulai,
+                    'surah_selesai' => $j->surah_selesai,
+                    'ayat_selesai' => $j->ayat_selesai,
+                    'juz' => $j->juz,
+                    'predikat' => $j->predikat,
+                ];
+            }
+
+            // Rekap 30 hari terakhir tiap santri
+            $since30 = now()->subDays(30)->toDateString();
+            $rows30 = PptqHafalanJournal::query()
+                ->whereIn('student_id', $studentIds)
+                ->where('tanggal', '>=', $since30)
+                ->get(['student_id', 'tanggal', 'jenis', 'hadir', 'jumlah_halaman', 'jumlah_baris']);
+
+            foreach ($rows30->groupBy('student_id') as $sid => $grp) {
+                $hadirRows = $grp->where('hadir', true);
+                $ziyadahRows = $hadirRows->where('jenis', 'Ziyadah');
+
+                $stats30dByStudent[$sid] = [
+                    'total_setoran' => $hadirRows->count(),
+                    'hari_setor' => $hadirRows->pluck('tanggal')->map(fn ($d) => $d?->format('Y-m-d'))->unique()->count(),
+                    'ziyadah_halaman' => round((float) $ziyadahRows->sum('jumlah_halaman'), 1),
+                    'ziyadah_baris' => (int) $ziyadahRows->sum('jumlah_baris'),
+                    'tidak_setor' => $grp->where('hadir', false)->count(),
+                ];
+            }
+        }
+
+        $musyrifSuggestions = Schema::hasTable('employees')
+            ? Employee::where('status_keaktifan', 'Aktif')
+                ->orderBy('nama')
+                ->pluck('nama')
+                ->values()
+                ->all()
+            : [];
+
+        return Inertia::render('Pembelajaran/JurnalKbm', [
+            'tableReady' => $tableReady,
+            'selectedDate' => $selectedDate,
+            'todayDate' => now()->toDateString(),
+            'activeAcademicYear' => $activeYear ? [
+                'id' => $activeYear->id,
+                'name' => $activeYear->name,
+                'semester' => $activeYear->semester,
+            ] : null,
+            'students' => $pptqStudents->all(),
+            'dailyJournals' => $dailyJournals,
+            'latestByStudent' => $latestByStudent,
+            'stats30dByStudent' => $stats30dByStudent,
+            'musyrifSuggestions' => $musyrifSuggestions,
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $validated = $this->validateJournalPayload($request);
+        $student = Student::with('currentRecord')->findOrFail($validated['student_id']);
+        $activeYear = AcademicYear::current();
+
+        $hadir = (bool) $validated['hadir'];
+
+        PptqHafalanJournal::create([
+            'academic_year_id' => $activeYear?->id,
+            'student_id' => $student->id,
+            'classroom_id' => $student->currentRecord?->classroom_id,
+            'tanggal' => $validated['tanggal'],
+            'sesi' => $validated['sesi'],
+            'jenis' => $hadir ? $validated['jenis'] : 'Ziyadah',
+            'surah_mulai' => $hadir ? ($validated['surah_mulai'] ?? null) : null,
+            'ayat_mulai' => $hadir ? ($validated['ayat_mulai'] ?? null) : null,
+            'surah_selesai' => $hadir ? (($validated['surah_selesai'] ?? null) ?: ($validated['surah_mulai'] ?? null)) : null,
+            'ayat_selesai' => $hadir ? ($validated['ayat_selesai'] ?? null) : null,
+            'juz' => $hadir ? ($validated['juz'] ?? null) : null,
+            'jumlah_baris' => $hadir ? ($validated['jumlah_baris'] ?? null) : null,
+            'jumlah_halaman' => $hadir ? ($validated['jumlah_halaman'] ?? null) : null,
+            'predikat' => $hadir ? (($validated['predikat'] ?? null) ?: 'Lancar') : 'Tidak Setor',
+            'hadir' => $hadir,
+            'musyrif_name' => ($validated['musyrif_name'] ?? null) ?: $request->user()?->name,
+            'catatan' => $validated['catatan'] ?? null,
+            'recorded_by' => $request->user()?->id,
+        ]);
+
+        return redirect()->back()->with('success', "Capaian hafalan {$student->nama} berhasil dicatat.");
+    }
+
+    public function update(Request $request, PptqHafalanJournal $journal): RedirectResponse
+    {
+        $validated = $this->validateJournalPayload($request, isUpdate: true);
+        $hadir = (bool) $validated['hadir'];
+
+        $journal->update([
+            'tanggal' => $validated['tanggal'],
+            'sesi' => $validated['sesi'],
+            'jenis' => $hadir ? $validated['jenis'] : 'Ziyadah',
+            'surah_mulai' => $hadir ? ($validated['surah_mulai'] ?? null) : null,
+            'ayat_mulai' => $hadir ? ($validated['ayat_mulai'] ?? null) : null,
+            'surah_selesai' => $hadir ? (($validated['surah_selesai'] ?? null) ?: ($validated['surah_mulai'] ?? null)) : null,
+            'ayat_selesai' => $hadir ? ($validated['ayat_selesai'] ?? null) : null,
+            'juz' => $hadir ? ($validated['juz'] ?? null) : null,
+            'jumlah_baris' => $hadir ? ($validated['jumlah_baris'] ?? null) : null,
+            'jumlah_halaman' => $hadir ? ($validated['jumlah_halaman'] ?? null) : null,
+            'predikat' => $hadir ? (($validated['predikat'] ?? null) ?: 'Lancar') : 'Tidak Setor',
+            'hadir' => $hadir,
+            'musyrif_name' => ($validated['musyrif_name'] ?? null) ?: $journal->musyrif_name,
+            'catatan' => $validated['catatan'] ?? null,
+        ]);
+
+        return redirect()->back()->with('success', 'Capaian hafalan berhasil diperbarui.');
+    }
+
+    public function destroy(PptqHafalanJournal $journal): RedirectResponse
+    {
+        $journal->delete();
+
+        return redirect()->back()->with('success', 'Catatan hafalan berhasil dihapus.');
+    }
+
+    public function studentHistory(Student $student): JsonResponse
+    {
+        if (! Schema::hasTable('pptq_hafalan_journals')) {
+            return response()->json(['entries' => []]);
+        }
+
+        $entries = PptqHafalanJournal::with('classroom:id,name,grade')
+            ->where('student_id', $student->id)
+            ->orderByDesc('tanggal')
+            ->orderByDesc('id')
+            ->limit(60)
+            ->get()
+            ->map(fn (PptqHafalanJournal $j) => $this->formatJournalRow($j))
+            ->values();
+
+        return response()->json(['entries' => $entries]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validateJournalPayload(Request $request, bool $isUpdate = false): array
+    {
+        $rules = [
+            'tanggal' => ['required', 'date'],
+            'sesi' => ['required', 'string', 'in:Pagi,Siang,Sore,Malam,Harian'],
+            'jenis' => ['required', 'string', 'in:Ziyadah,Murojaah,Tasmi\''],
+            'hadir' => ['required', 'boolean'],
+            'surah_mulai' => ['required_if:hadir,true', 'nullable', 'string', 'max:80'],
+            'ayat_mulai' => ['nullable', 'integer', 'min:1', 'max:300'],
+            'surah_selesai' => ['nullable', 'string', 'max:80'],
+            'ayat_selesai' => ['nullable', 'integer', 'min:1', 'max:300'],
+            'juz' => ['nullable', 'integer', 'min:1', 'max:30'],
+            'jumlah_baris' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            'jumlah_halaman' => ['nullable', 'numeric', 'min:0', 'max:604'],
+            'predikat' => ['nullable', 'string', 'in:Mumtaz,Lancar,Kurang Lancar,Mengulang,Tidak Setor'],
+            'musyrif_name' => ['nullable', 'string', 'max:120'],
+            'catatan' => ['nullable', 'string', 'max:255'],
+        ];
+
+        if (! $isUpdate) {
+            $rules['student_id'] = ['required', 'integer', 'exists:students,id'];
+        }
+
+        return $request->validate($rules, [
+            'student_id.required' => 'Santri wajib dipilih.',
+            'tanggal.required' => 'Tanggal capaian wajib diisi.',
+            'surah_mulai.required_if' => 'Surah wajib dipilih jika santri setor hafalan.',
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formatJournalRow(PptqHafalanJournal $j): array
+    {
+        return [
+            'id' => $j->id,
+            'student_id' => $j->student_id,
+            'student_name' => $j->student?->nama,
+            'student_nisn' => $j->student?->nisn,
+            'student_jk' => $j->student?->jk,
+            'classroom_name' => $j->classroom?->name,
+            'tanggal' => $j->tanggal?->format('Y-m-d'),
+            'tanggal_human' => $j->tanggal?->translatedFormat('d M Y'),
+            'sesi' => $j->sesi,
+            'jenis' => $j->jenis,
+            'surah_mulai' => $j->surah_mulai,
+            'ayat_mulai' => $j->ayat_mulai,
+            'surah_selesai' => $j->surah_selesai,
+            'ayat_selesai' => $j->ayat_selesai,
+            'juz' => $j->juz,
+            'jumlah_baris' => $j->jumlah_baris,
+            'jumlah_halaman' => $j->jumlah_halaman,
+            'predikat' => $j->predikat,
+            'hadir' => (bool) $j->hadir,
+            'musyrif_name' => $j->musyrif_name,
+            'catatan' => $j->catatan,
+        ];
+    }
+}

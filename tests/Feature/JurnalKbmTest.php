@@ -1,0 +1,299 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AcademicYear;
+use App\Models\Classroom;
+use App\Models\PptqHafalanJournal;
+use App\Models\Student;
+use App\Models\StudentAcademicRecord;
+use App\Models\User;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+class JurnalKbmTest extends TestCase
+{
+    protected User $user;
+
+    protected AcademicYear $academicYear;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Cache::flush();
+        Schema::dropAllTables();
+
+        Schema::create('users', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('username')->unique()->nullable();
+            $table->string('role')->default('superadmin');
+            $table->boolean('is_active')->default(true);
+            $table->string('email')->unique()->nullable();
+            $table->timestamp('email_verified_at')->nullable();
+            $table->string('password');
+            $table->boolean('must_change_password')->default(false);
+            $table->string('nipy')->nullable();
+            $table->string('status_kepegawaian')->nullable();
+            $table->string('jk')->nullable();
+            $table->string('ttl')->nullable();
+            $table->string('unit')->nullable();
+            $table->string('jabatan')->nullable();
+            $table->string('no_wa')->nullable();
+            $table->string('foto')->nullable();
+            $table->rememberToken();
+            $table->timestamps();
+        });
+
+        Schema::create('academic_years', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('semester')->default('Ganjil');
+            $table->date('start_date')->nullable();
+            $table->date('end_date')->nullable();
+            $table->boolean('is_active')->default(false);
+            $table->timestamps();
+        });
+
+        Schema::create('classrooms', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('academic_year_id');
+            $table->string('unit');
+            $table->string('jenjang', 10);
+            $table->unsignedTinyInteger('grade');
+            $table->string('name');
+            $table->unsignedSmallInteger('capacity')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('students', function (Blueprint $table): void {
+            $table->id();
+            $table->string('nisn')->nullable();
+            $table->string('nama');
+            $table->string('jk')->nullable();
+            $table->string('unit')->nullable();
+            $table->string('unit_pesantren')->nullable();
+            $table->string('jenjang')->nullable();
+            $table->string('program')->nullable();
+            $table->string('angkatan')->nullable();
+            $table->string('status_keaktifan')->nullable();
+            $table->string('foto')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('student_academic_records', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('student_id');
+            $table->foreignId('academic_year_id');
+            $table->foreignId('classroom_id')->nullable();
+            $table->string('unit')->nullable();
+            $table->string('jenjang')->nullable();
+            $table->string('program')->nullable();
+            $table->integer('tingkat')->nullable();
+            $table->string('unit_pesantren')->nullable();
+            $table->string('student_status')->default('aktif');
+            $table->timestamps();
+        });
+
+        Schema::create('pptq_hafalan_journals', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('academic_year_id')->nullable();
+            $table->foreignId('student_id');
+            $table->foreignId('classroom_id')->nullable();
+            $table->date('tanggal');
+            $table->string('sesi', 30)->default('Pagi');
+            $table->string('jenis', 30)->default('Ziyadah');
+            $table->string('surah_mulai', 80)->nullable();
+            $table->unsignedSmallInteger('ayat_mulai')->nullable();
+            $table->string('surah_selesai', 80)->nullable();
+            $table->unsignedSmallInteger('ayat_selesai')->nullable();
+            $table->unsignedTinyInteger('juz')->nullable();
+            $table->unsignedSmallInteger('jumlah_baris')->nullable();
+            $table->decimal('jumlah_halaman', 5, 1)->nullable();
+            $table->string('predikat', 30)->default('Lancar');
+            $table->boolean('hadir')->default(true);
+            $table->string('musyrif_name', 120)->nullable();
+            $table->string('catatan', 255)->nullable();
+            $table->foreignId('recorded_by')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('employees', function (Blueprint $table): void {
+            $table->id();
+            $table->string('nipy')->nullable();
+            $table->string('nama')->nullable();
+            $table->string('email')->nullable();
+            $table->string('jk')->nullable();
+            $table->string('status_keaktifan')->nullable();
+            $table->string('unit_keaktifan_dapodik')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('role_permissions', function (Blueprint $table): void {
+            $table->id();
+            $table->string('role');
+            $table->string('feature_group');
+            $table->string('feature_name')->nullable();
+            $table->boolean('can_view')->default(false);
+            $table->boolean('can_create')->default(false);
+            $table->boolean('can_update')->default(false);
+            $table->boolean('can_delete')->default(false);
+            $table->boolean('can_export')->default(false);
+            $table->boolean('can_import')->default(false);
+            $table->timestamps();
+        });
+
+        Schema::create('employee_permits', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('employee_id')->nullable();
+            $table->string('status')->default('pending');
+            $table->timestamps();
+        });
+
+        $this->user = User::create([
+            'name' => 'Ustadz Muhafidz',
+            'username' => 'muhafidz1',
+            'email' => 'muhafidz@example.com',
+            'password' => Hash::make('secret123'),
+            'role' => 'superadmin',
+            'is_active' => true,
+        ]);
+
+        $this->academicYear = AcademicYear::create([
+            'name' => '2026/2027',
+            'semester' => 'Ganjil',
+            'start_date' => '2026-07-01',
+            'end_date' => '2026-12-31',
+            'is_active' => true,
+        ]);
+    }
+
+    public function test_jurnal_kbm_loads_only_active_pptq_students_and_supports_crud(): void
+    {
+        $this->get('/pembelajaran/jurnal-kbm')->assertRedirect('/');
+
+        $classroom = Classroom::create([
+            'academic_year_id' => $this->academicYear->id,
+            'unit' => 'SMP IT Tahfidzul Quran Ulil Albab Karanganyar',
+            'jenjang' => 'SMP',
+            'grade' => 7,
+            'name' => '7A',
+        ]);
+
+        $activePptq = Student::create([
+            'nisn' => '0011223344',
+            'nama' => 'Abdullah Santri PPTQ',
+            'jk' => 'L',
+            'unit' => 'SMP IT Tahfidzul Quran Ulil Albab Karanganyar',
+            'unit_pesantren' => 'PPTQ Ulil Albab',
+            'program' => 'Boarding SMP',
+            'status_keaktifan' => 'Aktif',
+        ]);
+
+        StudentAcademicRecord::create([
+            'student_id' => $activePptq->id,
+            'academic_year_id' => $this->academicYear->id,
+            'classroom_id' => $classroom->id,
+            'student_status' => 'aktif',
+        ]);
+
+        // Siswa tidak aktif & non-PPTQ tidak boleh muncul
+        Student::create([
+            'nisn' => '0011223399',
+            'nama' => 'Santri Keluar PPTQ',
+            'unit_pesantren' => 'PPTQ Ulil Albab',
+            'status_keaktifan' => 'Tidak Aktif',
+        ]);
+
+        Student::create([
+            'nisn' => '0011223388',
+            'nama' => 'Siswa Full Day SDIT',
+            'unit' => 'SDIT Ulil Albab',
+            'program' => 'Reguler',
+            'status_keaktifan' => 'Aktif',
+        ]);
+
+        $today = now()->toDateString();
+
+        $this->actingAs($this->user)
+            ->get("/pembelajaran/jurnal-kbm?tanggal={$today}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Pembelajaran/JurnalKbm')
+                ->where('tableReady', true)
+                ->has('students', 1)
+                ->where('students.0.nama', 'Abdullah Santri PPTQ')
+                ->where('students.0.kelas', '7A')
+            );
+
+        // Create
+        $this->actingAs($this->user)
+            ->post('/pembelajaran/jurnal-kbm', [
+                'student_id' => $activePptq->id,
+                'tanggal' => $today,
+                'sesi' => 'Pagi',
+                'jenis' => 'Ziyadah',
+                'hadir' => true,
+                'surah_mulai' => 'An-Naba',
+                'ayat_mulai' => 1,
+                'surah_selesai' => 'An-Naba',
+                'ayat_selesai' => 20,
+                'juz' => 30,
+                'jumlah_halaman' => 1,
+                'jumlah_baris' => 15,
+                'predikat' => 'Mumtaz',
+                'catatan' => 'Lancar sekali',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $journal = PptqHafalanJournal::firstOrFail();
+        $this->assertSame('An-Naba', $journal->surah_mulai);
+        $this->assertSame(30, $journal->juz);
+        $this->assertSame('Mumtaz', $journal->predikat);
+
+        // Update
+        $this->actingAs($this->user)
+            ->put("/pembelajaran/jurnal-kbm/{$journal->id}", [
+                'tanggal' => $today,
+                'sesi' => 'Sore',
+                'jenis' => 'Murojaah',
+                'hadir' => true,
+                'surah_mulai' => 'An-Naba',
+                'ayat_mulai' => 1,
+                'surah_selesai' => 'An-Naba',
+                'ayat_selesai' => 40,
+                'juz' => 30,
+                'jumlah_halaman' => 1.5,
+                'predikat' => 'Lancar',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('pptq_hafalan_journals', [
+            'id' => $journal->id,
+            'sesi' => 'Sore',
+            'jenis' => 'Murojaah',
+            'ayat_selesai' => 40,
+        ]);
+
+        // Student history JSON endpoint
+        $this->actingAs($this->user)
+            ->getJson("/pembelajaran/jurnal-kbm/student/{$activePptq->id}")
+            ->assertOk()
+            ->assertJsonCount(1, 'entries');
+
+        // Delete
+        $this->actingAs($this->user)
+            ->delete("/pembelajaran/jurnal-kbm/{$journal->id}")
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseMissing('pptq_hafalan_journals', ['id' => $journal->id]);
+    }
+}

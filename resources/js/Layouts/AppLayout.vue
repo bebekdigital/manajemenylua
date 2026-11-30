@@ -22,7 +22,8 @@ const activeRoute = computed(() => {
     if (url.startsWith('/staff')) return 'staff';
     if (url.startsWith('/portal')) return 'portal';
     if (url.startsWith('/activity-logs')) return 'activity-logs';
-    if (url.startsWith('/pembelajaran')) return 'pembelajaran';
+    if (url.startsWith('/pembelajaran/jurnal-kbm')) return 'pembelajaran-jurnal';
+    if (url.startsWith('/pembelajaran')) return 'pembelajaran-kelas';
     if (url.startsWith('/kesiswaan')) return 'kesiswaan';
     if (url.startsWith('/profile')) return 'profile';
     if (url.startsWith('/section')) return 'section';
@@ -43,7 +44,8 @@ const activeRouteLabel = computed(() => {
     if (route === 'staff') return 'Data Pegawai';
     if (route === 'portal') return 'Pengaturan';
     if (route === 'activity-logs') return 'Log Aktivitas User';
-    if (route === 'pembelajaran') return 'Pembelajaran';
+    if (route === 'pembelajaran-jurnal') return 'Jurnal KBM';
+    if (route === 'pembelajaran-kelas') return 'Daftar Kelas';
     if (route === 'kesiswaan') return 'Kesiswaan';
     if (route === 'profile') return 'Profil Saya';
     if (route === 'section') return 'Kategori Menu';
@@ -62,7 +64,7 @@ const activeRouteLabel = computed(() => {
             <TopNav
                 :page-title="activeRouteLabel"
                 :is-home-overlay="activeRoute === 'overview'"
-                :hide-mobile="activeRoute === 'staff' || activeRoute === 'students' || activeRoute === 'student-statistics' || activeRoute === 'psb-summary' || activeRoute === 'pembelajaran'"
+                :hide-mobile="activeRoute === 'staff' || activeRoute === 'students' || activeRoute === 'student-statistics' || activeRoute === 'psb-summary' || activeRoute === 'pembelajaran-kelas' || activeRoute === 'pembelajaran-jurnal'"
             />
 
             <!-- Page Slot -->

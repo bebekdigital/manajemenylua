@@ -1,0 +1,1101 @@
+<script setup>
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { Head, router, usePage } from '@inertiajs/vue3';
+import AppLayout from '@/Layouts/AppLayout.vue';
+import PptqJournalModal from './PptqJournalModal.vue';
+import { getGenderBadgeClass } from '@/Utils/studentBadges';
+
+defineOptions({
+    layout: AppLayout,
+});
+
+const props = defineProps({
+    tableReady: {
+        type: Boolean,
+        default: true,
+    },
+    selectedDate: {
+        type: String,
+        required: true,
+    },
+    todayDate: {
+        type: String,
+        required: true,
+    },
+    activeAcademicYear: {
+        type: Object,
+        default: null,
+    },
+    students: {
+        type: Array,
+        default: () => [],
+    },
+    dailyJournals: {
+        type: Array,
+        default: () => [],
+    },
+    latestByStudent: {
+        type: Object,
+        default: () => ({}),
+    },
+    stats30dByStudent: {
+        type: Object,
+        default: () => ({}),
+    },
+    musyrifSuggestions: {
+        type: Array,
+        default: () => [],
+    },
+});
+
+const page = usePage();
+
+// Toast notification
+const toast = reactive({
+    show: false,
+    type: 'success',
+    title: '',
+    message: '',
+    progress: 100,
+});
+let toastTimer = null;
+let toastInterval = null;
+
+function showToast(type, message, title = null) {
+    if (!message) return;
+    if (toastTimer) clearTimeout(toastTimer);
+    if (toastInterval) clearInterval(toastInterval);
+
+    toast.type = type;
+    toast.title = title || (type === 'success' ? 'Berhasil' : 'Terjadi Kesalahan');
+    toast.message = message;
+    toast.progress = 100;
+    toast.show = true;
+
+    const duration = 3800;
+    const startTime = Date.now();
+    toastInterval = setInterval(() => {
+        const remaining = Math.max(0, 100 - ((Date.now() - startTime) / duration) * 100);
+        toast.progress = remaining;
+        if (remaining <= 0) {
+            clearInterval(toastInterval);
+            toastInterval = null;
+        }
+    }, 25);
+
+    toastTimer = setTimeout(() => {
+        toast.show = false;
+    }, duration);
+}
+
+watch(
+    () => [page.props.flash?.success, page.props.flash?.error],
+    ([s, e]) => {
+        if (s) showToast('success', s);
+        else if (e) showToast('error', e);
+    },
+    { deep: true, immediate: true }
+);
+
+onUnmounted(() => {
+    if (toastTimer) clearTimeout(toastTimer);
+    if (toastInterval) clearInterval(toastInterval);
+});
+
+// UI State
+const currentDate = ref(props.selectedDate);
+watch(
+    () => props.selectedDate,
+    (val) => {
+        currentDate.value = val;
+    }
+);
+
+const activeTab = ref('harian'); // 'harian' | 'rekap'
+const searchQuery = ref('');
+const classFilter = ref('');
+const jenisFilter = ref('');
+const statusSetorFilter = ref(''); // '' | 'sudah' | 'belum'
+
+// Modals
+const showJournalModal = ref(false);
+const editingJournal = ref(null);
+const presetStudent = ref(null);
+const deleteConfirmJournal = ref(null);
+const isDeleting = ref(false);
+
+// History modal per santri
+const historyModalStudent = ref(null);
+const historyEntries = ref([]);
+const isLoadingHistory = ref(false);
+
+function navigateDate(dateStr) {
+    if (!dateStr) return;
+    currentDate.value = dateStr;
+    router.get(
+        '/pembelajaran/jurnal-kbm',
+        { tanggal: dateStr },
+        { preserveState: true, preserveScroll: true }
+    );
+}
+
+function shiftDate(days) {
+    const base = new Date(`${currentDate.value}T00:00:00`);
+    base.setDate(base.getDate() + days);
+    const yyyy = base.getFullYear();
+    const mm = String(base.getMonth() + 1).padStart(2, '0');
+    const dd = String(base.getDate()).padStart(2, '0');
+    navigateDate(`${yyyy}-${mm}-${dd}`);
+}
+
+const formattedSelectedDate = computed(() => {
+    try {
+        return new Date(`${currentDate.value}T00:00:00`).toLocaleDateString('id-ID', {
+            weekday: 'long',
+            day: '2-digit',
+            month: 'long',
+            year: 'numeric',
+        });
+    } catch {
+        return currentDate.value;
+    }
+});
+
+// Map daily journals per student
+const journalsByStudentId = computed(() => {
+    const map = new Map();
+    props.dailyJournals.forEach((j) => {
+        const sid = Number(j.student_id);
+        if (!map.has(sid)) map.set(sid, []);
+        map.get(sid).push(j);
+    });
+    return map;
+});
+
+function getStudentDailyEntries(studentId) {
+    return journalsByStudentId.value.get(Number(studentId)) || [];
+}
+
+const availableClasses = computed(() => {
+    return [...new Set(props.students.map((s) => s.kelas).filter(Boolean))].sort((a, b) =>
+        a.localeCompare(b, 'id', { numeric: true })
+    );
+});
+
+// KPI metrics for selectedDate
+const dailyKpi = computed(() => {
+    const totalStudents = props.students.length;
+    const submittedIds = new Set();
+    let ziyadahCount = 0;
+    let murojaahTasmiCount = 0;
+    let tidakSetorCount = 0;
+
+    props.dailyJournals.forEach((j) => {
+        if (j.hadir) {
+            submittedIds.add(Number(j.student_id));
+            if (j.jenis === 'Ziyadah') ziyadahCount++;
+            else murojaahTasmiCount++;
+        } else {
+            tidakSetorCount++;
+        }
+    });
+
+    const submittedStudents = submittedIds.size;
+    const pendingStudents = Math.max(0, totalStudents - submittedStudents);
+
+    return {
+        totalStudents,
+        submittedStudents,
+        pendingStudents,
+        ziyadahCount,
+        murojaahTasmiCount,
+        tidakSetorCount,
+    };
+});
+
+// Filtered rows for Tab 1 (Capaian Harian per Santri)
+const filteredDailyRoster = computed(() => {
+    const q = searchQuery.value.toLowerCase().trim();
+
+    return props.students.filter((s) => {
+        const entries = getStudentDailyEntries(s.id);
+        const hasSetor = entries.some((e) => e.hadir);
+
+        if (classFilter.value && s.kelas !== classFilter.value) return false;
+        if (statusSetorFilter.value === 'sudah' && !hasSetor) return false;
+        if (statusSetorFilter.value === 'belum' && hasSetor) return false;
+        if (jenisFilter.value) {
+            if (!entries.some((e) => e.hadir && e.jenis === jenisFilter.value)) return false;
+        }
+
+        if (q) {
+            const matchStudent =
+                (s.nama || '').toLowerCase().includes(q) ||
+                (s.nisn || '').toLowerCase().includes(q) ||
+                (s.kelas || '').toLowerCase().includes(q);
+            const matchSurah = entries.some(
+                (e) =>
+                    (e.surah_mulai || '').toLowerCase().includes(q) ||
+                    (e.surah_selesai || '').toLowerCase().includes(q)
+            );
+            if (!matchStudent && !matchSurah) return false;
+        }
+
+        return true;
+    });
+});
+
+// Filtered rows for Tab 2 (Rekap & Riwayat Santri)
+const filteredRekapRoster = computed(() => {
+    const q = searchQuery.value.toLowerCase().trim();
+    return props.students.filter((s) => {
+        if (classFilter.value && s.kelas !== classFilter.value) return false;
+        if (q) {
+            const latest = props.latestByStudent?.[s.id];
+            const matchStudent =
+                (s.nama || '').toLowerCase().includes(q) ||
+                (s.nisn || '').toLowerCase().includes(q) ||
+                (s.kelas || '').toLowerCase().includes(q);
+            const matchLatest =
+                (latest?.surah_mulai || '').toLowerCase().includes(q) ||
+                (latest?.surah_selesai || '').toLowerCase().includes(q);
+            if (!matchStudent && !matchLatest) return false;
+        }
+        return true;
+    });
+});
+
+function openCreateForStudent(student = null) {
+    editingJournal.value = null;
+    presetStudent.value = student;
+    showJournalModal.value = true;
+}
+
+function openEditJournal(entry) {
+    editingJournal.value = entry;
+    presetStudent.value = null;
+    showJournalModal.value = true;
+}
+
+function executeDeleteJournal() {
+    if (!deleteConfirmJournal.value || isDeleting.value) return;
+    isDeleting.value = true;
+    router.delete(`/pembelajaran/jurnal-kbm/${deleteConfirmJournal.value.id}`, {
+        preserveScroll: true,
+        onSuccess: () => {
+            deleteConfirmJournal.value = null;
+            isDeleting.value = false;
+        },
+        onFinish: () => {
+            isDeleting.value = false;
+        },
+    });
+}
+
+async function openStudentHistory(student) {
+    historyModalStudent.value = student;
+    historyEntries.value = [];
+    isLoadingHistory.value = true;
+    try {
+        const res = await fetch(`/pembelajaran/jurnal-kbm/student/${student.id}`, {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+        });
+        if (res.ok) {
+            const data = await res.json();
+            historyEntries.value = Array.isArray(data.entries) ? data.entries : [];
+        }
+    } catch {
+        historyEntries.value = [];
+    } finally {
+        isLoadingHistory.value = false;
+    }
+}
+
+function formatSurahRange(entry) {
+    if (!entry?.hadir) return 'Tidak Setor';
+    const s1 = entry.surah_mulai || '-';
+    const s2 = entry.surah_selesai && entry.surah_selesai !== s1 ? ` – ${entry.surah_selesai}` : '';
+    let ayat = '';
+    if (entry.ayat_mulai && entry.ayat_selesai) {
+        ayat = ` : ${entry.ayat_mulai}–${entry.ayat_selesai}`;
+    } else if (entry.ayat_mulai) {
+        ayat = ` : ${entry.ayat_mulai}`;
+    }
+    return `${s1}${s2}${ayat}`;
+}
+
+function getPredikatBadgeClass(predikat) {
+    if (predikat === 'Mumtaz') return 'bg-emerald-100 text-emerald-900 border-emerald-300';
+    if (predikat === 'Lancar') return 'bg-teal-50 text-teal-800 border-teal-200';
+    if (predikat === 'Kurang Lancar') return 'bg-amber-50 text-amber-800 border-amber-200';
+    if (predikat === 'Mengulang') return 'bg-orange-50 text-orange-800 border-orange-200';
+    return 'bg-rose-50 text-rose-700 border-rose-200';
+}
+
+function getJenisBadgeClass(jenis) {
+    if (jenis === 'Ziyadah') return 'bg-emerald-900 text-yellow-200 border-emerald-950';
+    if (jenis === 'Murojaah') return 'bg-sky-50 text-sky-800 border-sky-200';
+    return 'bg-purple-50 text-purple-800 border-purple-200';
+}
+
+// Sticky mobile header check
+const mainTitleRef = ref(null);
+const isScrolledPastTitle = ref(false);
+function checkScroll() {
+    if (mainTitleRef.value) {
+        isScrolledPastTitle.value = mainTitleRef.value.getBoundingClientRect().bottom < 15;
+    }
+}
+onMounted(() => {
+    window.addEventListener('scroll', checkScroll, { passive: true });
+});
+onUnmounted(() => {
+    window.removeEventListener('scroll', checkScroll);
+});
+</script>
+
+<template>
+    <div class="flex-1 overflow-y-auto p-4 md:p-margin-desktop bg-white min-h-screen">
+        <Head title="Jurnal KBM PPTQ - Capaian Hafalan Al-Qur'an" />
+
+        <div class="max-w-[1440px] mx-auto space-y-5">
+            <!-- Toast -->
+            <Teleport to="body">
+                <Transition
+                    enter-active-class="transition duration-200 ease-out"
+                    enter-from-class="translate-y-4 opacity-0"
+                    enter-to-class="translate-y-0 opacity-100"
+                    leave-active-class="transition duration-150 ease-in"
+                    leave-from-class="translate-y-0 opacity-100"
+                    leave-to-class="translate-y-4 opacity-0"
+                >
+                    <div
+                        v-if="toast.show"
+                        :class="[
+                            'fixed bottom-24 md:bottom-6 right-4 md:right-6 z-[110] w-[calc(100%-2rem)] sm:w-96 rounded-2xl border shadow-xl overflow-hidden backdrop-blur-md',
+                            toast.type === 'success'
+                                ? 'bg-emerald-950/95 border-emerald-700 text-white'
+                                : 'bg-rose-950/95 border-rose-700 text-white',
+                        ]"
+                    >
+                        <div class="p-3.5 flex items-start gap-3">
+                            <span
+                                class="material-symbols-outlined text-[20px] shrink-0 mt-0.5"
+                                :class="toast.type === 'success' ? 'text-emerald-300' : 'text-rose-300'"
+                            >
+                                {{ toast.type === 'success' ? 'check_circle' : 'error' }}
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <p class="text-xs font-bold">{{ toast.title }}</p>
+                                <p class="text-[11.5px] text-white/85 mt-0.5 leading-snug">{{ toast.message }}</p>
+                            </div>
+                        </div>
+                        <div class="h-1 bg-white/10">
+                            <div
+                                class="h-full transition-all duration-75"
+                                :class="toast.type === 'success' ? 'bg-emerald-400' : 'bg-rose-400'"
+                                :style="{ width: `${toast.progress}%` }"
+                            ></div>
+                        </div>
+                    </div>
+                </Transition>
+            </Teleport>
+
+            <!-- Sticky Mobile Header -->
+            <div
+                v-if="isScrolledPastTitle"
+                class="md:hidden fixed top-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md px-4 py-3 flex items-center justify-center pt-[max(0.85rem,env(safe-area-inset-top))] shadow-2xs border-b border-slate-100"
+            >
+                <h2 class="text-base font-bold text-slate-900 tracking-tight truncate">Jurnal KBM — PPTQ</h2>
+            </div>
+
+            <!-- Page Header -->
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-2 md:pt-0">
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 ref="mainTitleRef" class="text-2xl md:text-[26px] font-extrabold md:font-bold text-slate-900 tracking-tight leading-tight">
+                            Jurnal KBM
+                        </h1>
+                        <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-bold">
+                            PPTQ • Hafalan Al-Qur'an
+                        </span>
+                    </div>
+                    <p class="text-xs sm:text-[13.5px] text-slate-500 mt-1 font-medium">
+                        Catat dan pantau capaian hafalan Al-Qur'an harian santri
+                        <template v-if="activeAcademicYear">
+                            • <strong class="text-slate-700">{{ activeAcademicYear.name }} ({{ activeAcademicYear.semester }})</strong>
+                        </template>
+                    </p>
+                </div>
+
+                <!-- Date Switcher + Primary Action -->
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <div class="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1 shadow-2xs">
+                        <button
+                            type="button"
+                            @click="shiftDate(-1)"
+                            class="p-1.5 rounded-lg hover:bg-white text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+                            title="Hari sebelumnya"
+                        >
+                            <span class="material-symbols-outlined text-[18px] block">chevron_left</span>
+                        </button>
+                        <input
+                            v-model="currentDate"
+                            type="date"
+                            @change="navigateDate(currentDate)"
+                            class="bg-transparent border-0 text-xs font-bold text-slate-800 px-2 py-1 focus:outline-none cursor-pointer"
+                        />
+                        <button
+                            type="button"
+                            @click="shiftDate(1)"
+                            class="p-1.5 rounded-lg hover:bg-white text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+                            title="Hari berikutnya"
+                        >
+                            <span class="material-symbols-outlined text-[18px] block">chevron_right</span>
+                        </button>
+                    </div>
+
+                    <button
+                        v-if="currentDate !== todayDate"
+                        type="button"
+                        @click="navigateDate(todayDate)"
+                        class="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+                    >
+                        Hari Ini
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="openCreateForStudent(null)"
+                        :disabled="!tableReady"
+                        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-yellow-200 font-bold text-xs sm:text-[13px] shadow-xs border border-emerald-950/30 transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+                    >
+                        <span class="material-symbols-outlined text-[18px]">add</span>
+                        <span>Input Capaian</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Unit & Mode Navigation Tabs -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 overflow-x-auto max-w-full border border-slate-200/90">
+                    <button
+                        type="button"
+                        @click="activeTab = 'harian'"
+                        :class="[
+                            'inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs sm:text-[13px] transition-all cursor-pointer shrink-0',
+                            activeTab === 'harian'
+                                ? 'bg-emerald-100 text-emerald-950 font-bold border border-emerald-300 shadow-2xs'
+                                : 'text-slate-600 hover:text-slate-900 font-medium border border-transparent',
+                        ]"
+                    >
+                        <span class="material-symbols-outlined text-[16px]">today</span>
+                        <span>Capaian Harian</span>
+                        <span
+                            :class="[
+                                'px-2 py-0.5 rounded-full text-[10.5px] leading-none font-bold',
+                                activeTab === 'harian' ? 'bg-emerald-900 text-yellow-200' : 'bg-slate-200 text-slate-600',
+                            ]"
+                        >
+                            {{ dailyKpi.submittedStudents }}/{{ dailyKpi.totalStudents }}
+                        </span>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="activeTab = 'rekap'"
+                        :class="[
+                            'inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs sm:text-[13px] transition-all cursor-pointer shrink-0',
+                            activeTab === 'rekap'
+                                ? 'bg-emerald-100 text-emerald-950 font-bold border border-emerald-300 shadow-2xs'
+                                : 'text-slate-600 hover:text-slate-900 font-medium border border-transparent',
+                        ]"
+                    >
+                        <span class="material-symbols-outlined text-[16px]">leaderboard</span>
+                        <span>Rekap &amp; Riwayat Santri</span>
+                    </button>
+
+                    <span
+                        class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-semibold text-slate-400 shrink-0 select-none"
+                        title="Jurnal unit formal (SDIT / SMPIT / SMAIT) akan ditambahkan pada tahap berikutnya"
+                    >
+                        <span class="material-symbols-outlined text-[14px]">schedule</span>
+                        <span>Unit Formal: Segera Hadir</span>
+                    </span>
+                </div>
+
+                <span class="text-xs font-semibold text-slate-500">
+                    Tanggal: <strong class="text-slate-800">{{ formattedSelectedDate }}</strong>
+                </span>
+            </div>
+
+            <!-- Warning jika migrasi belum dijalankan -->
+            <div v-if="!tableReady" class="p-5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-sm">
+                <p class="font-bold">Tabel `pptq_hafalan_journals` belum tersedia di database.</p>
+                <p class="text-xs mt-1 text-amber-800">Jalankan migrasi terlebih dahulu agar pencatatan hafalan aktif.</p>
+            </div>
+
+            <template v-else>
+                <!-- 4 KPI Ringkas -->
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                    <div class="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 shadow-2xs flex items-center gap-3">
+                        <div class="w-11 h-11 rounded-2xl bg-emerald-900 text-yellow-200 flex items-center justify-center shrink-0">
+                            <span class="material-symbols-outlined text-[22px]">task_alt</span>
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-[10.5px] font-bold text-emerald-800 uppercase tracking-wider">Sudah Setor</p>
+                            <p class="text-xl sm:text-2xl font-extrabold text-emerald-950 leading-tight mt-0.5">
+                                {{ dailyKpi.submittedStudents }}
+                                <span class="text-xs font-semibold text-emerald-700">/ {{ dailyKpi.totalStudents }}</span>
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex items-center gap-3">
+                        <div class="w-11 h-11 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 flex items-center justify-center shrink-0">
+                            <span class="material-symbols-outlined text-[22px]">hourglass_top</span>
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Belum Setor</p>
+                            <p class="text-xl sm:text-2xl font-extrabold text-slate-900 leading-tight mt-0.5">{{ dailyKpi.pendingStudents }}</p>
+                        </div>
+                    </div>
+
+                    <div class="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex items-center gap-3">
+                        <div class="w-11 h-11 rounded-2xl bg-teal-50 border border-teal-200 text-teal-800 flex items-center justify-center shrink-0">
+                            <span class="material-symbols-outlined text-[22px]">menu_book</span>
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Setoran Ziyadah</p>
+                            <p class="text-xl sm:text-2xl font-extrabold text-slate-900 leading-tight mt-0.5">{{ dailyKpi.ziyadahCount }}</p>
+                        </div>
+                    </div>
+
+                    <div class="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex items-center gap-3">
+                        <div class="w-11 h-11 rounded-2xl bg-sky-50 border border-sky-200 text-sky-800 flex items-center justify-center shrink-0">
+                            <span class="material-symbols-outlined text-[22px]">replay</span>
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Murojaah / Tasmi'</p>
+                            <p class="text-xl sm:text-2xl font-extrabold text-slate-900 leading-tight mt-0.5">{{ dailyKpi.murojaahTasmiCount }}</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Toolbar Filter -->
+                <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                    <div class="relative flex-1 min-w-0">
+                        <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-[19px] pointer-events-none">
+                            search
+                        </span>
+                        <input
+                            v-model="searchQuery"
+                            type="text"
+                            placeholder="Cari nama santri, NISN, kelas, atau surah..."
+                            class="w-full pl-11 pr-9 py-2.5 bg-white border border-slate-300 rounded-xl text-xs sm:text-[13.5px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 shadow-2xs"
+                        />
+                        <button
+                            v-if="searchQuery"
+                            type="button"
+                            @click="searchQuery = ''"
+                            class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                        >
+                            <span class="material-symbols-outlined text-[16px]">close</span>
+                        </button>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2 shrink-0">
+                        <select
+                            v-model="classFilter"
+                            class="py-2.5 pl-3 pr-8 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-600"
+                        >
+                            <option value="">Semua Kelas</option>
+                            <option v-for="k in availableClasses" :key="k" :value="k">Kelas {{ k }}</option>
+                        </select>
+
+                        <template v-if="activeTab === 'harian'">
+                            <select
+                                v-model="statusSetorFilter"
+                                class="py-2.5 pl-3 pr-8 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-600"
+                            >
+                                <option value="">Semua Status Hari Ini</option>
+                                <option value="sudah">Sudah Setor</option>
+                                <option value="belum">Belum Setor</option>
+                            </select>
+
+                            <select
+                                v-model="jenisFilter"
+                                class="py-2.5 pl-3 pr-8 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-600"
+                            >
+                                <option value="">Semua Jenis</option>
+                                <option value="Ziyadah">Ziyadah</option>
+                                <option value="Murojaah">Murojaah</option>
+                                <option value="Tasmi'">Tasmi'</option>
+                            </select>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- ============================================================ -->
+                <!-- TAB 1: CAPAIAN HARIAN PER SANTRI                             -->
+                <!-- ============================================================ -->
+                <template v-if="activeTab === 'harian'">
+                    <!-- Desktop Table -->
+                    <div class="hidden md:block bg-white rounded-xl border border-emerald-800 shadow-[0_4px_25px_rgba(0,40,20,0.08)] overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-emerald-800 text-white border-b border-emerald-900 text-[11.5px] font-bold uppercase tracking-wider">
+                                        <th class="py-3.5 px-3 w-12 text-center">No</th>
+                                        <th class="py-3.5 px-4 min-w-[210px]">Santri</th>
+                                        <th class="py-3.5 px-3 w-24 text-center">Kelas</th>
+                                        <th class="py-3.5 px-4">Capaian Hafalan ({{ currentDate }})</th>
+                                        <th class="py-3.5 px-3 w-48">Terakhir Tercatat</th>
+                                        <th class="py-3.5 px-4 w-36 text-center">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-200 text-xs">
+                                    <tr
+                                        v-for="(student, idx) in filteredDailyRoster"
+                                        :key="student.id"
+                                        class="hover:bg-slate-50/90 transition-colors"
+                                    >
+                                        <td class="py-3.5 px-3 text-center font-medium text-slate-500">{{ idx + 1 }}</td>
+                                        <td class="py-3.5 px-4">
+                                            <div class="flex items-center gap-2 flex-wrap">
+                                                <button
+                                                    type="button"
+                                                    @click="openStudentHistory(student)"
+                                                    class="text-[13.5px] font-bold text-slate-900 hover:text-emerald-800 hover:underline text-left cursor-pointer"
+                                                >
+                                                    {{ student.nama }}
+                                                </button>
+                                                <span
+                                                    v-if="student.jk"
+                                                    :class="['px-1.5 py-0.2 rounded text-[10px] font-bold border', getGenderBadgeClass(student.jk)]"
+                                                >
+                                                    {{ student.jk }}
+                                                </span>
+                                            </div>
+                                            <div class="text-[11px] text-slate-400 font-mono mt-0.5">{{ student.nisn || '-' }}</div>
+                                        </td>
+                                        <td class="py-3.5 px-3 text-center">
+                                            <span
+                                                v-if="student.kelas"
+                                                class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-800 font-bold text-[11px]"
+                                            >
+                                                {{ student.kelas }}
+                                            </span>
+                                            <span v-else class="text-slate-400">-</span>
+                                        </td>
+                                        <td class="py-3.5 px-4">
+                                            <div v-if="getStudentDailyEntries(student.id).length > 0" class="space-y-1.5">
+                                                <div
+                                                    v-for="entry in getStudentDailyEntries(student.id)"
+                                                    :key="entry.id"
+                                                    class="p-2 rounded-xl border flex items-center justify-between gap-2"
+                                                    :class="entry.hadir ? 'bg-emerald-50/50 border-emerald-200' : 'bg-rose-50/50 border-rose-200'"
+                                                >
+                                                    <div class="min-w-0">
+                                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                                            <span class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-700">
+                                                                {{ entry.sesi }}
+                                                            </span>
+                                                            <span
+                                                                v-if="entry.hadir"
+                                                                :class="['px-1.5 py-0.5 rounded border text-[10px] font-bold', getJenisBadgeClass(entry.jenis)]"
+                                                            >
+                                                                {{ entry.jenis }}
+                                                            </span>
+                                                            <span class="font-bold text-slate-900">{{ formatSurahRange(entry) }}</span>
+                                                            <span v-if="entry.hadir && entry.juz" class="text-[11px] font-semibold text-emerald-800">
+                                                                (Juz {{ entry.juz }})
+                                                            </span>
+                                                        </div>
+                                                        <div class="text-[11px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-2">
+                                                            <span :class="['px-1.5 py-0.2 rounded border text-[10px] font-bold', getPredikatBadgeClass(entry.predikat)]">
+                                                                {{ entry.predikat }}
+                                                            </span>
+                                                            <span v-if="entry.jumlah_halaman">{{ entry.jumlah_halaman }} hal</span>
+                                                            <span v-if="entry.jumlah_baris">{{ entry.jumlah_baris }} baris</span>
+                                                            <span v-if="entry.musyrif_name">• {{ entry.musyrif_name }}</span>
+                                                            <span v-if="entry.catatan" class="italic text-slate-400">"{{ entry.catatan }}"</span>
+                                                        </div>
+                                                    </div>
+
+                                                    <div class="flex items-center gap-1 shrink-0">
+                                                        <button
+                                                            type="button"
+                                                            @click="openEditJournal(entry)"
+                                                            class="p-1 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 cursor-pointer"
+                                                            title="Edit capaian"
+                                                        >
+                                                            <span class="material-symbols-outlined text-[15px] block">edit</span>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            @click="deleteConfirmJournal = entry"
+                                                            class="p-1 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 cursor-pointer"
+                                                            title="Hapus catatan"
+                                                        >
+                                                            <span class="material-symbols-outlined text-[15px] block">delete</span>
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <span v-else class="text-slate-400 italic text-[11.5px]">Belum ada catatan pada tanggal ini</span>
+                                        </td>
+                                        <td class="py-3.5 px-3">
+                                            <div v-if="latestByStudent[student.id]" class="text-[11px]">
+                                                <div class="font-bold text-slate-800">
+                                                    {{ latestByStudent[student.id].surah_mulai }}
+                                                    <template v-if="latestByStudent[student.id].ayat_selesai">
+                                                        : {{ latestByStudent[student.id].ayat_mulai || 1 }}–{{ latestByStudent[student.id].ayat_selesai }}
+                                                    </template>
+                                                </div>
+                                                <div class="text-slate-400">
+                                                    {{ latestByStudent[student.id].tanggal_human }}
+                                                    <template v-if="latestByStudent[student.id].juz"> • Juz {{ latestByStudent[student.id].juz }}</template>
+                                                </div>
+                                            </div>
+                                            <span v-else class="text-slate-400 text-[11px]">Belum ada riwayat</span>
+                                        </td>
+                                        <td class="py-3.5 px-4 text-center">
+                                            <div class="inline-flex items-center gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    @click="openCreateForStudent(student)"
+                                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-yellow-200 text-[11px] font-bold cursor-pointer"
+                                                    title="Catat capaian hafalan hari ini"
+                                                >
+                                                    <span class="material-symbols-outlined text-[15px]">add</span>
+                                                    <span>Catat</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    @click="openStudentHistory(student)"
+                                                    class="p-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 cursor-pointer"
+                                                    title="Lihat riwayat hafalan santri"
+                                                >
+                                                    <span class="material-symbols-outlined text-[15px] block">history</span>
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+
+                                    <tr v-if="filteredDailyRoster.length === 0">
+                                        <td colspan="6" class="py-12 text-center text-slate-500">
+                                            <span class="material-symbols-outlined text-4xl text-slate-300 mb-2 block">search_off</span>
+                                            <p class="text-sm font-bold text-slate-700">Tidak ada data santri yang cocok</p>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Mobile Cards (md:hidden) -->
+                    <div class="md:hidden pb-16 space-y-3">
+                        <template v-if="filteredDailyRoster.length > 0">
+                            <div
+                                v-for="student in filteredDailyRoster"
+                                :key="student.id"
+                                class="bg-white rounded-2xl border border-slate-200/90 p-3.5 shadow-2xs space-y-2.5"
+                            >
+                                <div class="flex items-start justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <span class="text-sm font-extrabold text-slate-900 truncate">{{ student.nama }}</span>
+                                            <span
+                                                v-if="student.jk"
+                                                :class="['px-1.5 py-0.2 rounded text-[9.5px] font-bold border', getGenderBadgeClass(student.jk)]"
+                                            >
+                                                {{ student.jk }}
+                                            </span>
+                                            <span v-if="student.kelas" class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-700">
+                                                {{ student.kelas }}
+                                            </span>
+                                        </div>
+                                        <p v-if="latestByStudent[student.id]" class="text-[11px] text-slate-400 mt-0.5">
+                                            Terakhir: {{ latestByStudent[student.id].surah_mulai }} ({{ latestByStudent[student.id].tanggal_human }})
+                                        </p>
+                                    </div>
+
+                                    <div class="flex items-center gap-1 shrink-0">
+                                        <button
+                                            type="button"
+                                            @click="openStudentHistory(student)"
+                                            class="p-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-600 cursor-pointer"
+                                            title="Riwayat"
+                                        >
+                                            <span class="material-symbols-outlined text-[16px] block">history</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click="openCreateForStudent(student)"
+                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-900 text-yellow-200 text-xs font-bold cursor-pointer"
+                                        >
+                                            <span class="material-symbols-outlined text-[15px]">add</span>
+                                            <span>Catat</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div v-if="getStudentDailyEntries(student.id).length > 0" class="space-y-1.5 pt-2 border-t border-slate-100">
+                                    <div
+                                        v-for="entry in getStudentDailyEntries(student.id)"
+                                        :key="entry.id"
+                                        class="p-2.5 rounded-xl border flex items-start justify-between gap-2 text-xs"
+                                        :class="entry.hadir ? 'bg-emerald-50/50 border-emerald-200' : 'bg-rose-50/50 border-rose-200'"
+                                    >
+                                        <div class="min-w-0">
+                                            <div class="flex items-center gap-1.5 flex-wrap">
+                                                <span class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-700">
+                                                    {{ entry.sesi }}
+                                                </span>
+                                                <span
+                                                    v-if="entry.hadir"
+                                                    :class="['px-1.5 py-0.5 rounded border text-[10px] font-bold', getJenisBadgeClass(entry.jenis)]"
+                                                >
+                                                    {{ entry.jenis }}
+                                                </span>
+                                                <span :class="['px-1.5 py-0.5 rounded border text-[10px] font-bold', getPredikatBadgeClass(entry.predikat)]">
+                                                    {{ entry.predikat }}
+                                                </span>
+                                            </div>
+                                            <p class="font-bold text-slate-900 mt-1">
+                                                {{ formatSurahRange(entry) }}
+                                                <span v-if="entry.hadir && entry.juz" class="font-semibold text-emerald-800"> (Juz {{ entry.juz }})</span>
+                                            </p>
+                                            <p v-if="entry.catatan" class="text-[11px] text-slate-500 italic mt-0.5">"{{ entry.catatan }}"</p>
+                                        </div>
+
+                                        <div class="flex items-center gap-1 shrink-0">
+                                            <button type="button" @click="openEditJournal(entry)" class="p-1 rounded-lg bg-white border border-slate-200 text-slate-600 cursor-pointer">
+                                                <span class="material-symbols-outlined text-[15px] block">edit</span>
+                                            </button>
+                                            <button type="button" @click="deleteConfirmJournal = entry" class="p-1 rounded-lg bg-white border border-slate-200 text-rose-600 cursor-pointer">
+                                                <span class="material-symbols-outlined text-[15px] block">delete</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div v-else class="pt-1.5 border-t border-slate-100 text-[11px] text-slate-400 italic">
+                                    Belum ada setoran pada {{ currentDate }}
+                                </div>
+                            </div>
+                        </template>
+                        <div v-else class="py-10 text-center text-xs text-slate-400">
+                            Tidak ada data santri yang cocok.
+                        </div>
+                    </div>
+                </template>
+
+                <!-- ============================================================ -->
+                <!-- TAB 2: REKAP & RIWAYAT SANTRI (30 HARI TERAKHIR)             -->
+                <!-- ============================================================ -->
+                <template v-else>
+                    <div class="bg-white rounded-xl border border-emerald-800 shadow-[0_4px_25px_rgba(0,40,20,0.08)] overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-emerald-800 text-white border-b border-emerald-900 text-[11.5px] font-bold uppercase tracking-wider">
+                                        <th class="py-3.5 px-3 w-12 text-center">No</th>
+                                        <th class="py-3.5 px-4">Santri</th>
+                                        <th class="py-3.5 px-3 text-center">Kelas</th>
+                                        <th class="py-3.5 px-3 text-center">Hari Setor (30h)</th>
+                                        <th class="py-3.5 px-3 text-center">Ziyadah (30h)</th>
+                                        <th class="py-3.5 px-4">Capaian Terakhir</th>
+                                        <th class="py-3.5 px-4 text-center w-32">Riwayat</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-200 text-xs">
+                                    <tr v-for="(student, idx) in filteredRekapRoster" :key="student.id" class="hover:bg-slate-50/90">
+                                        <td class="py-3.5 px-3 text-center text-slate-500">{{ idx + 1 }}</td>
+                                        <td class="py-3.5 px-4 font-bold text-slate-900">
+                                            {{ student.nama }}
+                                            <div class="text-[11px] text-slate-400 font-mono font-normal">{{ student.nisn || '-' }}</div>
+                                        </td>
+                                        <td class="py-3.5 px-3 text-center">
+                                            <span v-if="student.kelas" class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 font-bold text-slate-700">
+                                                {{ student.kelas }}
+                                            </span>
+                                            <span v-else class="text-slate-400">-</span>
+                                        </td>
+                                        <td class="py-3.5 px-3 text-center font-bold text-slate-800">
+                                            {{ stats30dByStudent[student.id]?.hari_setor || 0 }} hari
+                                            <span class="text-[10.5px] font-normal text-slate-400">
+                                                ({{ stats30dByStudent[student.id]?.total_setoran || 0 }}x)
+                                            </span>
+                                        </td>
+                                        <td class="py-3.5 px-3 text-center font-bold text-emerald-800">
+                                            <template v-if="(stats30dByStudent[student.id]?.ziyadah_halaman || 0) > 0">
+                                                {{ stats30dByStudent[student.id].ziyadah_halaman }} hal
+                                            </template>
+                                            <template v-else-if="(stats30dByStudent[student.id]?.ziyadah_baris || 0) > 0">
+                                                {{ stats30dByStudent[student.id].ziyadah_baris }} baris
+                                            </template>
+                                            <span v-else class="text-slate-400 font-normal">-</span>
+                                        </td>
+                                        <td class="py-3.5 px-4">
+                                            <div v-if="latestByStudent[student.id]">
+                                                <span class="font-bold text-slate-900">
+                                                    {{ latestByStudent[student.id].surah_mulai }}
+                                                    <template v-if="latestByStudent[student.id].ayat_selesai">
+                                                        : {{ latestByStudent[student.id].ayat_mulai || 1 }}–{{ latestByStudent[student.id].ayat_selesai }}
+                                                    </template>
+                                                </span>
+                                                <span v-if="latestByStudent[student.id].juz" class="text-emerald-800 font-semibold">
+                                                    (Juz {{ latestByStudent[student.id].juz }})
+                                                </span>
+                                                <div class="text-[11px] text-slate-400">
+                                                    {{ latestByStudent[student.id].tanggal_human }} • {{ latestByStudent[student.id].jenis }}
+                                                </div>
+                                            </div>
+                                            <span v-else class="text-slate-400 italic">Belum ada catatan</span>
+                                        </td>
+                                        <td class="py-3.5 px-4 text-center">
+                                            <button
+                                                type="button"
+                                                @click="openStudentHistory(student)"
+                                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold cursor-pointer"
+                                            >
+                                                <span class="material-symbols-outlined text-[15px]">history</span>
+                                                <span>Riwayat</span>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </template>
+            </template>
+        </div>
+
+        <!-- Modal Input / Edit Jurnal -->
+        <PptqJournalModal
+            :show="showJournalModal"
+            :editing="editingJournal"
+            :preset-student="presetStudent"
+            :selected-date="currentDate"
+            :students="students"
+            :latest-by-student="latestByStudent"
+            :musyrif-suggestions="musyrifSuggestions"
+            @close="showJournalModal = false"
+        />
+
+        <!-- Modal Riwayat Santri -->
+        <Teleport to="body">
+            <div
+                v-if="historyModalStudent"
+                class="fixed inset-0 z-[105] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50 backdrop-blur-xs"
+                @click.self="historyModalStudent = null"
+            >
+                <div class="w-full sm:max-w-2xl bg-white rounded-t-3xl sm:rounded-3xl max-h-[88vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+                    <div class="px-5 py-4 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between gap-3">
+                        <div class="min-w-0">
+                            <h3 class="text-base font-extrabold text-slate-900 truncate">
+                                Riwayat Hafalan — {{ historyModalStudent.nama }}
+                            </h3>
+                            <p class="text-xs text-slate-500 mt-0.5">
+                                {{ historyModalStudent.kelas ? `Kelas ${historyModalStudent.kelas} • ` : '' }}60 catatan terakhir
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            @click="historyModalStudent = null"
+                            class="w-8 h-8 rounded-full hover:bg-slate-200/70 text-slate-500 flex items-center justify-center cursor-pointer"
+                        >
+                            <span class="material-symbols-outlined text-[20px]">close</span>
+                        </button>
+                    </div>
+
+                    <div class="p-5 overflow-y-auto space-y-2.5">
+                        <div v-if="isLoadingHistory" class="py-10 text-center text-xs text-slate-400">
+                            Memuat riwayat hafalan...
+                        </div>
+                        <div v-else-if="historyEntries.length > 0" class="space-y-2">
+                            <div
+                                v-for="entry in historyEntries"
+                                :key="entry.id"
+                                class="p-3 rounded-2xl border flex items-start justify-between gap-3 text-xs"
+                                :class="entry.hadir ? 'bg-white border-slate-200' : 'bg-rose-50/50 border-rose-200'"
+                            >
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                        <span class="font-bold text-slate-500">{{ entry.tanggal_human }}</span>
+                                        <span class="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-bold text-slate-700">{{ entry.sesi }}</span>
+                                        <span
+                                            v-if="entry.hadir"
+                                            :class="['px-1.5 py-0.5 rounded border text-[10px] font-bold', getJenisBadgeClass(entry.jenis)]"
+                                        >
+                                            {{ entry.jenis }}
+                                        </span>
+                                        <span :class="['px-1.5 py-0.5 rounded border text-[10px] font-bold', getPredikatBadgeClass(entry.predikat)]">
+                                            {{ entry.predikat }}
+                                        </span>
+                                    </div>
+                                    <p class="font-extrabold text-slate-900 mt-1">
+                                        {{ formatSurahRange(entry) }}
+                                        <span v-if="entry.hadir && entry.juz" class="font-semibold text-emerald-800"> • Juz {{ entry.juz }}</span>
+                                    </p>
+                                    <p v-if="entry.musyrif_name || entry.catatan" class="text-[11px] text-slate-500 mt-0.5">
+                                        <span v-if="entry.musyrif_name">{{ entry.musyrif_name }}</span>
+                                        <span v-if="entry.musyrif_name && entry.catatan"> • </span>
+                                        <span v-if="entry.catatan" class="italic">"{{ entry.catatan }}"</span>
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                        <div v-else class="py-10 text-center text-xs text-slate-400">
+                            Belum ada riwayat capaian hafalan untuk santri ini.
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
+
+        <!-- Modal Konfirmasi Hapus Jurnal -->
+        <Teleport to="body">
+            <div
+                v-if="deleteConfirmJournal"
+                class="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+                @click.self="deleteConfirmJournal = null"
+            >
+                <div class="bg-white rounded-3xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 space-y-4">
+                    <div class="flex items-start gap-3">
+                        <div class="w-10 h-10 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                            <span class="material-symbols-outlined text-[22px]">delete_forever</span>
+                        </div>
+                        <div>
+                            <h3 class="text-base font-extrabold text-slate-900">Hapus Catatan Hafalan?</h3>
+                            <p class="text-xs text-slate-500 mt-1">
+                                Catatan {{ deleteConfirmJournal.student_name }} pada {{ deleteConfirmJournal.tanggal_human }} akan dihapus permanen.
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                        <button
+                            type="button"
+                            @click="deleteConfirmJournal = null"
+                            :disabled="isDeleting"
+                            class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="button"
+                            @click="executeDeleteJournal"
+                            :disabled="isDeleting"
+                            class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                        >
+                            {{ isDeleting ? 'Menghapus...' : 'Ya, Hapus' }}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
+    </div>
+</template>

@@ -106,16 +106,24 @@ class SectionController extends Controller
         'akademik' => [
             'slug' => 'akademik',
             'title' => 'Akademik',
-            'subtitle' => 'Pengelolaan rombongan belajar kelas, pembelajaran, dan aktivitas kesiswaan.',
+            'subtitle' => 'Pengelolaan rombongan belajar kelas, jurnal KBM, dan aktivitas kesiswaan.',
             'icon' => 'menu_book',
             'color' => 'amber',
             'submenus' => [
                 [
-                    'title' => 'Pembelajaran',
+                    'title' => 'Daftar Kelas',
                     'subtitle' => 'Manajemen rombongan belajar kelas dan pembagian santri/siswa aktif.',
-                    'icon' => 'menu_book',
+                    'icon' => 'meeting_room',
                     'href' => '/pembelajaran/kelas',
                     'badge' => 'Rombel Aktif',
+                    'external' => false,
+                ],
+                [
+                    'title' => 'Jurnal KBM',
+                    'subtitle' => 'Catatan capaian harian hafalan Al-Qur\'an PPTQ dan kegiatan belajar.',
+                    'icon' => 'auto_stories',
+                    'href' => '/pembelajaran/jurnal-kbm',
+                    'badge' => 'PPTQ Aktif',
                     'external' => false,
                 ],
                 [

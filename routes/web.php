@@ -10,6 +10,7 @@ use App\Http\Controllers\DepartmentPositionController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\EmployeeDocumentController;
 use App\Http\Controllers\EmployeePermitController;
+use App\Http\Controllers\JurnalKbmController;
 use App\Http\Controllers\PembelajaranController;
 use App\Http\Controllers\PortalController;
 use App\Http\Controllers\ProfileController;
@@ -210,13 +211,19 @@ Route::middleware('auth')->group(function () {
     Route::post('/administration/identity-document/template/reset', [AdministrationController::class, 'resetTemplate'])->name('administration.template.reset');
     Route::get('/administration/student-photos', [AdministrationController::class, 'studentPhotos'])->name('administration.student-photos');
 
-    // Pembelajaran
+    // Pembelajaran (Daftar Kelas & Jurnal KBM)
     Route::get('/pembelajaran/kelas', [PembelajaranController::class, 'classrooms'])->name('pembelajaran.classrooms');
     Route::post('/pembelajaran/kelas', [PembelajaranController::class, 'storeClassroom'])->name('pembelajaran.classrooms.store');
     Route::put('/pembelajaran/kelas/{classroom}', [PembelajaranController::class, 'updateClassroom'])->name('pembelajaran.classrooms.update');
     Route::delete('/pembelajaran/kelas/{classroom}', [PembelajaranController::class, 'destroyClassroom'])->name('pembelajaran.classrooms.destroy');
     Route::post('/pembelajaran/kelas/add-students', [PembelajaranController::class, 'addStudents'])->name('pembelajaran.classrooms.add-students');
     Route::post('/pembelajaran/kelas/remove-students', [PembelajaranController::class, 'removeStudents'])->name('pembelajaran.classrooms.remove-students');
+
+    Route::get('/pembelajaran/jurnal-kbm', [JurnalKbmController::class, 'index'])->name('pembelajaran.jurnal-kbm');
+    Route::post('/pembelajaran/jurnal-kbm', [JurnalKbmController::class, 'store'])->name('pembelajaran.jurnal-kbm.store');
+    Route::put('/pembelajaran/jurnal-kbm/{journal}', [JurnalKbmController::class, 'update'])->name('pembelajaran.jurnal-kbm.update');
+    Route::delete('/pembelajaran/jurnal-kbm/{journal}', [JurnalKbmController::class, 'destroy'])->name('pembelajaran.jurnal-kbm.destroy');
+    Route::get('/pembelajaran/jurnal-kbm/student/{student}', [JurnalKbmController::class, 'studentHistory'])->name('pembelajaran.jurnal-kbm.student-history');
 
     Route::post('/academic-years/switch', function (Request $request) {
         $validated = $request->validate([

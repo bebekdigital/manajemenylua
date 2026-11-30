@@ -29,7 +29,8 @@ class ActivityLogger
             'staff_statistics' => ['label' => 'Statistik Pegawai', 'category' => 'Database Pegawai'],
             'staff' => ['label' => 'Data Pegawai', 'category' => 'Database Pegawai'],
             'administration' => ['label' => 'Administrasi', 'category' => 'Administrasi & Aset'],
-            'pembelajaran' => ['label' => 'Pembelajaran', 'category' => 'Akademik'],
+            'pembelajaran' => ['label' => 'Daftar Kelas', 'category' => 'Akademik'],
+            'jurnal_kbm' => ['label' => 'Jurnal KBM', 'category' => 'Akademik'],
             'agenda' => ['label' => 'Agenda', 'category' => 'Utama'],
             'info' => ['label' => 'Info', 'category' => 'Utama'],
             'persetujuan' => ['label' => 'Persetujuan', 'category' => 'Utama'],
@@ -89,8 +90,11 @@ class ActivityLogger
         if (str_starts_with($path, '/administration')) {
             return ['module' => 'administration', 'label' => 'Administrasi'];
         }
+        if (str_starts_with($path, '/pembelajaran/jurnal-kbm')) {
+            return ['module' => 'jurnal_kbm', 'label' => 'Jurnal KBM'];
+        }
         if (str_starts_with($path, '/pembelajaran')) {
-            return ['module' => 'pembelajaran', 'label' => 'Pembelajaran'];
+            return ['module' => 'pembelajaran', 'label' => 'Daftar Kelas'];
         }
         if (str_starts_with($path, '/agenda')) {
             return ['module' => 'agenda', 'label' => 'Agenda'];

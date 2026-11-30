@@ -160,9 +160,15 @@ const canViewEmployee = computed(() => {
                 <ul class="space-y-0.5">
                     <SidebarMenuItem
                         href="/pembelajaran/kelas"
-                        icon="menu_book"
-                        label="Pembelajaran"
-                        :active="currentRoute === 'pembelajaran'"
+                        icon="meeting_room"
+                        label="Daftar Kelas"
+                        :active="currentRoute === 'pembelajaran-kelas'"
+                    />
+                    <SidebarMenuItem
+                        href="/pembelajaran/jurnal-kbm"
+                        icon="auto_stories"
+                        label="Jurnal KBM"
+                        :active="currentRoute === 'pembelajaran-jurnal'"
                     />
                     <SidebarMenuItem
                         href="#"
