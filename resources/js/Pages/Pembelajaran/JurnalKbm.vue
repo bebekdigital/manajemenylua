@@ -30,6 +30,10 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    classrooms: {
+        type: Array,
+        default: () => [],
+    },
     dailyJournals: {
         type: Array,
         default: () => [],
@@ -111,11 +115,16 @@ watch(
     }
 );
 
+const activeUnitTab = ref('PPTQ'); // 'PPTQ' (saat ini aktif; siap dikembangkan untuk Unit lain)
 const activeTab = ref('harian'); // 'harian' | 'rekap'
 const searchQuery = ref('');
 const classFilter = ref('');
 const jenisFilter = ref('');
 const statusSetorFilter = ref(''); // '' | 'sudah' | 'belum'
+
+watch(activeUnitTab, () => {
+    classFilter.value = '';
+});
 
 // Modals
 const showJournalModal = ref(false);
@@ -176,21 +185,75 @@ function getStudentDailyEntries(studentId) {
     return journalsByStudentId.value.get(Number(studentId)) || [];
 }
 
-const availableClasses = computed(() => {
-    return [...new Set(props.students.map((s) => s.kelas).filter(Boolean))].sort((a, b) =>
-        a.localeCompare(b, 'id', { numeric: true })
-    );
+function matchesUnitName(unitValue, tabId) {
+    const u = (unitValue || '').toUpperCase();
+    const target = (tabId || '').toUpperCase();
+    if (!u || !target) return false;
+    if (target === 'PPTQ') return u.includes('PPTQ');
+    if (target === 'SDIT') return u.includes('SDIT') || u.includes('SD IT') || u === 'SD';
+    if (target === 'SMPIT') return u.includes('SMPIT') || u.includes('SMP IT') || u === 'SMP';
+    if (target === 'SMAIT') return u.includes('SMAIT') || u.includes('SMA IT') || u === 'SMA';
+    return u.includes(target);
+}
+
+function matchesStudentUnit(s, tabId) {
+    if (tabId === 'PPTQ') {
+        const u = (s.unit || '').toUpperCase();
+        const up = (s.unit_pesantren || '').toUpperCase();
+        const cu = (s.classroom_unit || '').toUpperCase();
+        const p = (s.program || '').toUpperCase();
+        return (
+            u.includes('PPTQ') ||
+            up.includes('PPTQ') ||
+            cu.includes('PPTQ') ||
+            p.includes('BOARDING') ||
+            p.includes('TAHFIDZ')
+        );
+    }
+    return matchesUnitName(s.classroom_unit || s.unit, tabId);
+}
+
+const unitTabs = computed(() => [
+    {
+        id: 'PPTQ',
+        label: 'PPTQ',
+        icon: 'mosque',
+        count: props.students.filter((s) => matchesStudentUnit(s, 'PPTQ')).length,
+    },
+]);
+
+const unitStudents = computed(() => {
+    return props.students.filter((s) => matchesStudentUnit(s, activeUnitTab.value));
 });
 
-// KPI metrics for selectedDate
+const availableClassrooms = computed(() => {
+    return props.classrooms
+        .filter((c) => matchesUnitName(c.unit, activeUnitTab.value))
+        .sort((a, b) => (a.grade - b.grade) || a.name.localeCompare(b.name, 'id', { numeric: true }));
+});
+
+function classroomStudentCount(classroomId) {
+    return unitStudents.value.filter((s) => Number(s.classroom_id) === Number(classroomId)).length;
+}
+
+const classFilteredStudents = computed(() => {
+    if (!classFilter.value) return unitStudents.value;
+    const selectedClassroomId = Number(classFilter.value);
+    return unitStudents.value.filter((s) => Number(s.classroom_id) === selectedClassroomId);
+});
+
+// KPI metrics for selectedDate (sesuai Unit & Kelas terpilih)
 const dailyKpi = computed(() => {
-    const totalStudents = props.students.length;
+    const scopeStudents = classFilteredStudents.value;
+    const scopeIds = new Set(scopeStudents.map((s) => Number(s.id)));
+    const totalStudents = scopeStudents.length;
     const submittedIds = new Set();
     let ziyadahCount = 0;
     let murojaahTasmiCount = 0;
     let tidakSetorCount = 0;
 
     props.dailyJournals.forEach((j) => {
+        if (!scopeIds.has(Number(j.student_id))) return;
         if (j.hadir) {
             submittedIds.add(Number(j.student_id));
             if (j.jenis === 'Ziyadah') ziyadahCount++;
@@ -217,11 +280,10 @@ const dailyKpi = computed(() => {
 const filteredDailyRoster = computed(() => {
     const q = searchQuery.value.toLowerCase().trim();
 
-    return props.students.filter((s) => {
+    return classFilteredStudents.value.filter((s) => {
         const entries = getStudentDailyEntries(s.id);
         const hasSetor = entries.some((e) => e.hadir);
 
-        if (classFilter.value && s.kelas !== classFilter.value) return false;
         if (statusSetorFilter.value === 'sudah' && !hasSetor) return false;
         if (statusSetorFilter.value === 'belum' && hasSetor) return false;
         if (jenisFilter.value) {
@@ -248,8 +310,7 @@ const filteredDailyRoster = computed(() => {
 // Filtered rows for Tab 2 (Rekap & Riwayat Santri)
 const filteredRekapRoster = computed(() => {
     const q = searchQuery.value.toLowerCase().trim();
-    return props.students.filter((s) => {
-        if (classFilter.value && s.kelas !== classFilter.value) return false;
+    return classFilteredStudents.value.filter((s) => {
         if (q) {
             const latest = props.latestByStudent?.[s.id];
             const matchStudent =
@@ -477,8 +538,49 @@ onUnmounted(() => {
                 </div>
             </div>
 
-            <!-- Unit & Mode Navigation Tabs -->
+            <!-- Unit Filter Tabs + Date Indicator -->
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 overflow-x-auto max-w-full border border-slate-200/90">
+                    <button
+                        v-for="tab in unitTabs"
+                        :key="tab.id"
+                        type="button"
+                        @click="activeUnitTab = tab.id"
+                        :class="[
+                            'inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs sm:text-[13px] transition-all cursor-pointer shrink-0',
+                            activeUnitTab === tab.id
+                                ? 'bg-emerald-100 text-emerald-950 font-bold border border-emerald-300 shadow-2xs'
+                                : 'text-slate-600 hover:text-slate-900 font-medium border border-transparent',
+                        ]"
+                    >
+                        <span class="material-symbols-outlined text-[16px]">{{ tab.icon }}</span>
+                        <span>{{ tab.label }}</span>
+                        <span
+                            :class="[
+                                'px-2 py-0.5 rounded-full text-[10.5px] leading-none font-bold',
+                                activeUnitTab === tab.id ? 'bg-emerald-900 text-yellow-200' : 'bg-slate-200 text-slate-600',
+                            ]"
+                        >
+                            {{ tab.count }}
+                        </span>
+                    </button>
+
+                    <span
+                        class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-semibold text-slate-400 shrink-0 select-none"
+                        title="Jurnal unit formal (SDIT / SMPIT / SMAIT) akan ditambahkan pada tahap berikutnya"
+                    >
+                        <span class="material-symbols-outlined text-[14px]">schedule</span>
+                        <span>Unit Lain: Segera Hadir</span>
+                    </span>
+                </div>
+
+                <span class="text-xs font-semibold text-slate-500">
+                    Tanggal: <strong class="text-slate-800">{{ formattedSelectedDate }}</strong>
+                </span>
+            </div>
+
+            <!-- View Mode Tabs (Capaian Harian / Rekap & Riwayat) -->
+            <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 overflow-x-auto max-w-full border border-slate-200/90">
                     <button
                         type="button"
@@ -486,7 +588,7 @@ onUnmounted(() => {
                         :class="[
                             'inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs sm:text-[13px] transition-all cursor-pointer shrink-0',
                             activeTab === 'harian'
-                                ? 'bg-emerald-100 text-emerald-950 font-bold border border-emerald-300 shadow-2xs'
+                                ? 'bg-white text-slate-900 font-bold border border-slate-300 shadow-2xs'
                                 : 'text-slate-600 hover:text-slate-900 font-medium border border-transparent',
                         ]"
                     >
@@ -508,26 +610,14 @@ onUnmounted(() => {
                         :class="[
                             'inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs sm:text-[13px] transition-all cursor-pointer shrink-0',
                             activeTab === 'rekap'
-                                ? 'bg-emerald-100 text-emerald-950 font-bold border border-emerald-300 shadow-2xs'
+                                ? 'bg-white text-slate-900 font-bold border border-slate-300 shadow-2xs'
                                 : 'text-slate-600 hover:text-slate-900 font-medium border border-transparent',
                         ]"
                     >
                         <span class="material-symbols-outlined text-[16px]">leaderboard</span>
                         <span>Rekap &amp; Riwayat Santri</span>
                     </button>
-
-                    <span
-                        class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-semibold text-slate-400 shrink-0 select-none"
-                        title="Jurnal unit formal (SDIT / SMPIT / SMAIT) akan ditambahkan pada tahap berikutnya"
-                    >
-                        <span class="material-symbols-outlined text-[14px]">schedule</span>
-                        <span>Unit Formal: Segera Hadir</span>
-                    </span>
                 </div>
-
-                <span class="text-xs font-semibold text-slate-500">
-                    Tanggal: <strong class="text-slate-800">{{ formattedSelectedDate }}</strong>
-                </span>
             </div>
 
             <!-- Warning jika migrasi belum dijalankan -->
@@ -608,10 +698,13 @@ onUnmounted(() => {
                     <div class="flex flex-wrap items-center gap-2 shrink-0">
                         <select
                             v-model="classFilter"
+                            aria-label="Filter Kelas"
                             class="py-2.5 pl-3 pr-8 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-600"
                         >
-                            <option value="">Semua Kelas</option>
-                            <option v-for="k in availableClasses" :key="k" :value="k">Kelas {{ k }}</option>
+                            <option value="">Semua Kelas ({{ activeUnitTab }})</option>
+                            <option v-for="c in availableClassrooms" :key="c.id" :value="String(c.id)">
+                                {{ c.name }} ({{ classroomStudentCount(c.id) }})
+                            </option>
                         </select>
 
                         <template v-if="activeTab === 'harian'">
@@ -966,6 +1059,13 @@ onUnmounted(() => {
                                             </button>
                                         </td>
                                     </tr>
+
+                                    <tr v-if="filteredRekapRoster.length === 0">
+                                        <td colspan="7" class="py-12 text-center text-slate-500">
+                                            <span class="material-symbols-outlined text-4xl text-slate-300 mb-2 block">search_off</span>
+                                            <p class="text-sm font-bold text-slate-700">Tidak ada data santri pada kelas atau pencarian ini</p>
+                                        </td>
+                                    </tr>
                                 </tbody>
                             </table>
                         </div>
@@ -980,7 +1080,7 @@ onUnmounted(() => {
             :editing="editingJournal"
             :preset-student="presetStudent"
             :selected-date="currentDate"
-            :students="students"
+            :students="classFilteredStudents"
             :latest-by-student="latestByStudent"
             :musyrif-suggestions="musyrifSuggestions"
             @close="showJournalModal = false"

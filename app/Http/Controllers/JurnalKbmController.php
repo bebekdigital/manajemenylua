@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AcademicYear;
+use App\Models\Classroom;
 use App\Models\Employee;
 use App\Models\PptqHafalanJournal;
 use App\Models\Student;
@@ -38,7 +39,10 @@ class JurnalKbmController extends Controller
                 $q->where('unit', 'like', '%PPTQ%')
                     ->orWhere('unit_pesantren', 'like', '%PPTQ%')
                     ->orWhere('program', 'like', '%Boarding%')
-                    ->orWhere('program', 'like', '%Tahfidz%');
+                    ->orWhere('program', 'like', '%Tahfidz%')
+                    ->orWhereHas('currentRecord.classroom', function ($cq) {
+                        $cq->where('unit', 'like', '%PPTQ%');
+                    });
             })
             ->orderBy('nama')
             ->get()
@@ -56,11 +60,29 @@ class JurnalKbmController extends Controller
                     'unit_pesantren' => $s->unit_pesantren,
                     'program' => $record?->program ?? $s->program,
                     'classroom_id' => $record?->classroom_id,
+                    'classroom_unit' => $classroom?->unit,
                     'kelas' => $classroom?->name,
                     'tingkat' => $classroom?->grade,
                 ];
             })
             ->values();
+
+        $classrooms = $activeYear
+            ? Classroom::where('academic_year_id', $activeYear->id)
+                ->orderBy('unit')
+                ->orderBy('grade')
+                ->orderBy('name')
+                ->get()
+                ->map(fn (Classroom $c) => [
+                    'id' => $c->id,
+                    'name' => $c->name,
+                    'unit' => $c->unit,
+                    'jenjang' => $c->jenjang,
+                    'grade' => $c->grade,
+                ])
+                ->values()
+                ->all()
+            : [];
 
         $studentIds = $pptqStudents->pluck('id')->all();
 
@@ -140,6 +162,7 @@ class JurnalKbmController extends Controller
                 'semester' => $activeYear->semester,
             ] : null,
             'students' => $pptqStudents->all(),
+            'classrooms' => $classrooms,
             'dailyJournals' => $dailyJournals,
             'latestByStudent' => $latestByStudent,
             'stats30dByStudent' => $stats30dByStudent,

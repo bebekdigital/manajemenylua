@@ -185,6 +185,14 @@ class JurnalKbmTest extends TestCase
             'name' => '7A',
         ]);
 
+        $pptqClassroom = Classroom::create([
+            'academic_year_id' => $this->academicYear->id,
+            'unit' => 'PPTQ Ulil Albab',
+            'jenjang' => 'SMP',
+            'grade' => 7,
+            'name' => 'Halaqah Abiyu',
+        ]);
+
         $activePptq = Student::create([
             'nisn' => '0011223344',
             'nama' => 'Abdullah Santri PPTQ',
@@ -198,7 +206,7 @@ class JurnalKbmTest extends TestCase
         StudentAcademicRecord::create([
             'student_id' => $activePptq->id,
             'academic_year_id' => $this->academicYear->id,
-            'classroom_id' => $classroom->id,
+            'classroom_id' => $pptqClassroom->id,
             'student_status' => 'aktif',
         ]);
 
@@ -228,7 +236,12 @@ class JurnalKbmTest extends TestCase
                 ->where('tableReady', true)
                 ->has('students', 1)
                 ->where('students.0.nama', 'Abdullah Santri PPTQ')
-                ->where('students.0.kelas', '7A')
+                ->where('students.0.kelas', 'Halaqah Abiyu')
+                ->where('students.0.classroom_id', $pptqClassroom->id)
+                ->where('students.0.classroom_unit', 'PPTQ Ulil Albab')
+                ->has('classrooms', 2)
+                ->where('classrooms.0.unit', 'PPTQ Ulil Albab')
+                ->where('classrooms.0.name', 'Halaqah Abiyu')
             );
 
         // Create
