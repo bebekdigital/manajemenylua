@@ -235,6 +235,7 @@ class PembelajaranClassroomTest extends TestCase
             'jk' => 'L',
             'unit' => 'SMPIT',
             'jenjang' => 'SMP',
+            'program' => 'Boarding SMP',
             'angkatan' => '7',
             'status_keaktifan' => 'Aktif',
         ]);
@@ -245,6 +246,7 @@ class PembelajaranClassroomTest extends TestCase
             'jk' => 'L',
             'unit' => 'SMPIT',
             'jenjang' => 'SMP',
+            'program' => 'Boarding SMP',
             'angkatan' => '7',
             'status_keaktifan' => 'Tidak Aktif',
         ]);
@@ -255,6 +257,7 @@ class PembelajaranClassroomTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('students.0.is_active_in_ta', false)
                 ->where('students.1.is_active_in_ta', true)
+                ->where('students.1.program', 'Boarding SMP')
             );
 
         $this->actingAs($this->user)
@@ -262,7 +265,6 @@ class PembelajaranClassroomTest extends TestCase
                 'student_ids' => [$student->id, $inactiveStudent->id],
                 'target_academic_year_id' => $this->academicYear->id,
                 'target_classroom_id' => $classroom->id,
-                'program' => 'Tahfidz',
             ])
             ->assertRedirect()
             ->assertSessionHas('success');
@@ -277,7 +279,7 @@ class PembelajaranClassroomTest extends TestCase
             'classroom_id' => $classroom->id,
             'unit' => 'SMPIT',
             'tingkat' => 7,
-            'program' => 'Tahfidz',
+            'program' => 'Boarding SMP',
         ]);
 
         // Update classroom syncs linked records

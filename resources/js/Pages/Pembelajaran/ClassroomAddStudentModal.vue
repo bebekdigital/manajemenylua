@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { getGenderBadgeClass, getGenderLabel } from '@/Utils/studentBadges';
+import { getGenderBadgeClass, getGenderLabel, getProgramBadgeClass } from '@/Utils/studentBadges';
 
 const props = defineProps({
     show: Boolean,
@@ -27,13 +27,11 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'success']);
 
+const filterUnit = ref('');
+const filterProgram = ref('');
 const filterAngkatan = ref('');
 const filterJk = ref('');
-const filterUnit = ref('');
 const searchQuery = ref('');
-
-// Bulk edit fields
-const bulkProgram = ref('Umum');
 
 const selectedStudentIds = ref([]);
 
@@ -59,11 +57,20 @@ const availableUnits = computed(() => {
     return Array.from(units).sort();
 });
 
+const availablePrograms = computed(() => {
+    const progs = new Set(activeStudentsPool.value.map((s) => s.program).filter(Boolean));
+    (props.programs || []).forEach((p) => {
+        if (p) progs.add(p);
+    });
+    return Array.from(progs).sort((a, b) => a.localeCompare(b, 'id'));
+});
+
 const availableStudentsToSelect = computed(() => {
     return activeStudentsPool.value.filter((student) => {
         if (student.classroom_id == props.classId) return false;
 
         if (filterUnit.value && student.unit !== filterUnit.value) return false;
+        if (filterProgram.value && student.program !== filterProgram.value) return false;
         if (filterAngkatan.value && student.angkatan != filterAngkatan.value) return false;
         if (filterJk.value && student.jk !== filterJk.value) return false;
         if (searchQuery.value) {
@@ -71,7 +78,8 @@ const availableStudentsToSelect = computed(() => {
             const matchName = student.nama && student.nama.toLowerCase().includes(query);
             const matchNisn = student.nisn && student.nisn.toLowerCase().includes(query);
             const matchKelas = student.kelas && student.kelas.toLowerCase().includes(query);
-            if (!matchName && !matchNisn && !matchKelas) return false;
+            const matchProgram = student.program && student.program.toLowerCase().includes(query);
+            if (!matchName && !matchNisn && !matchKelas && !matchProgram) return false;
         }
 
         return true;
@@ -118,7 +126,6 @@ function save() {
             student_ids: selectedStudentIds.value,
             target_academic_year_id: props.academicYearId,
             target_classroom_id: props.classId,
-            program: bulkProgram.value,
         },
         {
             preserveScroll: true,
@@ -143,7 +150,7 @@ function closeModal() {
     emit('close');
 }
 
-watch([filterUnit, filterAngkatan, filterJk, searchQuery], () => {
+watch([filterUnit, filterProgram, filterAngkatan, filterJk, searchQuery], () => {
     selectedStudentIds.value = [];
 });
 </script>
@@ -155,7 +162,7 @@ watch([filterUnit, filterAngkatan, filterJk, searchQuery], () => {
             class="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 lg:p-8 bg-slate-900/50 backdrop-blur-xs"
             @click.self="closeModal"
         >
-            <div class="relative bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
+            <div class="relative bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
                 <!-- Header -->
                 <div class="px-5 py-4 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between gap-4 shrink-0">
                     <div class="flex items-center gap-3 min-w-0">
@@ -182,14 +189,14 @@ watch([filterUnit, filterAngkatan, filterJk, searchQuery], () => {
                 </div>
 
                 <!-- Filters -->
-                <div class="p-4 sm:px-6 sm:py-3 border-b border-slate-100 bg-white shrink-0">
-                    <div class="flex flex-col sm:flex-row gap-2 sm:gap-2.5">
-                        <div class="flex-1 relative">
+                <div class="p-4 sm:px-6 sm:py-3 border-b border-slate-100 bg-white shrink-0 space-y-2.5">
+                    <div class="flex flex-col lg:flex-row gap-2 sm:gap-2.5">
+                        <div class="flex-1 relative min-w-0">
                             <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[18px]">search</span>
                             <input
                                 v-model="searchQuery"
                                 type="text"
-                                placeholder="Cari nama, NISN, atau kelas saat ini..."
+                                placeholder="Cari nama, NISN, program, atau kelas saat ini..."
                                 class="w-full pl-9 pr-4 py-2 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
                             />
                         </div>
@@ -200,6 +207,13 @@ watch([filterUnit, filterAngkatan, filterJk, searchQuery], () => {
                             >
                                 <option value="">Semua Unit</option>
                                 <option v-for="u in availableUnits" :key="u" :value="u">{{ u }}</option>
+                            </select>
+                            <select
+                                v-model="filterProgram"
+                                class="py-2 pl-3 pr-7 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:border-emerald-600"
+                            >
+                                <option value="">Semua Program</option>
+                                <option v-for="p in availablePrograms" :key="p" :value="p">{{ p }}</option>
                             </select>
                             <select
                                 v-model="filterAngkatan"
@@ -218,24 +232,14 @@ watch([filterUnit, filterAngkatan, filterJk, searchQuery], () => {
                             </select>
                         </div>
                     </div>
-                </div>
 
-                <!-- Bulk Edit Option (Program) + Keterangan Siswa Aktif -->
-                <div class="px-4 sm:px-6 py-2.5 border-b border-slate-200 bg-emerald-50/50 shrink-0">
-                    <div class="flex flex-wrap items-center justify-between gap-3">
-                        <div class="flex items-center gap-2">
-                            <label class="text-xs font-bold text-emerald-900">Program Anggota:</label>
-                            <select
-                                v-model="bulkProgram"
-                                class="py-1.5 pl-2.5 pr-7 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
-                            >
-                                <option value="Umum">Umum</option>
-                                <option v-for="p in programs" :key="p" :value="p">{{ p }}</option>
-                            </select>
-                        </div>
-                        <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <span class="inline-flex items-center gap-1.5 font-semibold text-emerald-800">
                             <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                            Menampilkan siswa berstatus Aktif pada Tahun Ajaran berjalan
+                            Menampilkan siswa berstatus Aktif pada Tahun Ajaran berjalan ({{ availableStudentsToSelect.length }} siswa)
+                        </span>
+                        <span class="text-slate-400 font-medium">
+                            Program anggota otomatis mengikuti Data Siswa
                         </span>
                     </div>
                 </div>
@@ -256,7 +260,8 @@ watch([filterUnit, filterAngkatan, filterJk, searchQuery], () => {
                                 </th>
                                 <th scope="col" class="px-3 py-3 w-28">NISN</th>
                                 <th scope="col" class="px-3 py-3">Nama Lengkap</th>
-                                <th scope="col" class="px-3 py-3 w-24">Unit</th>
+                                <th scope="col" class="px-3 py-3">Unit</th>
+                                <th scope="col" class="px-3 py-3">Program</th>
                                 <th scope="col" class="px-3 py-3 w-24">Kelas Saat Ini</th>
                                 <th scope="col" class="px-3 py-3 w-20 text-center">J.K</th>
                                 <th scope="col" class="px-3 py-3 w-24 text-center">Angkatan</th>
@@ -285,6 +290,15 @@ watch([filterUnit, filterAngkatan, filterJk, searchQuery], () => {
                                 <td class="px-3 py-2.5 text-xs text-slate-600">{{ student.unit || '-' }}</td>
                                 <td class="px-3 py-2.5 text-xs">
                                     <span
+                                        v-if="student.program"
+                                        :class="['inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-bold border', getProgramBadgeClass(student.program)]"
+                                    >
+                                        {{ student.program }}
+                                    </span>
+                                    <span v-else class="text-slate-400">-</span>
+                                </td>
+                                <td class="px-3 py-2.5 text-xs">
+                                    <span
                                         v-if="student.kelas"
                                         class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 font-semibold"
                                     >
@@ -307,10 +321,10 @@ watch([filterUnit, filterAngkatan, filterJk, searchQuery], () => {
 
                             <!-- Empty State -->
                             <tr v-if="availableStudentsToSelect.length === 0">
-                                <td colspan="7" class="px-4 py-14 text-center text-slate-500 bg-slate-50/40">
+                                <td colspan="8" class="px-4 py-14 text-center text-slate-500 bg-slate-50/40">
                                     <span class="material-symbols-outlined text-4xl mb-2 text-slate-300 block">search_off</span>
                                     <p class="font-bold text-slate-700 text-sm">Tidak ada siswa yang sesuai filter</p>
-                                    <p class="text-xs text-slate-400 mt-1">Coba sesuaikan filter pencarian, unit, angkatan, atau jenis kelamin.</p>
+                                    <p class="text-xs text-slate-400 mt-1">Coba sesuaikan filter pencarian, unit, program, angkatan, atau jenis kelamin.</p>
                                 </td>
                             </tr>
                         </tbody>

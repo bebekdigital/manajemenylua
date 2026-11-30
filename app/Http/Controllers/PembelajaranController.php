@@ -82,7 +82,7 @@ class PembelajaranController extends Controller
                     'is_active_in_ta' => $isMasterActive && $isRecordActive,
                     'tingkat' => $classroom ? $classroom->grade : null,
                     'kelas' => $classroom ? $classroom->name : null,
-                    'program' => $record ? $record->program : ($s->program ?? null),
+                    'program' => $s->program ?: ($record?->program ?? null),
                     'student_status' => $record ? $record->student_status : null,
                     'ket_tidak_aktif' => $record ? $record->ket_tidak_aktif : null,
                     'tanggal_tidak_aktif' => $record?->tanggal_tidak_aktif?->format('Y-m-d'),
@@ -241,25 +241,22 @@ class PembelajaranController extends Controller
         }
 
         $status = 'Aktif';
-        $program = $validated['program'] ?? 'Umum';
         $count = 0;
 
-        $activeStudentIds = Student::whereIn('id', $validated['student_ids'])
+        $activeStudents = Student::whereIn('id', $validated['student_ids'])
             ->get()
-            ->filter(fn (Student $s) => strtolower(trim((string) ($s->status_keaktifan ?: 'Aktif'))) === 'aktif')
-            ->pluck('id')
-            ->all();
+            ->filter(fn (Student $s) => strtolower(trim((string) ($s->status_keaktifan ?: 'Aktif'))) === 'aktif');
 
-        if (count($activeStudentIds) === 0) {
+        if ($activeStudents->isEmpty()) {
             return redirect()->back()->with('error', 'Tidak ada siswa berstatus Aktif yang dipilih.');
         }
 
         DB::beginTransaction();
         try {
-            foreach ($activeStudentIds as $studentId) {
+            foreach ($activeStudents as $activeStudent) {
                 StudentAcademicRecord::updateOrCreate(
                     [
-                        'student_id' => $studentId,
+                        'student_id' => $activeStudent->id,
                         'academic_year_id' => $validated['target_academic_year_id'],
                     ],
                     [
@@ -267,7 +264,7 @@ class PembelajaranController extends Controller
                         'unit' => $classroom->unit,
                         'jenjang' => $classroom->jenjang,
                         'tingkat' => $classroom->grade,
-                        'program' => $program,
+                        'program' => $activeStudent->program ?: 'Umum',
                         'student_status' => $status,
                     ]
                 );
