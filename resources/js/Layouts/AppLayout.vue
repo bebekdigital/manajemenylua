@@ -62,7 +62,7 @@ const activeRouteLabel = computed(() => {
             <TopNav
                 :page-title="activeRouteLabel"
                 :is-home-overlay="activeRoute === 'overview'"
-                :hide-mobile="activeRoute === 'staff' || activeRoute === 'students' || activeRoute === 'student-statistics' || activeRoute === 'psb-summary'"
+                :hide-mobile="activeRoute === 'staff' || activeRoute === 'students' || activeRoute === 'student-statistics' || activeRoute === 'psb-summary' || activeRoute === 'pembelajaran'"
             />
 
             <!-- Page Slot -->

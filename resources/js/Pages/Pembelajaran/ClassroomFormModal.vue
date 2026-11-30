@@ -1,0 +1,276 @@
+<script setup>
+import { computed, watch } from 'vue';
+import { useForm } from '@inertiajs/vue3';
+
+const props = defineProps({
+    show: {
+        type: Boolean,
+        default: false,
+    },
+    editing: {
+        type: Object,
+        default: null,
+    },
+    academicYearId: {
+        type: Number,
+        default: null,
+    },
+    academicYearLabel: {
+        type: String,
+        default: '',
+    },
+    unitConfigs: {
+        type: Array,
+        default: () => [],
+    },
+    defaultUnit: {
+        type: String,
+        default: 'SDIT',
+    },
+});
+
+const emit = defineEmits(['close', 'success']);
+
+const form = useForm({
+    academic_year_id: props.academicYearId,
+    unit: props.defaultUnit || 'SDIT',
+    jenjang: 'SD',
+    grade: 1,
+    name: '',
+    capacity: '',
+});
+
+const isEditing = computed(() => Boolean(props.editing));
+
+const availableUnits = computed(() => {
+    const names = (props.unitConfigs || []).map((u) => u.name).filter(Boolean);
+    if (form.unit && !names.includes(form.unit)) {
+        names.push(form.unit);
+    }
+    return names.length > 0 ? names : ['SDIT', 'SMPIT', 'SMAIT', 'PPTQ'];
+});
+
+const availableJenjangs = ['SD', 'SMP', 'SMA', 'PPTQ'];
+
+const gradeOptions = computed(() => {
+    const j = (form.jenjang || '').toUpperCase();
+    if (j === 'SD') return [1, 2, 3, 4, 5, 6];
+    if (j === 'SMP') return [7, 8, 9];
+    if (j === 'SMA') return [10, 11, 12];
+    return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+});
+
+function inferJenjangFromUnit(unitName) {
+    const cfg = (props.unitConfigs || []).find((u) => u.name === unitName);
+    if (cfg?.levels?.length > 0) {
+        return cfg.levels[0];
+    }
+    const upper = (unitName || '').toUpperCase();
+    if (upper.includes('SD')) return 'SD';
+    if (upper.includes('SMP')) return 'SMP';
+    if (upper.includes('SMA')) return 'SMA';
+    if (upper.includes('PPTQ')) return 'SMP';
+    return 'SMP';
+}
+
+function handleUnitChange() {
+    const nextJenjang = inferJenjangFromUnit(form.unit);
+    form.jenjang = nextJenjang;
+    const validGrades = gradeOptions.value;
+    if (!validGrades.includes(Number(form.grade))) {
+        form.grade = validGrades[0];
+    }
+}
+
+function handleJenjangChange() {
+    const validGrades = gradeOptions.value;
+    if (!validGrades.includes(Number(form.grade))) {
+        form.grade = validGrades[0];
+    }
+}
+
+watch(
+    () => props.show,
+    (open) => {
+        if (!open) return;
+        form.clearErrors();
+
+        if (props.editing) {
+            form.academic_year_id = props.editing.academic_year_id || props.academicYearId;
+            form.unit = props.editing.unit || 'SDIT';
+            form.jenjang = props.editing.jenjang || inferJenjangFromUnit(form.unit);
+            form.grade = Number(props.editing.grade || 1);
+            form.name = props.editing.name || '';
+            form.capacity = props.editing.capacity ?? '';
+        } else {
+            const initialUnit = props.defaultUnit && props.defaultUnit !== 'all'
+                ? props.defaultUnit
+                : (availableUnits.value[0] || 'SDIT');
+            const initialJenjang = inferJenjangFromUnit(initialUnit);
+            form.academic_year_id = props.academicYearId;
+            form.unit = initialUnit;
+            form.jenjang = initialJenjang;
+            form.grade = initialJenjang === 'SD' ? 1 : (initialJenjang === 'SMP' ? 7 : 10);
+            form.name = '';
+            form.capacity = '';
+        }
+    }
+);
+
+function submit() {
+    if (form.processing) return;
+
+    if (isEditing.value) {
+        form.put(`/pembelajaran/kelas/${props.editing.id}`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                emit('success');
+                emit('close');
+            },
+        });
+    } else {
+        form.academic_year_id = props.academicYearId;
+        form.post('/pembelajaran/kelas', {
+            preserveScroll: true,
+            onSuccess: () => {
+                emit('success');
+                emit('close');
+            },
+        });
+    }
+}
+</script>
+
+<template>
+    <Teleport to="body">
+        <div
+            v-if="show"
+            class="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50 backdrop-blur-xs"
+            @click.self="emit('close')"
+        >
+            <div class="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
+                <div class="px-5 py-4 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between gap-3 shrink-0">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-10 h-10 rounded-2xl bg-emerald-900 text-yellow-200 flex items-center justify-center shrink-0 shadow-2xs">
+                            <span class="material-symbols-outlined text-[20px]">
+                                {{ isEditing ? 'edit_square' : 'meeting_room' }}
+                            </span>
+                        </div>
+                        <div class="min-w-0">
+                            <h3 class="text-base font-extrabold text-slate-900 truncate">
+                                {{ isEditing ? 'Edit Data Kelas' : 'Tambah Kelas Baru' }}
+                            </h3>
+                            <p class="text-[11.5px] text-slate-500 font-medium truncate">
+                                Tahun Ajaran: <strong class="text-slate-700">{{ academicYearLabel || '-' }}</strong>
+                            </p>
+                        </div>
+                    </div>
+
+                    <button
+                        type="button"
+                        @click="emit('close')"
+                        class="w-8 h-8 rounded-full hover:bg-slate-200/70 text-slate-400 hover:text-slate-700 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                    >
+                        <span class="material-symbols-outlined text-[20px]">close</span>
+                    </button>
+                </div>
+
+                <form @submit.prevent="submit" class="p-5 sm:p-6 space-y-4 overflow-y-auto">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                                Unit <span class="text-rose-500">*</span>
+                            </label>
+                            <select
+                                v-model="form.unit"
+                                @change="handleUnitChange"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+                            >
+                                <option v-for="u in availableUnits" :key="u" :value="u">{{ u }}</option>
+                            </select>
+                            <p v-if="form.errors.unit" class="text-[11px] text-rose-600 font-medium mt-1">{{ form.errors.unit }}</p>
+                        </div>
+
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                                Jenjang <span class="text-rose-500">*</span>
+                            </label>
+                            <select
+                                v-model="form.jenjang"
+                                @change="handleJenjangChange"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+                            >
+                                <option v-for="j in availableJenjangs" :key="j" :value="j">{{ j }}</option>
+                            </select>
+                            <p v-if="form.errors.jenjang" class="text-[11px] text-rose-600 font-medium mt-1">{{ form.errors.jenjang }}</p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                                Tingkat <span class="text-rose-500">*</span>
+                            </label>
+                            <select
+                                v-model.number="form.grade"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+                            >
+                                <option v-for="g in gradeOptions" :key="g" :value="g">Tingkat {{ g }}</option>
+                            </select>
+                            <p v-if="form.errors.grade" class="text-[11px] text-rose-600 font-medium mt-1">{{ form.errors.grade }}</p>
+                        </div>
+
+                        <div class="sm:col-span-2">
+                            <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                                Nama Kelas <span class="text-rose-500">*</span>
+                            </label>
+                            <input
+                                v-model="form.name"
+                                type="text"
+                                required
+                                placeholder="Contoh: 7A, 5B, 8-Tahfidz"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+                            />
+                            <p v-if="form.errors.name" class="text-[11px] text-rose-600 font-medium mt-1">{{ form.errors.name }}</p>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                            Kapasitas Maksimal Siswa <span class="text-slate-400 font-normal normal-case">(Opsional)</span>
+                        </label>
+                        <input
+                            v-model="form.capacity"
+                            type="number"
+                            min="1"
+                            max="500"
+                            placeholder="Misal: 32"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+                        />
+                        <p v-if="form.errors.capacity" class="text-[11px] text-rose-600 font-medium mt-1">{{ form.errors.capacity }}</p>
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                        <button
+                            type="button"
+                            @click="emit('close')"
+                            :disabled="form.processing"
+                            class="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="submit"
+                            :disabled="form.processing"
+                            class="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-yellow-200 text-xs sm:text-sm font-bold shadow-xs border border-emerald-950/30 transition-all cursor-pointer disabled:opacity-50"
+                        >
+                            <span v-if="form.processing" class="material-symbols-outlined animate-spin text-[17px]">progress_activity</span>
+                            <span v-else class="material-symbols-outlined text-[17px]">save</span>
+                            <span>{{ isEditing ? 'Simpan Perubahan' : 'Simpan Kelas' }}</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </Teleport>
+</template>

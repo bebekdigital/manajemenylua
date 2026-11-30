@@ -1,9 +1,17 @@
 <script setup>
-import { ref, computed, watch } from 'vue';
-import { Head, router, usePage } from '@inertiajs/vue3';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import AppSelect from '@/Components/Shared/AppSelect.vue';
+import ClassroomFormModal from './ClassroomFormModal.vue';
 import ClassroomAddStudentModal from './ClassroomAddStudentModal.vue';
-import { getClassroomStatusBadgeClass, getProgramBadgeClass } from '@/Utils/studentBadges';
+import {
+    getClassroomStatusBadgeClass,
+    getGenderBadgeClass,
+    getGenderLabel,
+    getProgramBadgeClass,
+    getUnitBadgeClass,
+} from '@/Utils/studentBadges';
 
 defineOptions({
     layout: AppLayout,
@@ -30,52 +38,449 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    unitConfigs: {
+        type: Array,
+        default: () => [],
+    },
 });
 
 const page = usePage();
-const flashSuccess = computed(() => page.props.flash?.success);
-const flashError = computed(() => page.props.flash?.error);
-const dismissedFlash = ref(false);
 
-watch([flashSuccess, flashError], () => {
-    dismissedFlash.value = false;
+// ============================================================
+// Floating Toast Notification (identik dengan Data Siswa / Data Pegawai)
+// ============================================================
+const toast = reactive({
+    show: false,
+    type: 'success',
+    title: '',
+    message: '',
+    progress: 100,
+});
+let toastTimer = null;
+let toastInterval = null;
+
+function showToast(type, message, title = null) {
+    if (!message) return;
+    if (toastTimer) clearTimeout(toastTimer);
+    if (toastInterval) clearInterval(toastInterval);
+
+    toast.type = type;
+    toast.title = title || (type === 'success' ? 'Operasi Berhasil' : 'Terjadi Kesalahan');
+    toast.message = message;
+    toast.progress = 100;
+    toast.show = true;
+
+    const duration = 4000;
+    const startTime = Date.now();
+    toastInterval = setInterval(() => {
+        const elapsed = Date.now() - startTime;
+        const remaining = Math.max(0, 100 - (elapsed / duration) * 100);
+        toast.progress = remaining;
+        if (remaining <= 0) {
+            clearInterval(toastInterval);
+            toastInterval = null;
+        }
+    }, 25);
+
+    toastTimer = setTimeout(() => {
+        closeToast();
+    }, duration);
+}
+
+function closeToast() {
+    toast.show = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    if (toastInterval) clearInterval(toastInterval);
+    toastTimer = null;
+    toastInterval = null;
+}
+
+watch(
+    () => [page.props.flash?.success, page.props.flash?.error],
+    ([newSuccess, newError]) => {
+        if (newSuccess) {
+            showToast('success', newSuccess);
+        } else if (newError) {
+            showToast('error', newError);
+        }
+    },
+    { deep: true, immediate: true }
+);
+
+// ============================================================
+// Scroll & Sticky Mobile Title Observer
+// ============================================================
+const pageContainerRef = ref(null);
+const mainTitleRef = ref(null);
+const isScrolledPastTitle = ref(false);
+let titleObserver = null;
+
+function checkTitleVisibility() {
+    if (mainTitleRef.value) {
+        const rect = mainTitleRef.value.getBoundingClientRect();
+        isScrolledPastTitle.value = rect.bottom < 15;
+    }
+}
+
+onMounted(() => {
+    window.addEventListener('scroll', checkTitleVisibility, { passive: true });
+    if ('IntersectionObserver' in window && mainTitleRef.value) {
+        titleObserver = new IntersectionObserver(
+            ([entry]) => {
+                if (!entry.isIntersecting && entry.boundingClientRect.top < 50) {
+                    isScrolledPastTitle.value = true;
+                } else if (entry.isIntersecting) {
+                    isScrolledPastTitle.value = false;
+                }
+            },
+            { root: null, threshold: 0 }
+        );
+        titleObserver.observe(mainTitleRef.value);
+    }
 });
 
-const activeTab = ref('SDIT');
-const tabs = [
-    { id: 'SDIT', label: 'SDIT', icon: 'school' },
-    { id: 'SMPIT', label: 'SMPIT', icon: 'school' },
-];
+onUnmounted(() => {
+    window.removeEventListener('scroll', checkTitleVisibility);
+    if (titleObserver) titleObserver.disconnect();
+    if (toastTimer) clearTimeout(toastTimer);
+    if (toastInterval) clearInterval(toastInterval);
+});
 
+// ============================================================
+// State Filter, Sort & View Mode
+// ============================================================
 const selectedAcademicYearId = ref(props.initialAcademicYearId);
-const selectedClassId = ref(null);
+watch(
+    () => props.initialAcademicYearId,
+    (val) => {
+        if (val) selectedAcademicYearId.value = val;
+    }
+);
 
-const availableClasses = computed(() => {
-    return props.classrooms.filter(c =>
-        (c.jenjang === 'SD' && activeTab.value === 'SDIT' || c.jenjang === 'SMP' && activeTab.value === 'SMPIT' || c.unit === activeTab.value)
-        && c.academic_year_id === selectedAcademicYearId.value
-    );
+const activeUnitTab = ref('all');
+const gradeFilter = ref('');
+const classSearchQuery = ref('');
+const classSortBy = ref('grade');
+const classSortDirection = ref('asc');
+
+const viewMode = ref('classes'); // 'classes' | 'students'
+const selectedClassId = ref(null);
+const memberSearchQuery = ref('');
+const selectedIds = ref([]);
+const isDeletingMembers = ref(false);
+
+// Modals state
+const showClassFormModal = ref(false);
+const editingClassroom = ref(null);
+const showAddStudentModal = ref(false);
+const addTargetClassroom = ref(null);
+const deleteConfirmClassroom = ref(null);
+const isDeletingClassroom = ref(false);
+
+// ============================================================
+// Computed Data Kelas & Anggota
+// ============================================================
+const academicYearOptions = computed(() =>
+    props.academicYears.map((ta) => ({
+        value: ta.id,
+        label: `${ta.name} (${ta.semester})`,
+    }))
+);
+
+const selectedTaName = computed(() => {
+    const ta = props.academicYears.find((t) => t.id === selectedAcademicYearId.value);
+    return ta ? `${ta.name} (${ta.semester})` : 'Pilih TA';
 });
 
-watch(availableClasses, (newClasses) => {
-    // No longer auto-selecting class for student list
-}, { immediate: true });
+const classesInSelectedTa = computed(() => {
+    return props.classrooms.filter((c) => Number(c.academic_year_id) === Number(selectedAcademicYearId.value));
+});
 
-const showAddStudentModal = ref(false);
-const viewMode = ref('classes'); // 'classes' or 'students'
+const studentStatsByClassId = computed(() => {
+    const map = new Map();
+    props.students.forEach((s) => {
+        if (!s.classroom_id) return;
+        const cid = Number(s.classroom_id);
+        if (!map.has(cid)) {
+            map.set(cid, { total: 0, male: 0, female: 0 });
+        }
+        const entry = map.get(cid);
+        entry.total++;
+        if ((s.jk || '').toUpperCase() === 'L') entry.male++;
+        else if ((s.jk || '').toUpperCase() === 'P') entry.female++;
+    });
+    return map;
+});
+
+function getClassStats(classId) {
+    return studentStatsByClassId.value.get(Number(classId)) || { total: 0, male: 0, female: 0 };
+}
+
+function matchesClassUnit(c, unitId) {
+    if (unitId === 'all') return true;
+    const cu = (c.unit || '').toUpperCase().trim();
+    const cj = (c.jenjang || '').toUpperCase().trim();
+    const target = unitId.toUpperCase().trim();
+    if (cu === target) return true;
+    if (target === 'SDIT') return cu.includes('SDIT') || cu.includes('SD IT') || cj === 'SD';
+    if (target === 'SMPIT') return cu.includes('SMPIT') || cu.includes('SMP IT') || cj === 'SMP';
+    if (target === 'SMAIT') return cu.includes('SMAIT') || cu.includes('SMA IT') || cj === 'SMA';
+    return cu.includes(target);
+}
+
+const unitTabs = computed(() => {
+    const unitNames = [];
+    const seen = new Set();
+
+    (props.unitConfigs || []).forEach((u) => {
+        if (u.name && !seen.has(u.name.toUpperCase())) {
+            seen.add(u.name.toUpperCase());
+            unitNames.push(u.name);
+        }
+    });
+    classesInSelectedTa.value.forEach((c) => {
+        if (c.unit && !seen.has(c.unit.toUpperCase())) {
+            seen.add(c.unit.toUpperCase());
+            unitNames.push(c.unit);
+        }
+    });
+    if (unitNames.length === 0) {
+        unitNames.push('SDIT', 'SMPIT', 'SMAIT', 'PPTQ');
+    }
+
+    return [
+        {
+            id: 'all',
+            label: 'Semua Unit',
+            count: classesInSelectedTa.value.length,
+        },
+        ...unitNames.map((name) => ({
+            id: name,
+            label: name,
+            count: classesInSelectedTa.value.filter((c) => matchesClassUnit(c, name)).length,
+        })),
+    ];
+});
+
+const gradeOptions = computed(() => {
+    const grades = new Set(
+        classesInSelectedTa.value
+            .filter((c) => matchesClassUnit(c, activeUnitTab.value))
+            .map((c) => c.grade)
+            .filter((g) => g !== null && g !== undefined)
+    );
+    return [
+        { value: '', label: 'Semua Tingkat' },
+        ...Array.from(grades)
+            .sort((a, b) => a - b)
+            .map((g) => ({ value: String(g), label: `Tingkat ${g}` })),
+    ];
+});
+
+const filteredClasses = computed(() => {
+    let list = classesInSelectedTa.value.filter((c) => matchesClassUnit(c, activeUnitTab.value));
+
+    if (gradeFilter.value) {
+        list = list.filter((c) => String(c.grade) === String(gradeFilter.value));
+    }
+
+    if (classSearchQuery.value.trim()) {
+        const q = classSearchQuery.value.toLowerCase().trim();
+        list = list.filter(
+            (c) =>
+                (c.name || '').toLowerCase().includes(q) ||
+                (c.unit || '').toLowerCase().includes(q) ||
+                (c.jenjang || '').toLowerCase().includes(q) ||
+                String(c.grade || '').includes(q)
+        );
+    }
+
+    return [...list].sort((a, b) => {
+        const dir = classSortDirection.value === 'asc' ? 1 : -1;
+        if (classSortBy.value === 'students') {
+            const diff = getClassStats(a.id).total - getClassStats(b.id).total;
+            if (diff !== 0) return diff * dir;
+        } else if (classSortBy.value === 'grade') {
+            const diff = Number(a.grade || 0) - Number(b.grade || 0);
+            if (diff !== 0) return diff * dir;
+        } else if (classSortBy.value === 'unit') {
+            const cmp = (a.unit || '').localeCompare(b.unit || '', 'id');
+            if (cmp !== 0) return cmp * dir;
+        }
+        return (a.name || '').localeCompare(b.name || '', 'id', { numeric: true }) * (classSortBy.value === 'name' ? dir : 1);
+    });
+});
+
+const hasClassFilters = computed(() => {
+    return Boolean(activeUnitTab.value !== 'all' || gradeFilter.value || classSearchQuery.value.trim());
+});
+
+function handleClassSort(field) {
+    if (classSortBy.value === field) {
+        classSortDirection.value = classSortDirection.value === 'asc' ? 'desc' : 'asc';
+    } else {
+        classSortBy.value = field;
+        classSortDirection.value = 'asc';
+    }
+}
+
+function resetClassFilters() {
+    activeUnitTab.value = 'all';
+    gradeFilter.value = '';
+    classSearchQuery.value = '';
+}
+
+function changeTA(val) {
+    const id = Number(val);
+    selectedAcademicYearId.value = id;
+    viewMode.value = 'classes';
+    selectedClassId.value = null;
+    router.get('/pembelajaran/kelas', { ta: id }, { preserveState: true, preserveScroll: true });
+}
+
+// ============================================================
+// CRUD Kelas & Manajemen Anggota
+// ============================================================
+const selectedClassroom = computed(() => {
+    return props.classrooms.find((c) => Number(c.id) === Number(selectedClassId.value)) || null;
+});
 
 const classStudents = computed(() => {
     if (!selectedClassId.value) return [];
-    return props.students.filter(s => s.classroom_id == selectedClassId.value);
+    let list = props.students.filter((s) => Number(s.classroom_id) === Number(selectedClassId.value));
+    if (memberSearchQuery.value.trim()) {
+        const q = memberSearchQuery.value.toLowerCase().trim();
+        list = list.filter(
+            (s) =>
+                (s.nama || '').toLowerCase().includes(q) ||
+                (s.nisn || '').toLowerCase().includes(q) ||
+                (s.nipd || '').toLowerCase().includes(q) ||
+                (s.program || '').toLowerCase().includes(q)
+        );
+    }
+    return list;
 });
 
-const selectedClassName = computed(() => {
-    const kelas = availableClasses.value.find(c => c.id === selectedClassId.value);
-    return kelas ? kelas.name : '';
+const selectedClassTotalCount = computed(() => {
+    if (!selectedClassId.value) return 0;
+    return props.students.filter((s) => Number(s.classroom_id) === Number(selectedClassId.value)).length;
 });
 
-function switchTab(tabId) {
-    activeTab.value = tabId;
+const isAllClassSelected = computed(() => {
+    return classStudents.value.length > 0 && classStudents.value.every((s) => selectedIds.value.includes(s.id));
+});
+
+function toggleSelectAll() {
+    if (isAllClassSelected.value) {
+        selectedIds.value = [];
+    } else {
+        selectedIds.value = classStudents.value.map((s) => s.id);
+    }
+}
+
+function toggleSelectStudent(id) {
+    const idx = selectedIds.value.indexOf(id);
+    if (idx === -1) selectedIds.value.push(id);
+    else selectedIds.value.splice(idx, 1);
+}
+
+watch(selectedClassId, () => {
+    selectedIds.value = [];
+    memberSearchQuery.value = '';
+});
+
+function openCreateClassroom() {
+    editingClassroom.value = null;
+    showClassFormModal.value = true;
+}
+
+function openEditClassroom(kelas) {
+    editingClassroom.value = kelas;
+    showClassFormModal.value = true;
+}
+
+function openAddStudent(kelas) {
+    addTargetClassroom.value = kelas;
+    selectedClassId.value = kelas.id;
+    showAddStudentModal.value = true;
+}
+
+function viewStudents(kelas) {
+    selectedClassId.value = kelas.id;
+    viewMode.value = 'students';
+    if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+}
+
+function confirmDeleteClassroom(kelas) {
+    const stats = getClassStats(kelas.id);
+    if (stats.total > 0) {
+        showToast('error', `Kelas ${kelas.name} masih memiliki ${stats.total} siswa. Keluarkan seluruh anggota kelas terlebih dahulu.`, 'Tidak Dapat Menghapus');
+        return;
+    }
+    deleteConfirmClassroom.value = kelas;
+}
+
+function executeDeleteClassroom() {
+    if (!deleteConfirmClassroom.value || isDeletingClassroom.value) return;
+    isDeletingClassroom.value = true;
+    router.delete(`/pembelajaran/kelas/${deleteConfirmClassroom.value.id}`, {
+        preserveScroll: true,
+        onSuccess: () => {
+            deleteConfirmClassroom.value = null;
+            isDeletingClassroom.value = false;
+        },
+        onFinish: () => {
+            isDeletingClassroom.value = false;
+        },
+    });
+}
+
+const confirmRemoveMembersModal = ref(false);
+
+function removeSelected() {
+    if (selectedIds.value.length === 0) return;
+    confirmRemoveMembersModal.value = true;
+}
+
+function executeRemoveSelected() {
+    if (selectedIds.value.length === 0 || isDeletingMembers.value) return;
+    isDeletingMembers.value = true;
+    router.post(
+        '/pembelajaran/kelas/remove-students',
+        {
+            student_ids: selectedIds.value,
+            academic_year_id: selectedAcademicYearId.value,
+            classroom_id: selectedClassId.value,
+        },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                selectedIds.value = [];
+                confirmRemoveMembersModal.value = false;
+                isDeletingMembers.value = false;
+            },
+            onFinish: () => {
+                isDeletingMembers.value = false;
+            },
+        }
+    );
+}
+
+// Pastel avatar styling konsisten dengan Data Siswa / Data Pegawai
+const pastelPalette = [
+    'bg-[#d1fae5] text-[#065f46] border-[#a7f3d0]',
+    'bg-[#cfe4fc] text-[#1e40af] border-[#bfdbfe]',
+    'bg-[#fef3c7] text-[#92400e] border-[#fde68a]',
+    'bg-[#e0e7ff] text-[#3730a3] border-[#c7d2fe]',
+    'bg-[#ccfbf1] text-[#115e59] border-[#99f6e4]',
+    'bg-[#edd8f8] text-[#6b21a8] border-[#e9d5ff]',
+];
+
+function getClassAvatarStyle(kelas) {
+    const idx = Math.abs(Number(kelas.grade || 0) + (kelas.id || 0)) % pastelPalette.length;
+    return pastelPalette[idx];
 }
 
 function statusLabel(status) {
@@ -89,432 +494,841 @@ function statusLabel(status) {
     };
     return map[status] || status || '-';
 }
-
-function statusColor(status) {
-    return getClassroomStatusBadgeClass(status);
-}
-
-const showTADropdown = ref(false);
-const showClassDropdown = ref(false);
-
-const selectedTaName = computed(() => {
-    const ta = props.academicYears.find(t => t.id === selectedAcademicYearId.value);
-    return ta ? `${ta.name} - ${ta.semester}` : 'Pilih T.A';
-});
-
-const selectedClassLabel = computed(() => {
-    const cls = availableClasses.value.find(c => c.id === selectedClassId.value);
-    return cls ? `Kelas ${cls.name}` : 'Pilih Kelas';
-});
-
-function getClassStudentCount(classId) {
-    return props.students.filter(s => s.classroom_id === classId).length;
-}
-
-function openAddStudent(kelas) {
-    selectedClassId.value = kelas.id;
-    showAddStudentModal.value = true;
-}
-
-function viewStudents(kelas) {
-    selectedClassId.value = kelas.id;
-    viewMode.value = 'students';
-}
-
-function deleteClass(kelas) {
-    const count = getClassStudentCount(kelas.id);
-    if (count > 0) {
-        alert('Gagal! Tidak dapat menghapus kelas ini karena masih ada ' + count + ' siswa yang terdata di dalamnya. Silakan kosongkan kelas terlebih dahulu.');
-        return;
-    }
-    // Wali kelas validasi (dummy)
-    if (true) { // assuming wali kelas is always assigned for dummy
-        // alert('Gagal! Masih ada Wali Kelas yang ditugaskan di kelas ini.');
-        // return;
-    }
-
-    if (confirm(`Yakin ingin menghapus kelas ${kelas.name}?`)) {
-        router.delete(`/pembelajaran/kelas/${kelas.id}`, { preserveScroll: true });
-    }
-}
-
-function changeTA(id) {
-    selectedAcademicYearId.value = id;
-    showTADropdown.value = false;
-    router.get('/pembelajaran/kelas', { ta: id }, { preserveState: true, preserveScroll: true });
-}
-
-function unitStudentCount(unitId) {
-    return props.students.filter(s => {
-        if (!s.unit) return false;
-        const u = s.unit.toUpperCase();
-        if (unitId === 'SDIT') return u.includes('SDIT') || u.includes('SD IT');
-        if (unitId === 'SMPIT') return u.includes('SMPIT') || u.includes('SMP IT');
-        return false;
-    }).length;
-}
-
-// Bulk selection for delete
-const selectedIds = ref([]);
-const isDeleting = ref(false);
-
-const isAllClassSelected = computed(() => {
-    return classStudents.value.length > 0 && classStudents.value.every(s => selectedIds.value.includes(s.id));
-});
-
-function toggleSelectAll() {
-    if (isAllClassSelected.value) {
-        selectedIds.value = [];
-    } else {
-        selectedIds.value = classStudents.value.map(s => s.id);
-    }
-}
-
-function toggleSelectStudent(id) {
-    const idx = selectedIds.value.indexOf(id);
-    if (idx === -1) {
-        selectedIds.value.push(id);
-    } else {
-        selectedIds.value.splice(idx, 1);
-    }
-}
-
-watch(selectedClassId, () => {
-    selectedIds.value = [];
-});
-
-function removeSelected() {
-    if (selectedIds.value.length === 0) return;
-    if (!confirm(`Hapus ${selectedIds.value.length} siswa dari kelas ini?`)) return;
-
-    isDeleting.value = true;
-    router.post('/pembelajaran/kelas/remove-students', {
-        student_ids: selectedIds.value,
-        academic_year_id: selectedAcademicYearId.value,
-    }, {
-        preserveScroll: true,
-        onSuccess: () => {
-            selectedIds.value = [];
-            isDeleting.value = false;
-        },
-        onFinish: () => {
-            isDeleting.value = false;
-        },
-    });
-}
 </script>
 
 <template>
-    <Head title="Daftar Kelas - Pembelajaran" />
+    <div ref="pageContainerRef" class="flex-1 overflow-y-auto p-4 md:p-margin-desktop bg-white min-h-screen">
+        <Head title="Daftar Kelas - Pembelajaran" />
 
-    <div class="flex-1 overflow-y-auto p-4 md:p-margin-desktop font-sans">
-        <div class="max-w-7xl mx-auto w-full">
-
-            <!-- Flash Messages -->
-            <div v-if="flashSuccess && !dismissedFlash" class="mb-6 p-4 bg-primary/10 border border-primary/20 rounded-xl flex items-start gap-3">
-                <span class="material-symbols-outlined text-primary shrink-0 mt-0.5">check_circle</span>
-                <div class="flex-1 text-sm text-primary font-medium">{{ flashSuccess }}</div>
-                <button @click="dismissedFlash = true" class="text-primary/70 hover:text-primary transition-colors">
-                    <span class="material-symbols-outlined text-xl">close</span>
-                </button>
-            </div>
-            <div v-if="flashError && !dismissedFlash" class="mb-6 p-4 bg-error/10 border border-error/20 rounded-xl flex items-start gap-3">
-                <span class="material-symbols-outlined text-error shrink-0 mt-0.5">error</span>
-                <div class="flex-1 text-sm text-error font-medium">{{ flashError }}</div>
-                <button @click="dismissedFlash = true" class="text-error/70 hover:text-error transition-colors">
-                    <span class="material-symbols-outlined text-xl">close</span>
-                </button>
-            </div>
-
-        <!-- Page Header -->
-        <div class="mb-6 border-b border-outline-variant/30 pb-4">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-start gap-4 sm:gap-12">
-                <div class="shrink-0">
-                    <h2 class="text-xl sm:text-2xl text-primary font-bold leading-tight">Daftar Kelas</h2>
-                    <p class="font-body-md text-[13px] sm:text-sm text-on-surface-variant mt-1">Kelola siswa per kelas</p>
-                </div>
-                <!-- Unit Tabs (Flat Style) -->
-                <div class="flex overflow-x-auto sm:ml-4">
-                    <button
-                        v-for="tab in tabs"
-                        :key="tab.id"
-                        type="button"
-                        @click="switchTab(tab.id)"
+        <div class="max-w-[1440px] mx-auto">
+            <!-- Floating Toast Notification -->
+            <Teleport to="body">
+                <Transition
+                    enter-active-class="transition duration-200 ease-out"
+                    enter-from-class="translate-y-4 opacity-0"
+                    enter-to-class="translate-y-0 opacity-100"
+                    leave-active-class="transition duration-150 ease-in"
+                    leave-from-class="translate-y-0 opacity-100"
+                    leave-to-class="translate-y-4 opacity-0"
+                >
+                    <div
+                        v-if="toast.show"
                         :class="[
-                            'flex items-center gap-2 px-5 sm:px-8 py-2.5 sm:py-3 text-xs sm:text-sm font-bold transition-all duration-300 border-b-2 rounded-t-lg',
-                            activeTab === tab.id
-                                ? 'text-emerald-600 border-emerald-600 bg-gradient-to-t from-emerald-600/20 to-transparent'
-                                : 'text-on-surface-variant border-transparent hover:text-emerald-600 hover:border-emerald-600/50 hover:bg-emerald-50/50'
+                            'fixed bottom-24 md:bottom-6 right-4 md:right-6 z-[110] w-[calc(100%-2rem)] sm:w-96 rounded-2xl border shadow-xl overflow-hidden backdrop-blur-md',
+                            toast.type === 'success'
+                                ? 'bg-emerald-950/95 border-emerald-700 text-white'
+                                : 'bg-rose-950/95 border-rose-700 text-white',
                         ]"
                     >
-                        <span class="material-symbols-outlined text-[16px] sm:text-[18px] transition-all" :class="{ 'filled-icon': activeTab === tab.id }">{{ tab.icon }}</span>
-                        <span>{{ tab.label }}</span>
-                    </button>
-                </div>
-            </div>
-        </div>
+                        <div class="p-3.5 flex items-start gap-3">
+                            <span
+                                class="material-symbols-outlined text-[20px] shrink-0 mt-0.5"
+                                :class="toast.type === 'success' ? 'text-emerald-300' : 'text-rose-300'"
+                            >
+                                {{ toast.type === 'success' ? 'check_circle' : 'error' }}
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <p class="text-xs font-bold">{{ toast.title }}</p>
+                                <p class="text-[11.5px] text-white/85 mt-0.5 leading-snug">{{ toast.message }}</p>
+                            </div>
+                            <button type="button" @click="closeToast" class="text-white/60 hover:text-white cursor-pointer">
+                                <span class="material-symbols-outlined text-[16px]">close</span>
+                            </button>
+                        </div>
+                        <div class="h-1 bg-white/10">
+                            <div
+                                class="h-full transition-all duration-75"
+                                :class="toast.type === 'success' ? 'bg-emerald-400' : 'bg-rose-400'"
+                                :style="{ width: `${toast.progress}%` }"
+                            ></div>
+                        </div>
+                    </div>
+                </Transition>
+            </Teleport>
 
-            <!-- Action Buttons & Filters Row -->
-            <div class="mb-5 flex flex-col lg:flex-row gap-4 lg:items-center">
-                <div class="flex items-center gap-3 shrink-0 relative z-30 w-full">
-                    <!-- Filter Label -->
-                    <div class="hidden sm:flex items-center gap-1.5 text-on-surface-variant mr-1 shrink-0">
-                        <span class="material-symbols-outlined text-[16px] sm:text-[18px] text-primary">tune</span>
-                        <span class="text-[10px] sm:text-xs font-bold uppercase tracking-wider">Filter:</span>
+            <!-- Sticky Title Header Mobile -->
+            <Transition
+                enter-active-class="transition-all duration-200 ease-out"
+                enter-from-class="-translate-y-full opacity-0"
+                enter-to-class="translate-y-0 opacity-100"
+                leave-active-class="transition-all duration-150 ease-in"
+                leave-from-class="translate-y-0 opacity-100"
+                leave-to-class="-translate-y-full opacity-0"
+            >
+                <div
+                    v-if="isScrolledPastTitle"
+                    class="md:hidden fixed top-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md px-4 py-3 flex items-center justify-center pt-[max(0.85rem,env(safe-area-inset-top))] transition-all shadow-2xs border-b border-slate-100"
+                >
+                    <h2 class="text-base font-bold text-slate-900 tracking-tight text-center truncate">
+                        {{ viewMode === 'students' && selectedClassroom ? `Kelas ${selectedClassroom.name}` : 'Daftar Kelas' }}
+                    </h2>
+                </div>
+            </Transition>
+
+            <!-- ============================================================ -->
+            <!-- VIEW 1: DAFTAR KELAS (STYLE DATA SISWA / DATA PEGAWAI)       -->
+            <!-- ============================================================ -->
+            <template v-if="viewMode === 'classes'">
+                <!-- Page Header (Responsive Mobile + Desktop) -->
+                <div class="mb-5 sm:mb-6 flex items-center justify-between gap-3 pt-2 md:pt-0">
+                    <div class="min-w-0">
+                        <h1 ref="mainTitleRef" class="text-2xl md:text-[26px] font-extrabold md:font-bold text-slate-900 tracking-tight leading-tight">
+                            Daftar Kelas
+                        </h1>
+                        <p class="text-xs sm:text-[13.5px] text-slate-500 mt-1 font-medium truncate">
+                            <strong class="text-slate-700 font-semibold">{{ filteredClasses.length }}</strong> kelas
+                            • <strong class="text-slate-700 font-semibold">{{ selectedTaName }}</strong>
+                        </p>
                     </div>
 
-                    <!-- Tahun Ajaran Dropdown -->
-                    <div class="relative w-[calc(50%-4px)] sm:w-auto sm:min-w-[150px] shrink-0">
-                        <button
-                            type="button"
-                            @click="showTADropdown = !showTADropdown"
-                            class="flex items-center justify-between w-full px-3 py-2 rounded-lg sm:rounded-xl text-[12px] sm:text-sm font-semibold border transition-all cursor-pointer bg-emerald-600 border-emerald-700 text-white hover:bg-emerald-700 shadow-sm"
-                        >
-                            <div class="flex items-center gap-2">
-                                <span class="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-white/90"></span>
-                                {{ selectedTaName }}
-                            </div>
-                            <span class="material-symbols-outlined text-[16px] sm:text-[18px] transition-transform duration-200" :class="{ 'rotate-180': showTADropdown }">expand_more</span>
-                        </button>
-                        
-                        <div v-if="showTADropdown" @click="showTADropdown = false" class="fixed inset-0 z-40"></div>
-                        
-                        <div v-show="showTADropdown" class="absolute z-50 top-full left-0 mt-1 w-full min-w-[200px] bg-white border border-slate-200 rounded-xl shadow-lg py-1 overflow-hidden">
+                    <button
+                        type="button"
+                        @click="openCreateClassroom"
+                        class="inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-yellow-200 font-bold text-xs sm:text-[13px] shadow-xs border border-emerald-950/30 transition-all cursor-pointer active:scale-95 shrink-0"
+                    >
+                        <span class="material-symbols-outlined text-[18px]">add</span>
+                        <span>Tambah Kelas</span>
+                    </button>
+                </div>
+
+                <!-- Toolbar: Row 1 Unit Tabs + AppSelect TA & Tingkat -->
+                <div class="mb-4 space-y-3">
+                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                        <!-- Segmented Unit Tabs -->
+                        <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 overflow-x-auto custom-tab-scrollbar max-w-full border border-slate-200/90 shrink-0">
                             <button
-                                v-for="ta in academicYears" :key="ta.id"
+                                v-for="tab in unitTabs"
+                                :key="tab.id"
                                 type="button"
-                                @click="changeTA(ta.id)"
-                                class="flex items-center gap-2 w-full px-3 py-2 text-[12px] sm:text-sm text-left hover:bg-slate-50 transition-colors font-medium text-slate-700"
+                                @click="activeUnitTab = tab.id; gradeFilter = ''"
+                                :class="[
+                                    'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs sm:text-[13px] transition-all duration-150 cursor-pointer shrink-0',
+                                    activeUnitTab === tab.id
+                                        ? 'bg-emerald-100 text-emerald-950 font-bold border border-emerald-300 shadow-2xs'
+                                        : 'text-slate-600 hover:text-slate-900 font-medium border border-transparent',
+                                ]"
                             >
-                                <span class="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full" :class="ta.id === selectedAcademicYearId ? 'bg-emerald-500' : 'bg-transparent'"></span>
-                                {{ ta.name }} - {{ ta.semester }}
+                                <span>{{ tab.label }}</span>
+                                <span
+                                    :class="[
+                                        'px-2 py-0.5 rounded-full text-[10.5px] leading-none transition-colors',
+                                        activeUnitTab === tab.id
+                                            ? 'bg-emerald-900 text-yellow-200 font-bold'
+                                            : 'bg-slate-200/90 text-slate-600 font-semibold',
+                                    ]"
+                                >
+                                    {{ tab.count }}
+                                </span>
                             </button>
+                        </div>
+
+                        <!-- Right Selectors: Tahun Ajaran & Tingkat -->
+                        <div class="flex items-center gap-2 self-end lg:self-auto shrink-0 flex-wrap">
+                            <AppSelect
+                                :model-value="selectedAcademicYearId"
+                                :options="academicYearOptions"
+                                icon="calendar_month"
+                                title="Pilih Tahun Ajaran"
+                                placement="right"
+                                @update:model-value="changeTA"
+                            />
+                            <AppSelect
+                                v-model="gradeFilter"
+                                :options="gradeOptions"
+                                icon="filter_list"
+                                title="Filter Tingkat"
+                                placement="right"
+                            />
                         </div>
                     </div>
 
-                </div>
-            </div>
-
-            <!-- Content Area - Classes Table -->
-            <div v-if="viewMode === 'classes'" class="bg-white rounded-2xl border border-outline-variant overflow-hidden">
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left text-sm">
-                        <thead>
-                            <tr class="border-b border-emerald-700 bg-emerald-600">
-                                <th class="p-3 text-xs font-semibold text-white uppercase tracking-wider w-12 text-center">No</th>
-                                <th class="p-3 text-xs font-semibold text-white uppercase tracking-wider">Tingkat</th>
-                                <th class="p-3 text-xs font-semibold text-white uppercase tracking-wider">Kelas</th>
-                                <th class="p-3 text-xs font-semibold text-white uppercase tracking-wider">Wali Kelas</th>
-                                <th class="p-3 text-xs font-semibold text-white uppercase tracking-wider">Ruangan</th>
-                                <th class="p-3 text-xs font-semibold text-white uppercase tracking-wider text-center">Siswa</th>
-                                <th class="p-3 text-xs font-semibold text-white uppercase tracking-wider text-center w-48">Aksi</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-outline-variant/10">
-                            <tr
-                                v-for="(kelas, index) in availableClasses"
-                                :key="kelas.id"
-                                class="hover:bg-surface-container-high/50 transition-colors"
+                    <!-- Row 2: Search Bar + Counter -->
+                    <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                        <div class="relative flex-1 min-w-0">
+                            <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-[19px] pointer-events-none">
+                                search
+                            </span>
+                            <input
+                                v-model="classSearchQuery"
+                                type="text"
+                                placeholder="Cari nama kelas, unit, jenjang, atau tingkat..."
+                                class="w-full pl-11 pr-10 py-2.5 bg-white hover:bg-slate-50 focus:bg-white border border-slate-300 rounded-xl text-[13px] sm:text-[13.5px] text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all shadow-2xs"
+                            />
+                            <button
+                                v-if="classSearchQuery"
+                                type="button"
+                                @click="classSearchQuery = ''"
+                                class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 rounded-full hover:bg-slate-100 transition-colors cursor-pointer"
+                                title="Hapus pencarian"
                             >
-                                <td class="p-3 text-center text-on-surface-variant">{{ index + 1 }}</td>
-                                <td class="p-3 text-on-surface-variant">
-                                    <span class="inline-flex items-center justify-center px-2 py-0.5 bg-primary/10 text-primary rounded-md text-xs font-semibold">
-                                        {{ kelas.grade || '-' }}
-                                    </span>
-                                </td>
-                                <td class="p-3 font-semibold text-on-surface">{{ kelas.name }}</td>
-                                <td class="p-3 text-on-surface-variant">Ustadz Fulan, S.Pd</td>
-                                <td class="p-3 text-on-surface-variant">Gedung A - R.101</td>
-                                <td class="p-3 text-center">
-                                    <span class="font-semibold text-on-surface">{{ getClassStudentCount(kelas.id) }}</span>
-                                </td>
-                                <td class="p-3 text-center">
-                                    <div class="flex items-center justify-center gap-1">
+                                <span class="material-symbols-outlined text-[17px]">close</span>
+                            </button>
+                        </div>
+
+                        <div class="flex items-center justify-between sm:justify-end gap-3 text-[12.5px] text-slate-500 shrink-0">
+                            <button
+                                v-if="hasClassFilters"
+                                type="button"
+                                @click="resetClassFilters"
+                                class="font-semibold text-emerald-800 hover:text-emerald-950 underline underline-offset-2 cursor-pointer"
+                            >
+                                Reset filter
+                            </button>
+                            <span>
+                                <strong class="text-slate-900 font-bold">{{ filteredClasses.length }}</strong> dari {{ classesInSelectedTa.length }} kelas
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- DESKTOP TABLE VIEW (hidden md:block) — IDENTIK DENGAN STUDENTTABLE.VUE -->
+                <div class="hidden md:block bg-white rounded-xl border border-emerald-800 shadow-[0_4px_25px_rgba(0,40,20,0.08)] overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-emerald-800 text-white border-b border-emerald-900">
+                                    <th class="py-3.5 px-3 w-12 text-center text-[11.5px] font-bold uppercase tracking-wider select-none">
+                                        No
+                                    </th>
+                                    <th
+                                        @click="handleClassSort('name')"
+                                        :class="[
+                                            'py-3.5 px-4 min-w-[220px] text-[11.5px] font-bold uppercase tracking-wider cursor-pointer transition-colors select-none',
+                                            classSortBy === 'name' ? 'text-yellow-200' : 'text-white hover:text-yellow-200',
+                                        ]"
+                                    >
+                                        <div class="flex items-center gap-1">
+                                            <span>Nama Kelas</span>
+                                            <span v-if="classSortBy === 'name'" class="material-symbols-outlined text-[15px]">
+                                                {{ classSortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward' }}
+                                            </span>
+                                        </div>
+                                    </th>
+                                    <th
+                                        @click="handleClassSort('unit')"
+                                        :class="[
+                                            'py-3.5 px-3 text-[11.5px] font-bold uppercase tracking-wider cursor-pointer transition-colors select-none',
+                                            classSortBy === 'unit' ? 'text-yellow-200' : 'text-white hover:text-yellow-200',
+                                        ]"
+                                    >
+                                        <div class="flex items-center gap-1">
+                                            <span>Unit &amp; Jenjang</span>
+                                            <span v-if="classSortBy === 'unit'" class="material-symbols-outlined text-[15px]">
+                                                {{ classSortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward' }}
+                                            </span>
+                                        </div>
+                                    </th>
+                                    <th
+                                        @click="handleClassSort('grade')"
+                                        :class="[
+                                            'py-3.5 px-3 text-center text-[11.5px] font-bold uppercase tracking-wider cursor-pointer transition-colors select-none',
+                                            classSortBy === 'grade' ? 'text-yellow-200' : 'text-white hover:text-yellow-200',
+                                        ]"
+                                    >
+                                        <div class="flex items-center justify-center gap-1">
+                                            <span>Tingkat</span>
+                                            <span v-if="classSortBy === 'grade'" class="material-symbols-outlined text-[15px]">
+                                                {{ classSortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward' }}
+                                            </span>
+                                        </div>
+                                    </th>
+                                    <th
+                                        @click="handleClassSort('students')"
+                                        :class="[
+                                            'py-3.5 px-3 text-center text-[11.5px] font-bold uppercase tracking-wider cursor-pointer transition-colors select-none',
+                                            classSortBy === 'students' ? 'text-yellow-200' : 'text-white hover:text-yellow-200',
+                                        ]"
+                                    >
+                                        <div class="flex items-center justify-center gap-1">
+                                            <span>Anggota Siswa</span>
+                                            <span v-if="classSortBy === 'students'" class="material-symbols-outlined text-[15px]">
+                                                {{ classSortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward' }}
+                                            </span>
+                                        </div>
+                                    </th>
+                                    <th class="py-3.5 px-4 text-center text-[11.5px] font-bold uppercase tracking-wider w-64 select-none">
+                                        Aksi
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-200">
+                                <tr
+                                    v-for="(kelas, index) in filteredClasses"
+                                    :key="kelas.id"
+                                    class="hover:bg-slate-50/90 transition-colors group"
+                                >
+                                    <td class="py-3.5 px-3 text-center text-xs font-medium text-slate-500">
+                                        {{ index + 1 }}
+                                    </td>
+                                    <td class="py-3.5 px-4">
                                         <button
                                             type="button"
                                             @click="viewStudents(kelas)"
-                                            class="p-2 rounded-lg text-emerald-600 hover:bg-emerald-50 transition-colors cursor-pointer"
-                                            title="Lihat Siswa"
+                                            class="flex items-center gap-3 text-left cursor-pointer group/link"
                                         >
-                                            <span class="material-symbols-outlined text-[18px]">group</span>
+                                            <div
+                                                :class="[
+                                                    'w-9 h-9 rounded-xl flex items-center justify-center font-extrabold text-xs border shrink-0 shadow-2xs',
+                                                    getClassAvatarStyle(kelas),
+                                                ]"
+                                            >
+                                                {{ kelas.grade || '-' }}
+                                            </div>
+                                            <div>
+                                                <div class="text-[13.5px] font-bold text-slate-900 group-hover/link:text-emerald-800 transition-colors">
+                                                    Kelas {{ kelas.name }}
+                                                </div>
+                                                <div class="text-[11.5px] text-slate-400 font-medium">
+                                                    Klik untuk kelola anggota kelas
+                                                </div>
+                                            </div>
                                         </button>
+                                    </td>
+                                    <td class="py-3.5 px-3">
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <span :class="['inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border', getUnitBadgeClass('formal')]">
+                                                {{ kelas.unit }}
+                                            </span>
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                                                {{ kelas.jenjang }}
+                                            </span>
+                                        </div>
+                                    </td>
+                                    <td class="py-3.5 px-3 text-center">
+                                        <span class="inline-flex items-center justify-center px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-200 text-xs font-bold">
+                                            Tk. {{ kelas.grade || '-' }}
+                                        </span>
+                                    </td>
+                                    <td class="py-3.5 px-3 text-center">
                                         <button
                                             type="button"
-                                            @click="openAddStudent(kelas)"
-                                            class="p-2 rounded-lg text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
-                                            title="Tambah Siswa"
+                                            @click="viewStudents(kelas)"
+                                            class="inline-flex flex-col items-center gap-1 cursor-pointer group/cnt"
+                                            title="Lihat daftar anggota siswa"
                                         >
-                                            <span class="material-symbols-outlined text-[18px]">person_add</span>
+                                            <span class="text-xs font-extrabold text-slate-900 group-hover/cnt:text-emerald-800">
+                                                {{ getClassStats(kelas.id).total }}
+                                                <span v-if="kelas.capacity" class="text-slate-400 font-semibold">/ {{ kelas.capacity }}</span>
+                                                Siswa
+                                            </span>
+                                            <div v-if="getClassStats(kelas.id).total > 0" class="flex items-center gap-1">
+                                                <span class="px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold">
+                                                    L: {{ getClassStats(kelas.id).male }}
+                                                </span>
+                                                <span class="px-1.5 py-0.2 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">
+                                                    P: {{ getClassStats(kelas.id).female }}
+                                                </span>
+                                            </div>
                                         </button>
-                                        <button
-                                            type="button"
-                                            class="p-2 rounded-lg text-amber-600 hover:bg-amber-50 transition-colors cursor-pointer"
-                                            title="Edit Kelas"
-                                        >
-                                            <span class="material-symbols-outlined text-[18px]">edit</span>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            @click="deleteClass(kelas)"
-                                            class="p-2 rounded-lg text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                                            title="Hapus Kelas"
-                                        >
-                                            <span class="material-symbols-outlined text-[18px]">delete</span>
-                                        </button>
-                                    </div>
-                                </td>
-                            </tr>
-                            <tr v-if="availableClasses.length === 0">
-                                <td colspan="7" class="p-12 text-center">
-                                    <span class="material-symbols-outlined text-5xl text-outline-variant mb-4 block">meeting_room</span>
-                                    <p class="font-medium text-on-surface-variant">Belum ada kelas untuk tingkat/jenjang ini.</p>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
+                                    </td>
+                                    <td class="py-3.5 px-4 text-center">
+                                        <div class="inline-flex items-center justify-center gap-1.5">
+                                            <button
+                                                type="button"
+                                                @click="viewStudents(kelas)"
+                                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11.5px] font-bold transition-colors cursor-pointer"
+                                                title="Lihat & kelola anggota kelas"
+                                            >
+                                                <span class="material-symbols-outlined text-[15px]">group</span>
+                                                <span>Anggota</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                @click="openAddStudent(kelas)"
+                                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-yellow-200 text-[11.5px] font-bold transition-colors cursor-pointer"
+                                                title="Tambah siswa ke kelas ini"
+                                            >
+                                                <span class="material-symbols-outlined text-[15px]">person_add</span>
+                                                <span>+ Anggota</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                @click="openEditClassroom(kelas)"
+                                                class="p-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200 transition-colors cursor-pointer"
+                                                title="Edit kelas"
+                                            >
+                                                <span class="material-symbols-outlined text-[16px]">edit</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                @click="confirmDeleteClassroom(kelas)"
+                                                class="p-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 hover:border-rose-200 transition-colors cursor-pointer"
+                                                title="Hapus kelas"
+                                            >
+                                                <span class="material-symbols-outlined text-[16px]">delete</span>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
 
-            <!-- Content Area - Students Table -->
-            <div v-else-if="viewMode === 'students'" class="bg-white rounded-2xl border border-outline-variant overflow-hidden">
-                <!-- Toolbar -->
-                <div class="p-4 border-b border-outline-variant/60 flex items-center justify-between bg-surface-container/30">
-                    <div>
-                        <h3 class="font-bold text-on-surface text-base">Daftar Siswa — {{ selectedClassName }}</h3>
-                        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 text-xs text-on-surface-variant">
-                            <span><strong class="font-medium text-on-surface">Jumlah Siswa:</strong> {{ classStudents.length }}</span>
-                            <span><strong class="font-medium text-on-surface">Wali Kelas:</strong> Ustadz Fulan</span>
-                            <span><strong class="font-medium text-on-surface">Ruangan:</strong> Gedung B - Lt. 2</span>
+                                <tr v-if="filteredClasses.length === 0">
+                                    <td colspan="6" class="py-14 text-center">
+                                        <div class="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center mx-auto mb-3 text-slate-400">
+                                            <span class="material-symbols-outlined text-2xl">meeting_room</span>
+                                        </div>
+                                        <p class="text-sm font-bold text-slate-700">Belum ada data kelas</p>
+                                        <p class="text-xs text-slate-400 mt-1">
+                                            Tambahkan kelas baru untuk Tahun Ajaran {{ selectedTaName }} atau sesuaikan filter Anda.
+                                        </p>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- MOBILE CARD VIEW (md:hidden) — IDENTIK DENGAN DATA SISWA / PEGAWAI -->
+                <div class="md:hidden pb-16 space-y-3">
+                    <template v-if="filteredClasses.length > 0">
+                        <div
+                            v-for="kelas in filteredClasses"
+                            :key="kelas.id"
+                            class="bg-white rounded-2xl border border-slate-200/90 p-3.5 shadow-2xs space-y-3"
+                        >
+                            <div class="flex items-start justify-between gap-3">
+                                <button
+                                    type="button"
+                                    @click="viewStudents(kelas)"
+                                    class="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
+                                >
+                                    <div
+                                        :class="[
+                                            'w-11 h-11 rounded-2xl flex items-center justify-center font-extrabold text-sm shrink-0 border shadow-2xs',
+                                            getClassAvatarStyle(kelas),
+                                        ]"
+                                    >
+                                        {{ kelas.grade || '-' }}
+                                    </div>
+                                    <div class="min-w-0 flex-1">
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <span class="text-sm font-extrabold text-slate-900 truncate">Kelas {{ kelas.name }}</span>
+                                            <span :class="['px-2 py-0.5 rounded-md text-[10px] font-bold border', getUnitBadgeClass('formal')]">
+                                                {{ kelas.unit }}
+                                            </span>
+                                        </div>
+                                        <div class="text-[11.5px] text-slate-500 font-medium mt-0.5 flex items-center gap-2 flex-wrap">
+                                            <span>{{ kelas.jenjang }} • Tk. {{ kelas.grade }}</span>
+                                            <span>•</span>
+                                            <strong class="text-emerald-800">
+                                                {{ getClassStats(kelas.id).total }}{{ kelas.capacity ? `/${kelas.capacity}` : '' }} Siswa
+                                            </strong>
+                                        </div>
+                                    </div>
+                                </button>
+
+                                <div v-if="getClassStats(kelas.id).total > 0" class="flex flex-col items-end gap-1 shrink-0">
+                                    <span class="px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold">
+                                        L: {{ getClassStats(kelas.id).male }}
+                                    </span>
+                                    <span class="px-1.5 py-0.2 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">
+                                        P: {{ getClassStats(kelas.id).female }}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-1.5">
+                                    <button
+                                        type="button"
+                                        @click="viewStudents(kelas)"
+                                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold cursor-pointer"
+                                    >
+                                        <span class="material-symbols-outlined text-[15px]">group</span>
+                                        <span>Anggota</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="openAddStudent(kelas)"
+                                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-900 text-yellow-200 text-xs font-bold cursor-pointer"
+                                    >
+                                        <span class="material-symbols-outlined text-[15px]">person_add</span>
+                                        <span>+ Anggota</span>
+                                    </button>
+                                </div>
+
+                                <div class="flex items-center gap-1.5">
+                                    <button
+                                        type="button"
+                                        @click="openEditClassroom(kelas)"
+                                        class="p-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-600 cursor-pointer"
+                                        title="Edit kelas"
+                                    >
+                                        <span class="material-symbols-outlined text-[16px]">edit</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="confirmDeleteClassroom(kelas)"
+                                        class="p-1.5 rounded-xl border border-rose-200 bg-rose-50/70 text-rose-600 cursor-pointer"
+                                        title="Hapus kelas"
+                                    >
+                                        <span class="material-symbols-outlined text-[16px]">delete</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+
+                    <div v-else class="py-12 text-center bg-slate-50/60 rounded-2xl border border-dashed border-slate-200">
+                        <span class="material-symbols-outlined text-4xl text-slate-300 mb-2 block">meeting_room</span>
+                        <p class="text-sm font-bold text-slate-700">Belum ada kelas ditemukan</p>
+                        <p class="text-xs text-slate-400 mt-1">Klik "+ Tambah Kelas" untuk membuat rombel baru.</p>
+                    </div>
+                </div>
+            </template>
+
+            <!-- ============================================================ -->
+            <!-- VIEW 2: DETAIL ANGGOTA KELAS (STYLE DATA SISWA)              -->
+            <!-- ============================================================ -->
+            <template v-else-if="viewMode === 'students' && selectedClassroom">
+                <div class="mb-5 sm:mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 md:pt-0">
+                    <div class="flex items-start gap-3 min-w-0">
+                        <button
+                            type="button"
+                            @click="viewMode = 'classes'"
+                            class="mt-0.5 inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs transition-colors cursor-pointer shrink-0"
+                            title="Kembali ke Daftar Kelas"
+                        >
+                            <span class="material-symbols-outlined text-[19px]">arrow_back</span>
+                        </button>
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <h1 ref="mainTitleRef" class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight truncate">
+                                    Anggota Kelas {{ selectedClassroom.name }}
+                                </h1>
+                                <span :class="['px-2 py-0.5 rounded-md text-[11px] font-bold border', getUnitBadgeClass('formal')]">
+                                    {{ selectedClassroom.unit }}
+                                </span>
+                                <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                                    Tk. {{ selectedClassroom.grade }}
+                                </span>
+                            </div>
+                            <p class="text-xs sm:text-[13px] text-slate-500 mt-1 font-medium">
+                                <strong class="text-slate-800">{{ selectedClassTotalCount }}</strong> siswa
+                                <span v-if="selectedClassroom.capacity"> dari kapasitas {{ selectedClassroom.capacity }}</span>
+                                • Tahun Ajaran {{ selectedTaName }}
+                            </p>
                         </div>
                     </div>
-                    <div class="flex items-center gap-2">
+
+                    <div class="flex items-center gap-2 shrink-0 flex-wrap">
                         <button
-                            @click="viewMode = 'classes'"
-                            class="flex items-center gap-1.5 px-3 py-2 bg-surface-container-high text-on-surface rounded-lg text-sm font-semibold hover:bg-surface-container-highest transition-colors shadow-sm"
-                        >
-                            <span class="material-symbols-outlined text-[18px]">arrow_back</span>
-                            <span>Kembali</span>
-                        </button>
-                        <button
+                            v-if="selectedIds.length > 0"
+                            type="button"
                             @click="removeSelected"
-                            :disabled="isDeleting || selectedIds.length === 0"
-                            class="flex items-center gap-1.5 px-3 py-2 bg-red-600 text-white rounded-lg text-sm font-semibold hover:bg-red-700 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                            :disabled="isDeletingMembers"
+                            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-[13px] font-bold shadow-xs transition-all cursor-pointer disabled:opacity-50"
                         >
-                            <span v-if="isDeleting" class="material-symbols-outlined animate-spin text-[18px]">progress_activity</span>
-                            <span v-else class="material-symbols-outlined text-[18px]">delete</span>
-                            <span>Hapus{{ selectedIds.length > 0 ? ` (${selectedIds.length})` : '' }}</span>
+                            <span class="material-symbols-outlined text-[17px]">person_remove</span>
+                            <span>Keluarkan ({{ selectedIds.length }})</span>
                         </button>
                         <button
-                            @click="showAddStudentModal = true"
-                            class="flex items-center gap-1.5 px-3 py-2 bg-primary text-on-primary rounded-lg text-sm font-semibold hover:bg-primary/90 transition-colors shadow-sm"
+                            type="button"
+                            @click="openAddStudent(selectedClassroom)"
+                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-yellow-200 text-xs sm:text-[13px] font-bold shadow-xs border border-emerald-950/30 transition-all cursor-pointer active:scale-95"
                         >
-                            <span class="material-symbols-outlined text-[18px]">add</span>
-                            <span>Tambah Siswa</span>
+                            <span class="material-symbols-outlined text-[18px]">person_add</span>
+                            <span>Tambah Anggota</span>
                         </button>
                     </div>
                 </div>
 
-                <!-- Custom Table -->
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left text-sm">
-                        <thead>
-                            <tr class="border-b border-emerald-700 bg-emerald-600">
-                                <th class="p-3 w-12 text-center">
-                                    <input
-                                        type="checkbox"
-                                        class="rounded border-white/60 text-emerald-600 focus:ring-emerald-400 w-4 h-4 cursor-pointer bg-white/90"
-                                        :checked="isAllClassSelected"
-                                        @change="toggleSelectAll"
-                                        :disabled="classStudents.length === 0"
-                                    >
-                                </th>
-                                <th class="p-3 text-xs font-semibold text-white uppercase tracking-wider w-12">No</th>
-                                <th class="p-3 text-xs font-semibold text-white uppercase tracking-wider">NISN</th>
-                                <th class="p-3 text-xs font-semibold text-white uppercase tracking-wider">Nama Lengkap</th>
-                                <th class="p-3 text-xs font-semibold text-white uppercase tracking-wider">NIPD</th>
-                                <th class="p-3 text-xs font-semibold text-white uppercase tracking-wider w-20">Tingkat</th>
-                                <th class="p-3 text-xs font-semibold text-white uppercase tracking-wider">Kelas</th>
-                                <th class="p-3 text-xs font-semibold text-white uppercase tracking-wider">Program</th>
-                                <th class="p-3 text-xs font-semibold text-white uppercase tracking-wider">Status</th>
-                                <th class="p-3 text-xs font-semibold text-white uppercase tracking-wider">Keterangan</th>
-                                <th class="p-3 text-xs font-semibold text-white uppercase tracking-wider">Tgl Tidak Aktif</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-outline-variant/10">
-                            <tr
-                                v-for="(student, index) in classStudents"
-                                :key="student.id"
-                                :class="[
-                                    'hover:bg-surface-container-high/50 transition-colors cursor-pointer',
-                                    selectedIds.includes(student.id) ? 'bg-primary/5' : ''
-                                ]"
-                                @click="toggleSelectStudent(student.id)"
-                            >
-                                <td class="p-3 text-center" @click.stop>
-                                    <input
-                                        type="checkbox"
-                                        class="rounded border-outline-variant text-primary focus:ring-primary w-4 h-4 cursor-pointer"
-                                        :checked="selectedIds.includes(student.id)"
-                                        @change="toggleSelectStudent(student.id)"
-                                    >
-                                </td>
-                                <td class="p-3 text-on-surface-variant">{{ index + 1 }}</td>
-                                <td class="p-3 text-on-surface-variant font-mono">{{ student.nisn }}</td>
-                                <td class="p-3 font-semibold text-on-surface whitespace-nowrap">{{ student.nama }}</td>
-                                <td class="p-3 text-on-surface-variant font-mono">{{ student.nipd || '-' }}</td>
-                                <td class="p-3 text-center">
-                                    <span class="inline-flex items-center justify-center px-2 py-0.5 bg-primary/10 text-primary rounded-md text-xs font-semibold">
-                                        {{ student.tingkat || '-' }}
-                                    </span>
-                                </td>
-                                <td class="p-3 text-on-surface-variant whitespace-nowrap">{{ student.kelas || '-' }}</td>
-                                <td class="p-3">
-                                    <span
-                                        v-if="student.program"
-                                        :class="['inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold border', getProgramBadgeClass(student.program)]"
-                                    >
-                                        {{ student.program }}
-                                    </span>
-                                    <span v-else class="text-on-surface-variant">-</span>
-                                </td>
-                                <td class="p-3">
-                                    <span :class="['inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold border', statusColor(student.student_status)]">
-                                        {{ statusLabel(student.student_status) }}
-                                    </span>
-                                </td>
-                                <td class="p-3 text-on-surface-variant text-xs">{{ student.ket_tidak_aktif || '-' }}</td>
-                                <td class="p-3 text-on-surface-variant text-xs whitespace-nowrap">{{ student.tanggal_tidak_aktif || '-' }}</td>
-                            </tr>
+                <!-- Search Toolbar Anggota -->
+                <div class="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div class="relative flex-1 max-w-md">
+                        <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-[19px] pointer-events-none">
+                            search
+                        </span>
+                        <input
+                            v-model="memberSearchQuery"
+                            type="text"
+                            placeholder="Cari nama siswa, NISN, NIPD, atau program..."
+                            class="w-full pl-11 pr-9 py-2.5 bg-white border border-slate-300 rounded-xl text-xs sm:text-[13.5px] text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 shadow-2xs"
+                        />
+                        <button
+                            v-if="memberSearchQuery"
+                            type="button"
+                            @click="memberSearchQuery = ''"
+                            class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                        >
+                            <span class="material-symbols-outlined text-[16px]">close</span>
+                        </button>
+                    </div>
+                    <div class="text-xs text-slate-500 font-medium">
+                        Menampilkan <strong class="text-slate-900">{{ classStudents.length }}</strong> dari {{ selectedClassTotalCount }} anggota
+                    </div>
+                </div>
 
-                            <!-- Empty state -->
-                            <tr v-if="classStudents.length === 0">
-                                <td colspan="11" class="p-12 text-center">
-                                    <span class="material-symbols-outlined text-5xl text-outline-variant mb-4 block">group_off</span>
-                                    <p class="font-medium text-on-surface-variant">Belum ada siswa di kelas ini.</p>
-                                    <p class="text-xs text-outline mt-1">Klik tombol "Tambah Siswa" untuk menambahkan.</p>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
+                <!-- Desktop Members Table -->
+                <div class="hidden md:block bg-white rounded-xl border border-emerald-800 shadow-[0_4px_25px_rgba(0,40,20,0.08)] overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-emerald-800 text-white border-b border-emerald-900">
+                                    <th class="py-3.5 px-3 w-12 text-center">
+                                        <input
+                                            type="checkbox"
+                                            class="rounded border-white/60 text-emerald-600 focus:ring-emerald-400 w-4 h-4 cursor-pointer"
+                                            :checked="isAllClassSelected"
+                                            @change="toggleSelectAll"
+                                            :disabled="classStudents.length === 0"
+                                        />
+                                    </th>
+                                    <th class="py-3.5 px-3 w-12 text-center text-[11.5px] font-bold uppercase tracking-wider">No</th>
+                                    <th class="py-3.5 px-4 text-[11.5px] font-bold uppercase tracking-wider">Siswa</th>
+                                    <th class="py-3.5 px-3 text-center text-[11.5px] font-bold uppercase tracking-wider">NIPD</th>
+                                    <th class="py-3.5 px-3 text-center text-[11.5px] font-bold uppercase tracking-wider">Angkatan</th>
+                                    <th class="py-3.5 px-3 text-[11.5px] font-bold uppercase tracking-wider">Program</th>
+                                    <th class="py-3.5 px-3 text-[11.5px] font-bold uppercase tracking-wider">Status di Kelas</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-200">
+                                <tr
+                                    v-for="(student, index) in classStudents"
+                                    :key="student.id"
+                                    :class="[
+                                        'hover:bg-slate-50/90 transition-colors cursor-pointer',
+                                        selectedIds.includes(student.id) ? 'bg-emerald-50/60' : '',
+                                    ]"
+                                    @click="toggleSelectStudent(student.id)"
+                                >
+                                    <td class="py-3.5 px-3 text-center" @click.stop>
+                                        <input
+                                            type="checkbox"
+                                            class="rounded border-slate-300 text-emerald-800 focus:ring-emerald-600 w-4 h-4 cursor-pointer"
+                                            :checked="selectedIds.includes(student.id)"
+                                            @change="toggleSelectStudent(student.id)"
+                                        />
+                                    </td>
+                                    <td class="py-3.5 px-3 text-center text-xs font-medium text-slate-500">{{ index + 1 }}</td>
+                                    <td class="py-3.5 px-4">
+                                        <div class="flex items-center gap-2 flex-wrap">
+                                            <Link
+                                                v-if="student.nisn"
+                                                :href="`/students/${student.nisn}`"
+                                                @click.stop
+                                                class="text-[13.5px] font-bold text-slate-900 hover:text-emerald-800 hover:underline"
+                                            >
+                                                {{ student.nama }}
+                                            </Link>
+                                            <span v-else class="text-[13.5px] font-bold text-slate-900">{{ student.nama }}</span>
+                                            <span
+                                                v-if="student.jk"
+                                                :class="['px-1.5 py-0.2 rounded text-[10px] font-bold border', getGenderBadgeClass(student.jk)]"
+                                                :title="getGenderLabel(student.jk)"
+                                            >
+                                                {{ student.jk }}
+                                            </span>
+                                        </div>
+                                        <div class="text-[11.5px] text-slate-500 font-mono mt-0.5">{{ student.nisn || 'NISN -' }}</div>
+                                    </td>
+                                    <td class="py-3.5 px-3 text-center font-mono text-xs text-slate-600">{{ student.nipd || '-' }}</td>
+                                    <td class="py-3.5 px-3 text-center">
+                                        <span
+                                            v-if="student.angkatan"
+                                            class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-semibold"
+                                        >
+                                            {{ student.angkatan }}
+                                        </span>
+                                        <span v-else class="text-slate-400 text-xs">-</span>
+                                    </td>
+                                    <td class="py-3.5 px-3">
+                                        <span
+                                            v-if="student.program"
+                                            :class="['inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border', getProgramBadgeClass(student.program)]"
+                                        >
+                                            {{ student.program }}
+                                        </span>
+                                        <span v-else class="text-slate-400 text-xs">-</span>
+                                    </td>
+                                    <td class="py-3.5 px-3">
+                                        <span :class="['inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border', getClassroomStatusBadgeClass(student.student_status)]">
+                                            {{ statusLabel(student.student_status) }}
+                                        </span>
+                                    </td>
+                                </tr>
+                                <tr v-if="classStudents.length === 0">
+                                    <td colspan="7" class="py-12 text-center">
+                                        <span class="material-symbols-outlined text-4xl text-slate-300 mb-2 block">group_off</span>
+                                        <p class="text-sm font-bold text-slate-700">Belum ada anggota di kelas ini</p>
+                                        <p class="text-xs text-slate-400 mt-1">Klik "Tambah Anggota" untuk memasukkan siswa.</p>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Mobile Members List -->
+                <div class="md:hidden pb-16 space-y-2.5">
+                    <template v-if="classStudents.length > 0">
+                        <div
+                            v-for="student in classStudents"
+                            :key="student.id"
+                            @click="toggleSelectStudent(student.id)"
+                            :class="[
+                                'rounded-2xl border p-3.5 shadow-2xs flex items-center gap-3 transition-colors cursor-pointer',
+                                selectedIds.includes(student.id)
+                                    ? 'bg-emerald-50/70 border-emerald-400'
+                                    : 'bg-white border-slate-200/90',
+                            ]"
+                        >
+                            <input
+                                type="checkbox"
+                                :checked="selectedIds.includes(student.id)"
+                                @click.stop
+                                @change="toggleSelectStudent(student.id)"
+                                class="w-4 h-4 rounded border-slate-300 text-emerald-800 focus:ring-emerald-600 shrink-0"
+                            />
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="text-[13.5px] font-bold text-slate-900 truncate">{{ student.nama }}</span>
+                                    <span
+                                        v-if="student.jk"
+                                        :class="['px-1.5 py-0.2 rounded text-[9.5px] font-bold border', getGenderBadgeClass(student.jk)]"
+                                    >
+                                        {{ student.jk }}
+                                    </span>
+                                </div>
+                                <div class="text-[11px] text-slate-500 mt-0.5 flex items-center gap-2 flex-wrap">
+                                    <span class="font-mono">{{ student.nisn || '-' }}</span>
+                                    <span v-if="student.angkatan">• Angk. {{ student.angkatan }}</span>
+                                    <span v-if="student.program">• {{ student.program }}</span>
+                                </div>
+                            </div>
+                            <span :class="['px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0', getClassroomStatusBadgeClass(student.student_status)]">
+                                {{ statusLabel(student.student_status) }}
+                            </span>
+                        </div>
+                    </template>
+                    <div v-else class="py-12 text-center bg-slate-50/60 rounded-2xl border border-dashed border-slate-200">
+                        <span class="material-symbols-outlined text-4xl text-slate-300 mb-2 block">group_off</span>
+                        <p class="text-sm font-bold text-slate-700">Belum ada anggota di kelas ini</p>
+                    </div>
+                </div>
+            </template>
+        </div>
+
+        <!-- Modal Form Tambah / Edit Kelas -->
+        <ClassroomFormModal
+            :show="showClassFormModal"
+            :editing="editingClassroom"
+            :academic-year-id="selectedAcademicYearId"
+            :academic-year-label="selectedTaName"
+            :unit-configs="unitConfigs"
+            :default-unit="activeUnitTab"
+            @close="showClassFormModal = false"
+        />
+
+        <!-- Modal Tambah Anggota Kelas -->
+        <ClassroomAddStudentModal
+            v-if="showAddStudentModal"
+            :show="showAddStudentModal"
+            :class-id="addTargetClassroom?.id || selectedClassId"
+            :classroom-name="addTargetClassroom?.name || selectedClassroom?.name || ''"
+            :classroom-unit="addTargetClassroom?.unit || selectedClassroom?.unit || ''"
+            :academic-year-id="selectedAcademicYearId"
+            :students="students"
+            :programs="programs"
+            @close="showAddStudentModal = false"
+        />
+
+        <!-- Modal Konfirmasi Hapus Kelas -->
+        <Teleport to="body">
+            <div
+                v-if="deleteConfirmClassroom"
+                class="fixed inset-0 z-[105] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+                @click.self="deleteConfirmClassroom = null"
+            >
+                <div class="bg-white rounded-3xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 space-y-4">
+                    <div class="flex items-start gap-3">
+                        <div class="w-10 h-10 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                            <span class="material-symbols-outlined text-[22px]">delete_forever</span>
+                        </div>
+                        <div>
+                            <h3 class="text-base font-extrabold text-slate-900">Hapus Kelas {{ deleteConfirmClassroom.name }}?</h3>
+                            <p class="text-xs text-slate-500 mt-1">
+                                Kelas pada unit <strong>{{ deleteConfirmClassroom.unit }}</strong> akan dihapus permanen.
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                        <button
+                            type="button"
+                            @click="deleteConfirmClassroom = null"
+                            :disabled="isDeletingClassroom"
+                            class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="button"
+                            @click="executeDeleteClassroom"
+                            :disabled="isDeletingClassroom"
+                            class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50"
+                        >
+                            {{ isDeletingClassroom ? 'Menghapus...' : 'Ya, Hapus Kelas' }}
+                        </button>
+                    </div>
                 </div>
             </div>
+        </Teleport>
 
-            <div v-else-if="academicYears.length > 0" class="bg-white rounded-2xl border border-outline-variant p-12 text-center">
-                <span class="material-symbols-outlined text-5xl text-outline-variant mb-4 block">meeting_room</span>
-                <p class="font-body-lg text-body-lg text-on-surface-variant">Belum ada data kelas untuk Tahun Ajaran ini.</p>
-                <p class="font-body-sm text-body-sm text-outline mt-1">Sinkronkan kelas dari pengaturan tahun ajaran.</p>
+        <!-- Modal Konfirmasi Keluarkan Anggota -->
+        <Teleport to="body">
+            <div
+                v-if="confirmRemoveMembersModal"
+                class="fixed inset-0 z-[105] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+                @click.self="confirmRemoveMembersModal = false"
+            >
+                <div class="bg-white rounded-3xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 space-y-4">
+                    <div class="flex items-start gap-3">
+                        <div class="w-10 h-10 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                            <span class="material-symbols-outlined text-[22px]">person_remove</span>
+                        </div>
+                        <div>
+                            <h3 class="text-base font-extrabold text-slate-900">Keluarkan {{ selectedIds.length }} Siswa?</h3>
+                            <p class="text-xs text-slate-500 mt-1">
+                                Siswa terpilih akan dikeluarkan dari kelas <strong>{{ selectedClassroom?.name }}</strong> pada Tahun Ajaran ini. Data induk siswa tidak ikut terhapus.
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                        <button
+                            type="button"
+                            @click="confirmRemoveMembersModal = false"
+                            :disabled="isDeletingMembers"
+                            class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="button"
+                            @click="executeRemoveSelected"
+                            :disabled="isDeletingMembers"
+                            class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50"
+                        >
+                            {{ isDeletingMembers ? 'Memproses...' : 'Ya, Keluarkan' }}
+                        </button>
+                    </div>
+                </div>
             </div>
-        </div>
+        </Teleport>
     </div>
-
-    <!-- Modal Tambah Siswa -->
-    <ClassroomAddStudentModal
-        v-if="showAddStudentModal"
-        :show="showAddStudentModal"
-        :class-id="selectedClassId"
-        :academic-year-id="selectedAcademicYearId"
-        :students="students"
-        :programs="programs"
-        @close="showAddStudentModal = false"
-    />
 </template>
+
+<style scoped>
+.custom-tab-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+}
+.custom-tab-scrollbar::-webkit-scrollbar {
+    height: 4px;
+}
+.custom-tab-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+}
+.custom-tab-scrollbar::-webkit-scrollbar-thumb {
+    background-color: #cbd5e1;
+    border-radius: 9999px;
+}
+</style>
