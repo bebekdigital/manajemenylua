@@ -61,6 +61,13 @@ class PembelajaranController extends Controller
                 $record = $s->academicRecords->first();
                 $classroom = $record?->classroom;
 
+                $masterNorm = strtolower(trim((string) ($s->status_keaktifan ?: 'Aktif')));
+                $isMasterActive = $masterNorm === 'aktif';
+
+                $recordNorm = strtolower(trim((string) ($record?->student_status ?: 'aktif')));
+                $isRecordActive = ! in_array($recordNorm, ['tidak aktif', 'tidak_aktif', 'tidak aktif-sebagian', 'mutasi_keluar', 'lulus', 'dropout'], true)
+                    && ! str_contains($recordNorm, 'tidak');
+
                 return [
                     'id' => $s->id,
                     'nisn' => $s->nisn,
@@ -72,6 +79,7 @@ class PembelajaranController extends Controller
                     'unit_pesantren' => $s->unit_pesantren ?? $record?->unit_pesantren,
                     'jenjang' => $s->jenjang ?? $classroom?->jenjang,
                     'status_keaktifan' => $s->status_keaktifan ?: 'Aktif',
+                    'is_active_in_ta' => $isMasterActive && $isRecordActive,
                     'tingkat' => $classroom ? $classroom->grade : null,
                     'kelas' => $classroom ? $classroom->name : null,
                     'program' => $record ? $record->program : ($s->program ?? null),
@@ -232,13 +240,23 @@ class PembelajaranController extends Controller
             return redirect()->back()->with('error', 'Kelas tidak ditemukan.');
         }
 
-        $status = $validated['student_status'] ?? 'aktif';
+        $status = 'Aktif';
         $program = $validated['program'] ?? 'Umum';
         $count = 0;
 
+        $activeStudentIds = Student::whereIn('id', $validated['student_ids'])
+            ->get()
+            ->filter(fn (Student $s) => strtolower(trim((string) ($s->status_keaktifan ?: 'Aktif'))) === 'aktif')
+            ->pluck('id')
+            ->all();
+
+        if (count($activeStudentIds) === 0) {
+            return redirect()->back()->with('error', 'Tidak ada siswa berstatus Aktif yang dipilih.');
+        }
+
         DB::beginTransaction();
         try {
-            foreach ($validated['student_ids'] as $studentId) {
+            foreach ($activeStudentIds as $studentId) {
                 StudentAcademicRecord::updateOrCreate(
                     [
                         'student_id' => $studentId,

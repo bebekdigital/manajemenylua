@@ -239,16 +239,38 @@ class PembelajaranClassroomTest extends TestCase
             'status_keaktifan' => 'Aktif',
         ]);
 
+        $inactiveStudent = Student::create([
+            'nisn' => '0099887700',
+            'nama' => 'Siswa Keluar',
+            'jk' => 'L',
+            'unit' => 'SMPIT',
+            'jenjang' => 'SMP',
+            'angkatan' => '7',
+            'status_keaktifan' => 'Tidak Aktif',
+        ]);
+
+        $this->actingAs($this->user)
+            ->get('/pembelajaran/kelas')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('students.0.is_active_in_ta', false)
+                ->where('students.1.is_active_in_ta', true)
+            );
+
         $this->actingAs($this->user)
             ->post('/pembelajaran/kelas/add-students', [
-                'student_ids' => [$student->id],
+                'student_ids' => [$student->id, $inactiveStudent->id],
                 'target_academic_year_id' => $this->academicYear->id,
                 'target_classroom_id' => $classroom->id,
                 'program' => 'Tahfidz',
-                'student_status' => 'aktif',
             ])
             ->assertRedirect()
             ->assertSessionHas('success');
+
+        $this->assertDatabaseMissing('student_academic_records', [
+            'student_id' => $inactiveStudent->id,
+            'classroom_id' => $classroom->id,
+        ]);
 
         $this->assertDatabaseHas('student_academic_records', [
             'student_id' => $student->id,

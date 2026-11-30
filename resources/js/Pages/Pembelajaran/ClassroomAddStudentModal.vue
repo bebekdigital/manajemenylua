@@ -34,31 +34,33 @@ const searchQuery = ref('');
 
 // Bulk edit fields
 const bulkProgram = ref('Umum');
-const bulkStatus = ref('aktif');
-
-const statusOptions = [
-    { value: 'aktif', label: 'Aktif' },
-    { value: 'mutasi_masuk', label: 'Mutasi Masuk' },
-    { value: 'mutasi_keluar', label: 'Mutasi Keluar' },
-    { value: 'lulus', label: 'Lulus' },
-    { value: 'mengulang', label: 'Mengulang' },
-    { value: 'dropout', label: 'Dropout' },
-];
 
 const selectedStudentIds = ref([]);
 
+function isStudentActive(student) {
+    if (typeof student?.is_active_in_ta === 'boolean') {
+        return student.is_active_in_ta;
+    }
+    const masterNorm = (student?.status_keaktifan || 'Aktif').toLowerCase().trim();
+    return masterNorm === 'aktif';
+}
+
+const activeStudentsPool = computed(() => {
+    return props.students.filter((student) => isStudentActive(student));
+});
+
 const availableAngkatan = computed(() => {
-    const angkatans = new Set(props.students.map((s) => s.angkatan).filter(Boolean));
+    const angkatans = new Set(activeStudentsPool.value.map((s) => s.angkatan).filter(Boolean));
     return Array.from(angkatans).sort((a, b) => b - a);
 });
 
 const availableUnits = computed(() => {
-    const units = new Set(props.students.map((s) => s.unit).filter(Boolean));
+    const units = new Set(activeStudentsPool.value.map((s) => s.unit).filter(Boolean));
     return Array.from(units).sort();
 });
 
 const availableStudentsToSelect = computed(() => {
-    return props.students.filter((student) => {
+    return activeStudentsPool.value.filter((student) => {
         if (student.classroom_id == props.classId) return false;
 
         if (filterUnit.value && student.unit !== filterUnit.value) return false;
@@ -117,7 +119,6 @@ function save() {
             target_academic_year_id: props.academicYearId,
             target_classroom_id: props.classId,
             program: bulkProgram.value,
-            student_status: bulkStatus.value,
         },
         {
             preserveScroll: true,
@@ -219,12 +220,11 @@ watch([filterUnit, filterAngkatan, filterJk, searchQuery], () => {
                     </div>
                 </div>
 
-                <!-- Bulk Edit Options (Program & Status) -->
+                <!-- Bulk Edit Option (Program) + Keterangan Siswa Aktif -->
                 <div class="px-4 sm:px-6 py-2.5 border-b border-slate-200 bg-emerald-50/50 shrink-0">
-                    <div class="flex flex-wrap items-center gap-3 sm:gap-4">
-                        <span class="text-[11px] font-bold text-emerald-900 uppercase tracking-wider">Set Default Anggota:</span>
-                        <div class="flex items-center gap-1.5">
-                            <label class="text-xs font-semibold text-slate-600">Program:</label>
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center gap-2">
+                            <label class="text-xs font-bold text-emerald-900">Program Anggota:</label>
                             <select
                                 v-model="bulkProgram"
                                 class="py-1.5 pl-2.5 pr-7 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
@@ -233,15 +233,10 @@ watch([filterUnit, filterAngkatan, filterJk, searchQuery], () => {
                                 <option v-for="p in programs" :key="p" :value="p">{{ p }}</option>
                             </select>
                         </div>
-                        <div class="flex items-center gap-1.5">
-                            <label class="text-xs font-semibold text-slate-600">Status:</label>
-                            <select
-                                v-model="bulkStatus"
-                                class="py-1.5 pl-2.5 pr-7 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
-                            >
-                                <option v-for="s in statusOptions" :key="s.value" :value="s.value">{{ s.label }}</option>
-                            </select>
-                        </div>
+                        <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                            Menampilkan siswa berstatus Aktif pada Tahun Ajaran berjalan
+                        </span>
                     </div>
                 </div>
 
