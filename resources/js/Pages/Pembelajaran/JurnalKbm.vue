@@ -109,6 +109,15 @@ onUnmounted(() => {
 
 // UI State
 const currentDate = ref(props.selectedDate);
+const dateInputRef = ref(null);
+
+function openDatePicker() {
+    try {
+        dateInputRef.value?.showPicker?.();
+    } catch {
+        dateInputRef.value?.focus?.();
+    }
+}
 watch(
     () => props.selectedDate,
     (val) => {
@@ -518,14 +527,9 @@ onUnmounted(() => {
             <!-- Page Header -->
             <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-2 md:pt-0">
                 <div class="min-w-0">
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <h1 ref="mainTitleRef" class="text-2xl md:text-[26px] font-extrabold md:font-bold text-slate-900 tracking-tight leading-tight">
-                            Jurnal KBM
-                        </h1>
-                        <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-bold">
-                            PPTQ • Hafalan Al-Qur'an
-                        </span>
-                    </div>
+                    <h1 ref="mainTitleRef" class="text-2xl md:text-[26px] font-extrabold md:font-bold text-slate-900 tracking-tight leading-tight">
+                        Jurnal KBM
+                    </h1>
                     <p class="text-xs sm:text-[13.5px] text-slate-500 mt-1 font-medium">
                         Catat dan pantau capaian hafalan Al-Qur'an harian santri
                         <template v-if="activeAcademicYear">
@@ -534,30 +538,47 @@ onUnmounted(() => {
                     </p>
                 </div>
 
-                <!-- Date Switcher + Primary Action -->
-                <div class="flex flex-wrap items-center gap-2 shrink-0">
-                    <div class="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1 shadow-2xs">
+                <!-- Elevated Date Switcher + Primary Action -->
+                <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <div class="inline-flex items-center rounded-2xl border-2 border-emerald-200 bg-white p-1.5 shadow-md shadow-emerald-950/10">
                         <button
                             type="button"
                             @click="shiftDate(-1)"
-                            class="p-1.5 rounded-lg hover:bg-white text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+                            class="w-9 h-9 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200/80 text-slate-700 hover:text-emerald-900 flex items-center justify-center transition-all cursor-pointer active:scale-95"
                             title="Hari sebelumnya"
                         >
-                            <span class="material-symbols-outlined text-[18px] block">chevron_left</span>
+                            <span class="material-symbols-outlined text-[20px] block">chevron_left</span>
                         </button>
-                        <input
-                            v-model="currentDate"
-                            type="date"
-                            @change="navigateDate(currentDate)"
-                            class="bg-transparent border-0 text-xs font-bold text-slate-800 px-2 py-1 focus:outline-none cursor-pointer"
-                        />
+
+                        <div
+                            @click="openDatePicker"
+                            class="relative px-3.5 py-1 flex items-center gap-2 cursor-pointer rounded-xl hover:bg-emerald-50/60 transition-colors"
+                            title="Klik untuk memilih tanggal lain"
+                        >
+                            <span class="material-symbols-outlined text-[20px] text-emerald-700">calendar_month</span>
+                            <div class="leading-tight">
+                                <span class="block text-[10px] font-bold uppercase tracking-wider text-emerald-700">Tanggal Setoran</span>
+                                <span class="block text-xs sm:text-sm font-extrabold text-slate-900 whitespace-nowrap">
+                                    {{ formattedSelectedDate }}
+                                </span>
+                            </div>
+                            <input
+                                ref="dateInputRef"
+                                v-model="currentDate"
+                                type="date"
+                                @change="navigateDate(currentDate)"
+                                class="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+                                aria-label="Pilih tanggal jurnal"
+                            />
+                        </div>
+
                         <button
                             type="button"
                             @click="shiftDate(1)"
-                            class="p-1.5 rounded-lg hover:bg-white text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+                            class="w-9 h-9 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200/80 text-slate-700 hover:text-emerald-900 flex items-center justify-center transition-all cursor-pointer active:scale-95"
                             title="Hari berikutnya"
                         >
-                            <span class="material-symbols-outlined text-[18px] block">chevron_right</span>
+                            <span class="material-symbols-outlined text-[20px] block">chevron_right</span>
                         </button>
                     </div>
 
@@ -565,7 +586,7 @@ onUnmounted(() => {
                         v-if="currentDate !== todayDate"
                         type="button"
                         @click="navigateDate(todayDate)"
-                        class="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+                        class="px-3.5 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-xs font-bold text-emerald-900 shadow-2xs cursor-pointer"
                     >
                         Hari Ini
                     </button>
@@ -574,7 +595,7 @@ onUnmounted(() => {
                         type="button"
                         @click="openCreateForStudent(null)"
                         :disabled="!tableReady"
-                        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-yellow-200 font-bold text-xs sm:text-[13px] shadow-xs border border-emerald-950/30 transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+                        class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-yellow-200 font-bold text-xs sm:text-[13px] shadow-sm border border-emerald-950/30 transition-all cursor-pointer active:scale-95 disabled:opacity-50"
                     >
                         <span class="material-symbols-outlined text-[18px]">add</span>
                         <span>Input Capaian</span>
@@ -582,8 +603,8 @@ onUnmounted(() => {
                 </div>
             </div>
 
-            <!-- Unit Filter Tabs + Date Indicator -->
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <!-- Unit Filter Tabs -->
+            <div class="flex flex-wrap items-center gap-2">
                 <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 overflow-x-auto max-w-full border border-slate-200/90">
                     <button
                         v-for="tab in unitTabs"
@@ -617,10 +638,6 @@ onUnmounted(() => {
                         <span>Unit Lain: Segera Hadir</span>
                     </span>
                 </div>
-
-                <span class="text-xs font-semibold text-slate-500">
-                    Tanggal: <strong class="text-slate-800">{{ formattedSelectedDate }}</strong>
-                </span>
             </div>
 
             <!-- View Mode Tabs (Capaian Harian / Rekap & Riwayat) -->

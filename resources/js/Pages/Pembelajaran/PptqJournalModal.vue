@@ -361,7 +361,7 @@ function submit() {
                             </label>
                             <select
                                 v-model="form.jenis"
-                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                class="w-full pl-3 pr-8 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
                             >
                                 <option value="Ziyadah">Ziyadah (Hafalan Baru)</option>
                                 <option value="Murojaah">Murojaah (Mengulang)</option>
@@ -372,16 +372,18 @@ function submit() {
 
                     <!-- Detail Surah, Ayat, Juz, Halaman/Baris (Hanya jika Setor) -->
                     <template v-if="form.hadir">
-                        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
-                            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                                <div class="sm:col-span-5">
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                        Surah Mulai <span class="text-rose-500">*</span>
+                        <div class="p-4 rounded-2xl bg-slate-50/90 border border-slate-200 space-y-3.5">
+                            <!-- Baris 1: Mulai Dari -->
+                            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
+                                <div class="sm:col-span-7">
+                                    <label class="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                                        <span class="w-2 h-2 rounded-full bg-emerald-600 inline-block"></span>
+                                        <span>Dari Surah <span class="text-rose-500">*</span></span>
                                     </label>
                                     <select
                                         v-model="form.surah_mulai"
                                         @change="onSurahMulaiChange"
-                                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                        class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
                                     >
                                         <option v-for="s in QURAN_SURAHS" :key="`m-${s.no}`" :value="s.name">
                                             {{ s.no }}. {{ s.name }} ({{ s.verses }} ayat)
@@ -390,15 +392,15 @@ function submit() {
                                     <p v-if="form.errors.surah_mulai" class="text-[11px] text-rose-600 mt-1">{{ form.errors.surah_mulai }}</p>
                                 </div>
 
-                                <div class="sm:col-span-2">
-                                    <div class="flex items-center justify-between gap-1 mb-1">
-                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                                <div class="sm:col-span-5">
+                                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                                        <label class="text-[11px] font-bold text-slate-600 uppercase tracking-wider whitespace-nowrap">
                                             Ayat Mulai
                                         </label>
                                         <button
                                             type="button"
                                             @click="form.ayat_mulai = 1"
-                                            class="text-[10px] font-bold text-emerald-700 hover:text-emerald-900 underline cursor-pointer"
+                                            class="px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[10.5px] font-bold text-emerald-800 cursor-pointer whitespace-nowrap"
                                             title="Isi ayat 1"
                                         >
                                             Ayat 1
@@ -411,25 +413,39 @@ function submit() {
                                         :max="startMaxAyat"
                                         :placeholder="`1–${startMaxAyat}`"
                                         :class="[
-                                            'w-full px-3 py-2 rounded-xl border bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none',
+                                            'w-full px-3 py-2.5 rounded-xl border bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none',
                                             ayatMulaiExceeded
                                                 ? 'border-rose-500 focus:border-rose-600 ring-2 ring-rose-500/20'
                                                 : 'border-slate-300 focus:border-emerald-600',
                                         ]"
                                     />
-                                    <p class="text-[10px] mt-0.5" :class="ayatMulaiExceeded ? 'text-rose-600 font-bold' : 'text-slate-400'">
+                                    <p class="text-[10.5px] mt-1" :class="ayatMulaiExceeded ? 'text-rose-600 font-bold' : 'text-slate-400'">
                                         Maks {{ startMaxAyat }} ayat
                                     </p>
                                 </div>
+                            </div>
 
-                                <div class="sm:col-span-3">
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                        Surah Selesai
+                            <!-- Garis Pembatas & Konektor Dari -> Ke -->
+                            <div class="relative flex items-center">
+                                <div class="flex-1 border-t border-dashed border-slate-300"></div>
+                                <span class="mx-3 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-[10.5px] font-bold text-slate-500 shadow-2xs">
+                                    <span class="material-symbols-outlined text-[13px] text-emerald-700">arrow_downward</span>
+                                    <span>Sampai Ke</span>
+                                </span>
+                                <div class="flex-1 border-t border-dashed border-slate-300"></div>
+                            </div>
+
+                            <!-- Baris 2: Sampai Ke -->
+                            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
+                                <div class="sm:col-span-7">
+                                    <label class="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                                        <span class="w-2 h-2 rounded-full bg-teal-600 inline-block"></span>
+                                        <span>Ke Surah</span>
                                     </label>
                                     <select
                                         v-model="form.surah_selesai"
                                         @change="onSurahSelesaiChange"
-                                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                        class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
                                     >
                                         <option v-for="s in QURAN_SURAHS" :key="`s-${s.no}`" :value="s.name">
                                             {{ s.no }}. {{ s.name }} ({{ s.verses }} ayat)
@@ -437,15 +453,15 @@ function submit() {
                                     </select>
                                 </div>
 
-                                <div class="sm:col-span-2">
-                                    <div class="flex items-center justify-between gap-1 mb-1">
-                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                                <div class="sm:col-span-5">
+                                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                                        <label class="text-[11px] font-bold text-slate-600 uppercase tracking-wider whitespace-nowrap">
                                             Ayat Akhir
                                         </label>
                                         <button
                                             type="button"
                                             @click="form.ayat_selesai = endMaxAyat"
-                                            class="text-[10px] font-bold text-emerald-700 hover:text-emerald-900 underline cursor-pointer"
+                                            class="px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[10.5px] font-bold text-emerald-800 cursor-pointer whitespace-nowrap"
                                             :title="`Isi ayat terakhir (${endMaxAyat})`"
                                         >
                                             Selesai ({{ endMaxAyat }})
@@ -458,13 +474,13 @@ function submit() {
                                         :max="endMaxAyat"
                                         :placeholder="String(endMaxAyat)"
                                         :class="[
-                                            'w-full px-3 py-2 rounded-xl border bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none',
+                                            'w-full px-3 py-2.5 rounded-xl border bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none',
                                             ayatSelesaiExceeded
                                                 ? 'border-rose-500 focus:border-rose-600 ring-2 ring-rose-500/20'
                                                 : 'border-slate-300 focus:border-emerald-600',
                                         ]"
                                     />
-                                    <p class="text-[10px] mt-0.5" :class="ayatSelesaiExceeded ? 'text-rose-600 font-bold' : 'text-slate-400'">
+                                    <p class="text-[10.5px] mt-1" :class="ayatSelesaiExceeded ? 'text-rose-600 font-bold' : 'text-slate-400'">
                                         Maks {{ endMaxAyat }} ayat
                                     </p>
                                 </div>
@@ -496,7 +512,7 @@ function submit() {
                                 </span>
                             </div>
 
-                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                            <div class="pt-3 border-t border-slate-200/80 grid grid-cols-2 sm:grid-cols-4 gap-3">
                                 <div>
                                     <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
                                         Juz (1–30)
