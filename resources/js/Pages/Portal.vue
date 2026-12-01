@@ -1600,175 +1600,177 @@ onUnmounted(() => {
                     </div>
 
                     <!-- Desktop Table View -->
-                    <div class="hidden md:block overflow-hidden rounded-2xl border border-slate-200/90 shadow-2xs">
-                        <table class="w-full text-left border-collapse text-xs sm:text-sm">
-                            <thead class="bg-slate-50/90 text-slate-700 text-[11px] font-bold uppercase tracking-wider border-b border-slate-200/90">
-                                <tr>
-                                    <th class="py-3.5 px-3 text-center w-12 text-slate-500 font-semibold">No</th>
-                                    <th class="py-3.5 px-4">Nama Lengkap</th>
-                                    <th class="py-3.5 px-4">NIP / Username</th>
-                                    <th class="py-3.5 px-4 text-center w-36">Pass Default</th>
-                                    <th class="py-3.5 px-4 text-center w-32">Role</th>
-                                    <th class="py-3.5 px-4 text-center w-32">Status Akses</th>
-                                    <th class="py-3.5 px-4 text-center w-36">Status Password</th>
-                                    <th class="py-3.5 px-4 text-center w-36">Dibuat Pada</th>
-                                    <th class="py-3.5 px-3 text-center w-44">Aksi</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-slate-100 bg-white">
-                                <tr
-                                    v-for="(u, idx) in filteredUsers"
-                                    :key="u.id"
-                                    class="hover:bg-slate-50/70 transition-colors"
-                                >
-                                    <td class="py-3.5 px-3 text-center text-slate-400 font-mono text-xs">
-                                        {{ idx + 1 }}
-                                    </td>
-                                    <td class="py-3.5 px-4">
-                                        <div class="flex items-center gap-2.5">
-                                            <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200/80 font-bold text-xs flex items-center justify-center shrink-0">
-                                                {{ getInitials(u.name) }}
+                    <div class="hidden md:block rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+                        <div class="overflow-x-auto custom-scrollbar-x">
+                            <table class="w-full text-left border-collapse text-xs">
+                                <thead class="bg-slate-50/90 text-slate-700 text-[10.5px] font-bold uppercase tracking-wider border-b border-slate-200/90">
+                                    <tr>
+                                        <th class="py-3 px-2.5 text-center w-10 text-slate-500 font-semibold">No</th>
+                                        <th class="py-3 px-3 min-w-[160px]">Nama Lengkap</th>
+                                        <th class="py-3 px-2.5 whitespace-nowrap">NIP / Username</th>
+                                        <th class="py-3 px-2.5 text-center whitespace-nowrap">Pass Default</th>
+                                        <th class="py-3 px-2.5 text-center">Role</th>
+                                        <th class="py-3 px-2.5 text-center whitespace-nowrap">Status Akses</th>
+                                        <th class="py-3 px-2.5 text-center whitespace-nowrap">Status Password</th>
+                                        <th class="py-3 px-2.5 text-center whitespace-nowrap">Dibuat Pada</th>
+                                        <th class="py-3 px-3 text-center whitespace-nowrap">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100 bg-white">
+                                    <tr
+                                        v-for="(u, idx) in filteredUsers"
+                                        :key="u.id"
+                                        class="hover:bg-slate-50/70 transition-colors"
+                                    >
+                                        <td class="py-3 px-2.5 text-center text-slate-400 font-mono text-xs">
+                                            {{ idx + 1 }}
+                                        </td>
+                                        <td class="py-3 px-3">
+                                            <div class="flex items-center gap-2">
+                                                <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200/80 font-bold text-xs flex items-center justify-center shrink-0">
+                                                    {{ getInitials(u.name) }}
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <span class="font-bold text-slate-900 block leading-tight">{{ u.name }}</span>
+                                                    <span v-if="u.id === $page.props.auth?.user?.id" class="mt-0.5 inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-emerald-100 text-emerald-950 border border-emerald-300">
+                                                        Anda
+                                                    </span>
+                                                </div>
                                             </div>
-                                            <div>
-                                                <span class="font-bold text-slate-900 block leading-tight">{{ u.name }}</span>
-                                                <span v-if="u.id === $page.props.auth?.user?.id" class="mt-0.5 inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-emerald-100 text-emerald-950 border border-emerald-300">
-                                                    Anda
-                                                </span>
+                                        </td>
+                                        <td class="py-3 px-2.5 text-slate-600 font-mono text-xs whitespace-nowrap">
+                                            {{ u.username }}
+                                        </td>
+                                        <!-- Pass Default -->
+                                        <td class="py-3 px-2.5 text-center whitespace-nowrap">
+                                            <div v-if="u.pass_default" class="inline-flex items-center gap-1 bg-slate-100 px-2 py-1 rounded-lg border border-slate-200/80">
+                                                <span class="font-mono text-xs font-bold text-slate-800 tracking-wider">{{ u.pass_default }}</span>
+                                                <button
+                                                    type="button"
+                                                    @click="copyPassDefault(u)"
+                                                    class="text-slate-400 hover:text-emerald-700 transition-colors p-0.5 rounded cursor-pointer"
+                                                    :title="copiedPassId === u.id ? 'Berhasil disalin!' : 'Salin password default'"
+                                                >
+                                                    <span class="material-symbols-outlined text-[14px]" :class="copiedPassId === u.id ? 'text-emerald-600' : ''">
+                                                        {{ copiedPassId === u.id ? 'check' : 'content_copy' }}
+                                                    </span>
+                                                </button>
                                             </div>
-                                        </div>
-                                    </td>
-                                    <td class="py-3.5 px-4 text-slate-600 font-mono text-xs">
-                                        {{ u.username }}
-                                    </td>
-                                    <!-- Pass Default -->
-                                    <td class="py-3.5 px-4 text-center">
-                                        <div v-if="u.pass_default" class="inline-flex items-center gap-1.5 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200/80">
-                                            <span class="font-mono text-xs font-bold text-slate-800 tracking-wider">{{ u.pass_default }}</span>
-                                            <button
-                                                type="button"
-                                                @click="copyPassDefault(u)"
-                                                class="text-slate-400 hover:text-emerald-700 transition-colors p-0.5 rounded cursor-pointer"
-                                                :title="copiedPassId === u.id ? 'Berhasil disalin!' : 'Salin password default'"
+                                            <span v-else class="text-slate-300 text-xs">—</span>
+                                        </td>
+                                        <!-- Role -->
+                                        <td class="py-3 px-2.5 text-center">
+                                            <span
+                                                class="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-bold border"
+                                                :class="u.role === 'superadmin'
+                                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                                    : 'bg-emerald-50 text-emerald-800 border-emerald-200'"
                                             >
-                                                <span class="material-symbols-outlined text-[15px]" :class="copiedPassId === u.id ? 'text-emerald-600' : ''">
-                                                    {{ copiedPassId === u.id ? 'check' : 'content_copy' }}
-                                                </span>
-                                            </button>
-                                        </div>
-                                        <span v-else class="text-slate-300 text-xs">—</span>
-                                    </td>
-                                    <!-- Role -->
-                                    <td class="py-3.5 px-4 text-center">
-                                        <span
-                                            class="inline-flex items-center px-2.5 py-1 rounded-full text-[10.5px] font-bold border"
-                                            :class="u.role === 'superadmin'
-                                                ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                                : 'bg-emerald-50 text-emerald-800 border-emerald-200'"
-                                        >
-                                            {{ u.role }}
-                                        </span>
-                                    </td>
-                                    <!-- Toggle Aktif/Tidak -->
-                                    <td class="py-3.5 px-4 text-center">
-                                        <div class="inline-flex items-center gap-2">
-                                            <button
-                                                type="button"
-                                                role="switch"
-                                                :aria-checked="u.is_active"
-                                                :disabled="togglingUserId === u.id || u.id === $page.props.auth?.user?.id"
-                                                @click="toggleUserStatus(u)"
-                                                :class="[
-                                                    'relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none',
-                                                    u.id === $page.props.auth?.user?.id ? 'cursor-not-allowed opacity-50' : '',
-                                                    u.is_active ? 'bg-emerald-500' : 'bg-slate-300'
-                                                ]"
-                                                :title="u.id === $page.props.auth?.user?.id ? 'Tidak dapat menonaktifkan akun sendiri' : (u.is_active ? 'Klik untuk nonaktifkan akses akun' : 'Klik untuk aktifkan akses akun')"
-                                            >
-                                                <span
-                                                    aria-hidden="true"
+                                                {{ u.role }}
+                                            </span>
+                                        </td>
+                                        <!-- Toggle Aktif/Tidak -->
+                                        <td class="py-3 px-2.5 text-center whitespace-nowrap">
+                                            <div class="inline-flex items-center gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    role="switch"
+                                                    :aria-checked="u.is_active"
+                                                    :disabled="togglingUserId === u.id || u.id === $page.props.auth?.user?.id"
+                                                    @click="toggleUserStatus(u)"
                                                     :class="[
-                                                        'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out',
-                                                        u.is_active ? 'translate-x-5' : 'translate-x-0'
+                                                        'relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none',
+                                                        u.id === $page.props.auth?.user?.id ? 'cursor-not-allowed opacity-50' : '',
+                                                        u.is_active ? 'bg-emerald-500' : 'bg-slate-300'
+                                                    ]"
+                                                    :title="u.id === $page.props.auth?.user?.id ? 'Tidak dapat menonaktifkan akun sendiri' : (u.is_active ? 'Klik untuk nonaktifkan akses akun' : 'Klik untuk aktifkan akses akun')"
+                                                >
+                                                    <span
+                                                        aria-hidden="true"
+                                                        :class="[
+                                                            'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out',
+                                                            u.is_active ? 'translate-x-4' : 'translate-x-0'
+                                                        ]"
+                                                    >
+                                                        <span v-if="togglingUserId === u.id" class="material-symbols-outlined text-[10px] text-slate-500 animate-spin flex items-center justify-center h-full">
+                                                            sync
+                                                        </span>
+                                                    </span>
+                                                </button>
+                                                <span
+                                                    :class="[
+                                                        'text-xs font-semibold select-none',
+                                                        u.is_active ? 'text-emerald-700' : 'text-slate-400'
                                                     ]"
                                                 >
-                                                    <span v-if="togglingUserId === u.id" class="material-symbols-outlined text-[10px] text-slate-500 animate-spin flex items-center justify-center h-full">
-                                                        sync
-                                                    </span>
+                                                    {{ u.is_active ? 'Aktif' : 'Tidak' }}
                                                 </span>
-                                            </button>
+                                            </div>
+                                        </td>
+                                        <td class="py-3 px-2.5 text-center whitespace-nowrap">
                                             <span
-                                                :class="[
-                                                    'text-xs font-semibold select-none',
-                                                    u.is_active ? 'text-emerald-700' : 'text-slate-400'
-                                                ]"
+                                                v-if="u.has_changed_password"
+                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
                                             >
-                                                {{ u.is_active ? 'Aktif' : 'Tidak' }}
+                                                <span class="material-symbols-outlined text-[13px]">check_circle</span>
+                                                Sudah Ganti
                                             </span>
-                                        </div>
-                                    </td>
-                                    <td class="py-3.5 px-4 text-center">
-                                        <span
-                                            v-if="u.has_changed_password"
-                                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                        >
-                                            <span class="material-symbols-outlined text-[13px]">check_circle</span>
-                                            Sudah Ganti
-                                        </span>
-                                        <span
-                                            v-else
-                                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-amber-50 text-amber-700 border border-amber-200"
-                                        >
-                                            <span class="material-symbols-outlined text-[13px]">key</span>
-                                            Belum Ganti
-                                        </span>
-                                    </td>
-                                    <td class="py-3.5 px-4 text-center text-slate-500 text-xs">
-                                        {{ formatDate(u.created_at) }}
-                                    </td>
-                                    <td class="py-3.5 px-3 text-center">
-                                        <div class="inline-flex items-center justify-center gap-1">
-                                            <button
-                                                type="button"
-                                                @click="confirmResetPassword(u)"
-                                                :disabled="resettingUserId === u.id"
-                                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-colors cursor-pointer disabled:opacity-50"
-                                                title="Reset Password ke Default"
+                                            <span
+                                                v-else
+                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-50 text-amber-700 border border-amber-200"
                                             >
-                                                <span v-if="resettingUserId === u.id" class="material-symbols-outlined text-[15px] animate-spin text-amber-700">sync</span>
-                                                <span v-else class="material-symbols-outlined text-[15px]">lock_reset</span>
-                                                <span>Reset</span>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                @click="openUserEditModal(u)"
-                                                class="p-1.5 rounded-lg text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer"
-                                                title="Edit Akun"
-                                            >
-                                                <span class="material-symbols-outlined text-[18px]">edit</span>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                @click="confirmUserDelete(u)"
-                                                :disabled="deletingUserId === u.id || u.id === $page.props.auth?.user?.id"
-                                                class="p-1.5 rounded-lg transition-colors cursor-pointer"
-                                                :class="u.id === $page.props.auth?.user?.id
-                                                    ? 'text-slate-300 cursor-not-allowed'
-                                                    : 'text-slate-500 hover:text-rose-600 hover:bg-rose-50'"
-                                                :title="u.id === $page.props.auth?.user?.id ? 'Tidak bisa menghapus akun sendiri' : 'Hapus Akun'"
-                                            >
-                                                <span v-if="deletingUserId === u.id" class="material-symbols-outlined text-[18px] animate-spin text-rose-600">sync</span>
-                                                <span v-else class="material-symbols-outlined text-[18px]">delete</span>
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                                <tr v-if="filteredUsers.length === 0">
-                                    <td colspan="9" class="py-12 text-center text-slate-400 italic">
-                                        Data pengguna tidak ditemukan.
-                                    </td>
-                                </tr>
-                            </tbody>
-                        </table>
+                                                <span class="material-symbols-outlined text-[13px]">key</span>
+                                                Belum Ganti
+                                            </span>
+                                        </td>
+                                        <td class="py-3 px-2.5 text-center text-slate-500 text-xs whitespace-nowrap">
+                                            {{ formatDate(u.created_at) }}
+                                        </td>
+                                        <td class="py-3 px-3 text-center whitespace-nowrap">
+                                            <div class="inline-flex items-center justify-center gap-1">
+                                                <button
+                                                    type="button"
+                                                    @click="confirmResetPassword(u)"
+                                                    :disabled="resettingUserId === u.id"
+                                                    class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-colors cursor-pointer disabled:opacity-50"
+                                                    title="Reset Password ke Default"
+                                                >
+                                                    <span v-if="resettingUserId === u.id" class="material-symbols-outlined text-[14px] animate-spin text-amber-700">sync</span>
+                                                    <span v-else class="material-symbols-outlined text-[14px]">lock_reset</span>
+                                                    <span>Reset</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    @click="openUserEditModal(u)"
+                                                    class="p-1.5 rounded-lg text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer"
+                                                    title="Edit Akun"
+                                                >
+                                                    <span class="material-symbols-outlined text-[17px]">edit</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    @click="confirmUserDelete(u)"
+                                                    :disabled="deletingUserId === u.id || u.id === $page.props.auth?.user?.id"
+                                                    class="p-1.5 rounded-lg transition-colors cursor-pointer"
+                                                    :class="u.id === $page.props.auth?.user?.id
+                                                        ? 'text-slate-300 cursor-not-allowed'
+                                                        : 'text-slate-500 hover:text-rose-600 hover:bg-rose-50'"
+                                                    :title="u.id === $page.props.auth?.user?.id ? 'Tidak bisa menghapus akun sendiri' : 'Hapus Akun'"
+                                                >
+                                                    <span v-if="deletingUserId === u.id" class="material-symbols-outlined text-[17px] animate-spin text-rose-600">sync</span>
+                                                    <span v-else class="material-symbols-outlined text-[17px]">delete</span>
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    <tr v-if="filteredUsers.length === 0">
+                                        <td colspan="9" class="py-12 text-center text-slate-400 italic">
+                                            Data pengguna tidak ditemukan.
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
 
                     <!-- Mobile Card View (md:hidden) -->
