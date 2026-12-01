@@ -289,23 +289,36 @@ watch(
     { deep: true, immediate: true }
 );
 
-// State & Fungsi Pop-up Modal Konfirmasi Hapus Kustom
+// State & Fungsi Pop-up Modal Konfirmasi Kustom
 const isDeleteConfirmModalOpen = ref(false);
 const deleteConfirmData = reactive({
+    variant: 'danger', // 'danger' | 'warning'
+    icon: 'delete_forever',
+    confirmIcon: 'delete',
     title: 'Konfirmasi Hapus Data',
     message: '',
+    warningNote: 'Tindakan ini permanen dan tidak dapat dibatalkan.',
     itemName: '',
     confirmText: 'Ya, Hapus',
+    loadingText: 'Menghapus...',
     hideConfirmButton: false,
     isDeleting: false,
     onConfirm: null,
 });
 
 function openConfirmModal(config) {
+    const isWarning = config.variant === 'warning';
+    deleteConfirmData.variant = config.variant || 'danger';
+    deleteConfirmData.icon = config.icon || (isWarning ? 'lock_reset' : 'delete_forever');
+    deleteConfirmData.confirmIcon = config.confirmIcon || (isWarning ? 'lock_reset' : 'delete');
     deleteConfirmData.title = config.title || 'Konfirmasi Hapus Data';
     deleteConfirmData.message = config.message || 'Apakah Anda yakin ingin menghapus data ini? Tindakan ini tidak dapat dibatalkan.';
+    deleteConfirmData.warningNote = config.warningNote !== undefined
+        ? config.warningNote
+        : (isWarning ? 'Password akan dikembalikan ke password default dan pengguna wajib membuat password baru saat login berikutnya.' : 'Tindakan ini permanen dan tidak dapat dibatalkan.');
     deleteConfirmData.itemName = config.itemName || '';
     deleteConfirmData.confirmText = config.confirmText || 'Ya, Hapus';
+    deleteConfirmData.loadingText = config.loadingText || (isWarning ? 'Memproses...' : 'Menghapus...');
     deleteConfirmData.hideConfirmButton = !!config.hideConfirmButton;
     deleteConfirmData.isDeleting = false;
     deleteConfirmData.onConfirm = config.onConfirm || null;
@@ -763,12 +776,17 @@ function confirmUserDelete(user) {
 }
 
 function confirmResetPassword(user) {
-    const passInfo = user.pass_default ? ` (${user.pass_default})` : '';
+    const defaultPass = user.pass_default || '12345678';
     openConfirmModal({
-        title: 'Reset Password Akun',
-        message: `Kembalikan password akun "${user.name}" ke password default${passInfo}? Pengguna akan diwajibkan membuat password baru saat login berikutnya.`,
-        itemName: `${user.name} (${user.username})`,
+        variant: 'warning',
+        icon: 'lock_reset',
+        confirmIcon: 'lock_reset',
+        title: 'Reset Password ke Default',
+        message: `Kembalikan password akun "${user.name}" ke password default (${defaultPass})?`,
+        warningNote: 'Pengguna akan langsung diwajibkan membuat password baru saat login berikutnya.',
+        itemName: `${user.name} (${user.username}) • Default: ${defaultPass}`,
         confirmText: 'Ya, Reset Password',
+        loadingText: 'Mereset...',
         onConfirm: (done) => {
             resettingUserId.value = user.id;
             router.post(`/portal/users/${user.id}/reset-password`, {}, {
@@ -778,11 +796,16 @@ function confirmResetPassword(user) {
                     done();
                 },
                 onSuccess: () => {
-                    showToast('success', `Password akun "${user.name}" berhasil di-reset.`);
+                    showToast('success', `Password akun "${user.name}" berhasil direset ke password default (${defaultPass}).`);
                 },
             });
         },
     });
+}
+
+function handleResetPasswordFromModal(user) {
+    closeUserModal();
+    confirmResetPassword(user);
 }
 
 function copyPassDefault(user) {
@@ -1589,7 +1612,7 @@ onUnmounted(() => {
                                     <th class="py-3.5 px-4 text-center w-32">Status Akses</th>
                                     <th class="py-3.5 px-4 text-center w-36">Status Password</th>
                                     <th class="py-3.5 px-4 text-center w-36">Dibuat Pada</th>
-                                    <th class="py-3.5 px-3 text-center w-32">Aksi</th>
+                                    <th class="py-3.5 px-3 text-center w-44">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100 bg-white">
@@ -1708,11 +1731,12 @@ onUnmounted(() => {
                                                 type="button"
                                                 @click="confirmResetPassword(u)"
                                                 :disabled="resettingUserId === u.id"
-                                                class="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-amber-50 transition-colors cursor-pointer"
+                                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-colors cursor-pointer disabled:opacity-50"
                                                 title="Reset Password ke Default"
                                             >
-                                                <span v-if="resettingUserId === u.id" class="material-symbols-outlined text-[18px] animate-spin text-amber-600">sync</span>
-                                                <span v-else class="material-symbols-outlined text-[18px]">lock_reset</span>
+                                                <span v-if="resettingUserId === u.id" class="material-symbols-outlined text-[15px] animate-spin text-amber-700">sync</span>
+                                                <span v-else class="material-symbols-outlined text-[15px]">lock_reset</span>
+                                                <span>Reset</span>
                                             </button>
                                             <button
                                                 type="button"
@@ -2069,6 +2093,7 @@ onUnmounted(() => {
             :dept-roles="deptRoles"
             @close="closeUserModal"
             @success="onUserFormSuccess"
+            @reset-password="handleResetPasswordFromModal"
         />
 
         <GenerateUserModal
@@ -2152,10 +2177,12 @@ onUnmounted(() => {
                     <div class="w-full max-w-sm sm:max-w-md bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-100 space-y-4 animate-in zoom-in-95 duration-200">
                         <div
                             class="w-14 h-14 rounded-2xl flex items-center justify-center mx-auto shadow-2xs"
-                            :class="deleteConfirmData.hideConfirmButton ? 'bg-amber-50 text-amber-600 border border-amber-100' : 'bg-rose-50 text-rose-600 border border-rose-100'"
+                            :class="deleteConfirmData.hideConfirmButton || deleteConfirmData.variant === 'warning'
+                                ? 'bg-amber-50 text-amber-600 border border-amber-200'
+                                : 'bg-rose-50 text-rose-600 border border-rose-100'"
                         >
                             <span class="material-symbols-outlined text-3xl">
-                                {{ deleteConfirmData.hideConfirmButton ? 'warning' : 'delete_forever' }}
+                                {{ deleteConfirmData.hideConfirmButton ? 'warning' : deleteConfirmData.icon }}
                             </span>
                         </div>
 
@@ -2174,10 +2201,10 @@ onUnmounted(() => {
                             </span>
                         </div>
 
-                        <div v-if="!deleteConfirmData.hideConfirmButton" class="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-center">
+                        <div v-if="!deleteConfirmData.hideConfirmButton && deleteConfirmData.warningNote" class="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-center">
                             <p class="text-[11px] font-medium text-amber-800 leading-tight flex items-center justify-center gap-1.5">
                                 <span class="material-symbols-outlined text-[15px] shrink-0">info</span>
-                                <span>Tindakan ini permanen dan tidak dapat dibatalkan.</span>
+                                <span>{{ deleteConfirmData.warningNote }}</span>
                             </p>
                         </div>
 
@@ -2195,15 +2222,20 @@ onUnmounted(() => {
                                 type="button"
                                 @click="handleConfirmModalAction"
                                 :disabled="deleteConfirmData.isDeleting"
-                                class="w-full py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs sm:text-sm shadow-md shadow-rose-600/20 transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
+                                :class="[
+                                    'w-full py-2.5 px-4 rounded-xl text-white font-bold text-xs sm:text-sm shadow-md transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50',
+                                    deleteConfirmData.variant === 'warning'
+                                        ? 'bg-amber-600 hover:bg-amber-700 shadow-amber-600/20'
+                                        : 'bg-rose-600 hover:bg-rose-700 shadow-rose-600/20'
+                                ]"
                             >
                                 <span v-if="deleteConfirmData.isDeleting" class="material-symbols-outlined text-[18px] animate-spin">
                                     progress_activity
                                 </span>
                                 <span v-else class="material-symbols-outlined text-[18px]">
-                                    delete
+                                    {{ deleteConfirmData.confirmIcon }}
                                 </span>
-                                <span>{{ deleteConfirmData.isDeleting ? 'Menghapus...' : deleteConfirmData.confirmText }}</span>
+                                <span>{{ deleteConfirmData.isDeleting ? deleteConfirmData.loadingText : deleteConfirmData.confirmText }}</span>
                             </button>
                         </div>
                     </div>

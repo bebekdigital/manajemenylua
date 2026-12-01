@@ -70,6 +70,13 @@ class User extends Authenticatable
             }
         }
 
+        if (! empty($this->username)) {
+            $emp = Employee::where('nipy', $this->username)->first();
+            if ($emp) {
+                return $emp;
+            }
+        }
+
         if (! empty($this->email)) {
             $emp = Employee::where('email', $this->email)->first();
             if ($emp) {

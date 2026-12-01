@@ -27,7 +27,7 @@ const props = defineProps({
     },
 });
 
-const emit = defineEmits(['close', 'success']);
+const emit = defineEmits(['close', 'success', 'reset-password']);
 
 const form = useForm({
     name: '',
@@ -215,8 +215,29 @@ function submit() {
                                 </button>
                             </div>
                             <p v-if="editing" class="text-[10px] text-on-surface-variant/70 mt-1 ml-1">
-                                Kosongkan jika tidak ingin mengubah kata sandi.
+                                Kosongkan jika tidak ingin mengubah kata sandi secara manual.
                             </p>
+                            <div
+                                v-if="editing"
+                                class="mt-2.5 flex items-center justify-between gap-2 p-2.5 rounded-xl bg-amber-50/80 border border-amber-200/90"
+                            >
+                                <div class="min-w-0">
+                                    <span class="text-[11px] font-bold text-amber-900 block leading-tight">
+                                        Lupa / Reset Kata Sandi?
+                                    </span>
+                                    <span class="text-[10.5px] text-amber-800/90 block mt-0.5 truncate">
+                                        Default: <span class="font-mono font-bold">{{ editing.pass_default || '12345678' }}</span>
+                                    </span>
+                                </div>
+                                <button
+                                    type="button"
+                                    @click="emit('reset-password', editing)"
+                                    class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors cursor-pointer shrink-0 shadow-2xs"
+                                >
+                                    <span class="material-symbols-outlined text-[15px]">lock_reset</span>
+                                    <span>Reset Default</span>
+                                </button>
+                            </div>
                             <div v-if="form.errors.password" class="text-error text-xs mt-1.5 ml-1 font-medium">{{ form.errors.password }}</div>
                         </div>
 
