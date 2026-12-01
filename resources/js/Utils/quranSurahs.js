@@ -273,10 +273,7 @@ function countOverlapInRange(mergedIntervals, reqStart, reqEnd) {
     return covered;
 }
 
-/**
- * Bangun rekap progres per Juz (1..30) beserta daftar surah yang tercentang selesai.
- */
-export function buildJuzChecklist(entries) {
+function getMergedIntervalsMap(entries) {
     const intervalsBySurah = new Map();
 
     (entries || []).forEach((entry) => {
@@ -294,6 +291,29 @@ export function buildJuzChecklist(entries) {
     intervalsBySurah.forEach((list, no) => {
         mergedBySurah.set(no, mergeIntervals(list));
     });
+
+    return mergedBySurah;
+}
+
+export function buildCompletedSurahSet(entries) {
+    const mergedBySurah = getMergedIntervalsMap(entries);
+    const completedSurahNos = new Set();
+
+    QURAN_SURAHS.forEach((s) => {
+        const merged = mergedBySurah.get(s.no);
+        if (countOverlapInRange(merged, 1, s.verses) >= s.verses) {
+            completedSurahNos.add(s.no);
+        }
+    });
+
+    return completedSurahNos;
+}
+
+/**
+ * Bangun rekap progres per Juz (1..30) beserta daftar surah yang tercentang selesai.
+ */
+export function buildJuzChecklist(entries) {
+    const mergedBySurah = getMergedIntervalsMap(entries);
 
     const completedSurahNos = new Set();
     QURAN_SURAHS.forEach((s) => {

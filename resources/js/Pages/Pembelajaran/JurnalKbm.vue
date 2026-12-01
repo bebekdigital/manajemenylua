@@ -43,6 +43,10 @@ const props = defineProps({
         type: Object,
         default: () => ({}),
     },
+    setoranByStudent: {
+        type: Object,
+        default: () => ({}),
+    },
     stats30dByStudent: {
         type: Object,
         default: () => ({}),
@@ -434,9 +438,16 @@ function formatSurahRange(entry) {
     if (entry.ayat_mulai && entry.ayat_selesai) {
         ayat = ` : ${entry.ayat_mulai}–${entry.ayat_selesai}`;
     } else if (entry.ayat_mulai) {
-        ayat = ` : ${entry.ayat_mulai}`;
+        ayat = ` (mulai ayat ${entry.ayat_mulai})`;
+    } else if (entry.ayat_selesai) {
+        ayat = ` (s.d. ayat ${entry.ayat_selesai})`;
     }
     return `${s1}${s2}${ayat}`;
+}
+
+function formatLatestText(latest) {
+    if (!latest) return '';
+    return formatSurahRange({ ...latest, hadir: true });
 }
 
 function getPredikatBadgeClass(predikat) {
@@ -903,10 +914,7 @@ onUnmounted(() => {
                                         <td class="py-3.5 px-3">
                                             <div v-if="latestByStudent[student.id]" class="text-[11px]">
                                                 <div class="font-bold text-slate-800">
-                                                    {{ latestByStudent[student.id].surah_mulai }}
-                                                    <template v-if="latestByStudent[student.id].ayat_selesai">
-                                                        : {{ latestByStudent[student.id].ayat_mulai || 1 }}–{{ latestByStudent[student.id].ayat_selesai }}
-                                                    </template>
+                                                    {{ formatLatestText(latestByStudent[student.id]) }}
                                                 </div>
                                                 <div class="text-slate-400">
                                                     {{ latestByStudent[student.id].tanggal_human }}
@@ -972,7 +980,7 @@ onUnmounted(() => {
                                             </span>
                                         </div>
                                         <p v-if="latestByStudent[student.id]" class="text-[11px] text-slate-400 mt-0.5">
-                                            Terakhir: {{ latestByStudent[student.id].surah_mulai }} ({{ latestByStudent[student.id].tanggal_human }})
+                                            Terakhir: {{ formatLatestText(latestByStudent[student.id]) }} ({{ latestByStudent[student.id].tanggal_human }})
                                         </p>
                                     </div>
 
@@ -1095,10 +1103,7 @@ onUnmounted(() => {
                                         <td class="py-3.5 px-4">
                                             <div v-if="latestByStudent[student.id]">
                                                 <span class="font-bold text-slate-900">
-                                                    {{ latestByStudent[student.id].surah_mulai }}
-                                                    <template v-if="latestByStudent[student.id].ayat_selesai">
-                                                        : {{ latestByStudent[student.id].ayat_mulai || 1 }}–{{ latestByStudent[student.id].ayat_selesai }}
-                                                    </template>
+                                                    {{ formatLatestText(latestByStudent[student.id]) }}
                                                 </span>
                                                 <span v-if="latestByStudent[student.id].juz" class="text-emerald-800 font-semibold">
                                                     (Juz {{ latestByStudent[student.id].juz }})
@@ -1143,6 +1148,7 @@ onUnmounted(() => {
             :selected-date="currentDate"
             :students="classFilteredStudents"
             :latest-by-student="latestByStudent"
+            :setoran-by-student="setoranByStudent"
             :musyrif-suggestions="musyrifSuggestions"
             @close="showJournalModal = false"
         />

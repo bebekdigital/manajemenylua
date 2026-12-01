@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { useForm, usePage } from '@inertiajs/vue3';
 import {
     QURAN_SURAHS,
+    buildCompletedSurahSet,
     getEntrySurahSpans,
     getNextSurahStart,
     getSurahByName,
@@ -30,6 +31,10 @@ const props = defineProps({
         default: () => [],
     },
     latestByStudent: {
+        type: Object,
+        default: () => ({}),
+    },
+    setoranByStudent: {
         type: Object,
         default: () => ({}),
     },
@@ -80,14 +85,44 @@ const ayatSelesaiExceeded = computed(
 
 const coveredSurahsPreview = computed(() => {
     if (!form.hadir || !form.surah_mulai) return [];
-    return getEntrySurahSpans({
+    const currentEntry = {
         hadir: true,
         surah_mulai: form.surah_mulai,
         ayat_mulai: form.ayat_mulai,
         surah_selesai: form.surah_selesai || form.surah_mulai,
         ayat_selesai: form.ayat_selesai,
+    };
+    const spans = getEntrySurahSpans(currentEntry);
+    const sid = form.student_id;
+    const priorEntries = sid && Array.isArray(props.setoranByStudent?.[sid]) ? props.setoranByStudent[sid] : [];
+    const completedSet = buildCompletedSurahSet([...priorEntries, currentEntry]);
+
+    return spans.map((sp) => {
+        const isMergedComplete = sp.isComplete || completedSet.has(sp.surah.no);
+        const isExitedStart = spans.length > 1 && sp.surah.no === startSurahObj.value?.no && sp.ayatEnd >= sp.surah.verses;
+        return {
+            ...sp,
+            isComplete: isMergedComplete || isExitedStart,
+        };
     });
 });
+
+function formatLatestSummary(latest) {
+    if (!latest) return '';
+    const s1 = latest.surah_mulai || '-';
+    const s2 = latest.surah_selesai && latest.surah_selesai !== s1 ? ` – ${latest.surah_selesai}` : '';
+    const a1 = latest.ayat_mulai;
+    const a2 = latest.ayat_selesai;
+    let ayat = '';
+    if (a1 && a2) {
+        ayat = ` ayat ${a1}–${a2}`;
+    } else if (a1) {
+        ayat = ` mulai ayat ${a1}`;
+    } else if (a2) {
+        ayat = ` s.d. ayat ${a2}`;
+    }
+    return `${s1}${s2}${ayat}`;
+}
 
 const selectedStudentLatest = computed(() => {
     const sid = form.student_id;
@@ -297,11 +332,7 @@ function submit() {
                         <span class="font-bold text-emerald-800">Capaian Terakhir ({{ selectedStudentLatest.tanggal_human }}):</span>
                         <span>
                             {{ selectedStudentLatest.jenis }} —
-                            <strong>{{ selectedStudentLatest.surah_mulai }}</strong>
-                            <template v-if="selectedStudentLatest.ayat_mulai || selectedStudentLatest.ayat_selesai">
-                                ayat {{ selectedStudentLatest.ayat_mulai || '?' }}–{{ selectedStudentLatest.ayat_selesai || '?' }}
-                            </template>
-                            <template v-if="selectedStudentLatest.juz"> (Juz {{ selectedStudentLatest.juz }})</template>
+                            <strong>{{ formatLatestSummary(selectedStudentLatest) }}</strong>
                         </span>
                     </div>
 
@@ -512,20 +543,7 @@ function submit() {
                                 </span>
                             </div>
 
-                            <div class="pt-3 border-t border-slate-200/80 grid grid-cols-2 sm:grid-cols-4 gap-3">
-                                <div>
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                        Juz (1–30)
-                                    </label>
-                                    <select
-                                        v-model.number="form.juz"
-                                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
-                                    >
-                                        <option value="">-</option>
-                                        <option v-for="j in 30" :key="j" :value="j">Juz {{ j }}</option>
-                                    </select>
-                                </div>
-
+                            <div class="pt-3 border-t border-slate-200/80 grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
                                     <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
                                         Jml Halaman
@@ -537,21 +555,7 @@ function submit() {
                                         min="0"
                                         max="604"
                                         placeholder="Misal: 1"
-                                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-emerald-600"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                        Jml Baris
-                                    </label>
-                                    <input
-                                        v-model="form.jumlah_baris"
-                                        type="number"
-                                        min="1"
-                                        max="1000"
-                                        placeholder="Misal: 15"
-                                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-emerald-600"
+                                        class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-emerald-600"
                                     />
                                 </div>
 
@@ -561,7 +565,7 @@ function submit() {
                                     </label>
                                     <select
                                         v-model="form.predikat"
-                                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                        class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
                                     >
                                         <option value="Mumtaz">Mumtaz</option>
                                         <option value="Lancar">Lancar</option>

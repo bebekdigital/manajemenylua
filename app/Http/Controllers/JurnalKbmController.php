@@ -88,6 +88,7 @@ class JurnalKbmController extends Controller
 
         $dailyJournals = [];
         $latestByStudent = [];
+        $setoranByStudent = [];
         $stats30dByStudent = [];
 
         if ($tableReady && count($studentIds) > 0) {
@@ -100,16 +101,25 @@ class JurnalKbmController extends Controller
                 ->values()
                 ->all();
 
-            // Capaian terakhir tiap santri (1 query efisien)
-            $recentAll = PptqHafalanJournal::query()
+            // Capaian terakhir & riwayat setoran hadir tiap santri (1 query efisien)
+            $allHadir = PptqHafalanJournal::query()
                 ->whereIn('student_id', $studentIds)
                 ->where('hadir', true)
                 ->orderByDesc('tanggal')
                 ->orderByDesc('id')
-                ->get()
-                ->unique('student_id');
+                ->get([
+                    'student_id',
+                    'tanggal',
+                    'jenis',
+                    'surah_mulai',
+                    'ayat_mulai',
+                    'surah_selesai',
+                    'ayat_selesai',
+                    'juz',
+                    'predikat',
+                ]);
 
-            foreach ($recentAll as $j) {
+            foreach ($allHadir->unique('student_id') as $j) {
                 $latestByStudent[$j->student_id] = [
                     'tanggal' => $j->tanggal?->format('Y-m-d'),
                     'tanggal_human' => $j->tanggal?->translatedFormat('d M Y'),
@@ -121,6 +131,17 @@ class JurnalKbmController extends Controller
                     'juz' => $j->juz,
                     'predikat' => $j->predikat,
                 ];
+            }
+
+            foreach ($allHadir->groupBy('student_id') as $sid => $grp) {
+                $setoranByStudent[$sid] = $grp->map(fn (PptqHafalanJournal $j) => [
+                    'jenis' => $j->jenis,
+                    'surah_mulai' => $j->surah_mulai,
+                    'ayat_mulai' => $j->ayat_mulai,
+                    'surah_selesai' => $j->surah_selesai,
+                    'ayat_selesai' => $j->ayat_selesai,
+                    'hadir' => true,
+                ])->values()->all();
             }
 
             // Rekap 30 hari terakhir tiap santri
@@ -165,6 +186,7 @@ class JurnalKbmController extends Controller
             'classrooms' => $classrooms,
             'dailyJournals' => $dailyJournals,
             'latestByStudent' => $latestByStudent,
+            'setoranByStudent' => $setoranByStudent,
             'stats30dByStudent' => $stats30dByStudent,
             'musyrifSuggestions' => $musyrifSuggestions,
         ]);
