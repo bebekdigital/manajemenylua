@@ -549,27 +549,29 @@ onUnmounted(() => {
                     </p>
                 </div>
 
-                <!-- Elevated Date Switcher + Primary Action -->
+                <!-- Tactile 3D Pill Date Switcher + Primary Action -->
                 <div class="flex flex-wrap items-center gap-2.5 shrink-0">
-                    <div class="inline-flex items-center rounded-2xl border-2 border-emerald-200 bg-white p-1.5 shadow-md shadow-emerald-950/10">
+                    <div class="inline-flex items-center gap-2">
                         <button
                             type="button"
                             @click="shiftDate(-1)"
-                            class="w-9 h-9 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200/80 text-slate-700 hover:text-emerald-900 flex items-center justify-center transition-all cursor-pointer active:scale-95"
+                            class="w-10 h-10 rounded-full bg-gradient-to-b from-white to-slate-50 hover:from-emerald-50 hover:to-emerald-100/80 border border-slate-300 border-b-[3px] border-b-slate-400 hover:border-emerald-400 hover:border-b-emerald-600 text-slate-700 hover:text-emerald-950 flex items-center justify-center shadow-sm transition-all cursor-pointer active:translate-y-[2px] active:border-b"
                             title="Hari sebelumnya"
                         >
-                            <span class="material-symbols-outlined text-[20px] block">chevron_left</span>
+                            <span class="material-symbols-outlined text-[21px] block">chevron_left</span>
                         </button>
 
                         <div
                             @click="openDatePicker"
-                            class="relative px-3.5 py-1 flex items-center gap-2 cursor-pointer rounded-xl hover:bg-emerald-50/60 transition-colors"
+                            class="relative px-4 py-1.5 rounded-full bg-gradient-to-b from-white to-emerald-50/90 hover:from-emerald-50/50 hover:to-emerald-100/80 border border-emerald-300 border-b-[4px] border-b-emerald-700 shadow-sm flex items-center gap-2.5 cursor-pointer transition-all active:translate-y-[2px] active:border-b-2"
                             title="Klik untuk memilih tanggal lain"
                         >
-                            <span class="material-symbols-outlined text-[20px] text-emerald-700">calendar_month</span>
-                            <div class="leading-tight">
-                                <span class="block text-[10px] font-bold uppercase tracking-wider text-emerald-700">Tanggal Setoran</span>
-                                <span class="block text-xs sm:text-sm font-extrabold text-slate-900 whitespace-nowrap">
+                            <span class="w-7 h-7 rounded-full bg-emerald-900 text-yellow-200 flex items-center justify-center shrink-0 shadow-2xs">
+                                <span class="material-symbols-outlined text-[16px] block">calendar_month</span>
+                            </span>
+                            <div class="leading-tight pr-1">
+                                <span class="block text-[9.5px] font-extrabold uppercase tracking-wider text-emerald-700">Tanggal Setoran</span>
+                                <span class="block text-xs sm:text-[13.5px] font-extrabold text-slate-900 whitespace-nowrap">
                                     {{ formattedSelectedDate }}
                                 </span>
                             </div>
@@ -586,10 +588,10 @@ onUnmounted(() => {
                         <button
                             type="button"
                             @click="shiftDate(1)"
-                            class="w-9 h-9 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200/80 text-slate-700 hover:text-emerald-900 flex items-center justify-center transition-all cursor-pointer active:scale-95"
+                            class="w-10 h-10 rounded-full bg-gradient-to-b from-white to-slate-50 hover:from-emerald-50 hover:to-emerald-100/80 border border-slate-300 border-b-[3px] border-b-slate-400 hover:border-emerald-400 hover:border-b-emerald-600 text-slate-700 hover:text-emerald-950 flex items-center justify-center shadow-sm transition-all cursor-pointer active:translate-y-[2px] active:border-b"
                             title="Hari berikutnya"
                         >
-                            <span class="material-symbols-outlined text-[20px] block">chevron_right</span>
+                            <span class="material-symbols-outlined text-[21px] block">chevron_right</span>
                         </button>
                     </div>
 
@@ -597,7 +599,7 @@ onUnmounted(() => {
                         v-if="currentDate !== todayDate"
                         type="button"
                         @click="navigateDate(todayDate)"
-                        class="px-3.5 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-xs font-bold text-emerald-900 shadow-2xs cursor-pointer"
+                        class="px-4 py-2 rounded-full bg-gradient-to-b from-emerald-50 to-emerald-100/80 hover:from-emerald-100 hover:to-emerald-200/70 border border-emerald-300 border-b-[3px] border-b-emerald-600 text-xs font-extrabold text-emerald-950 shadow-sm cursor-pointer active:translate-y-[2px] active:border-b transition-all"
                     >
                         Hari Ini
                     </button>
