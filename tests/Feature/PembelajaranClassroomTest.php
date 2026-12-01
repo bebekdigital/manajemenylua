@@ -101,6 +101,15 @@ class PembelajaranClassroomTest extends TestCase
             $table->timestamps();
         });
 
+        Schema::create('classroom_student', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('classroom_id');
+            $table->foreignId('student_id');
+            $table->foreignId('academic_year_id');
+            $table->timestamps();
+            $table->unique(['classroom_id', 'student_id']);
+        });
+
         Schema::create('school_levels', function (Blueprint $table): void {
             $table->id();
             $table->string('name');
@@ -331,5 +340,109 @@ class PembelajaranClassroomTest extends TestCase
             ->assertSessionHas('success');
 
         $this->assertDatabaseMissing('classrooms', ['id' => $classroom->id]);
+    }
+
+    public function test_boarding_student_can_belong_to_formal_class_and_pptq_halaqah(): void
+    {
+        $formalClass = Classroom::create([
+            'academic_year_id' => $this->academicYear->id,
+            'unit' => 'SMP IT Tahfidzul Quran Ulil Albab Karanganyar',
+            'jenjang' => 'SMP',
+            'grade' => 7,
+            'name' => '7A',
+        ]);
+
+        $halaqah = Classroom::create([
+            'academic_year_id' => $this->academicYear->id,
+            'unit' => 'PPTQ Ulil Albab',
+            'jenjang' => 'SMP',
+            'grade' => 7,
+            'name' => 'Halaqah Abiyu',
+        ]);
+
+        $student = Student::create([
+            'nisn' => '0012345678',
+            'nama' => 'Ahmad Boarding',
+            'jk' => 'L',
+            'unit' => 'SMP IT Tahfidzul Quran Ulil Albab Karanganyar',
+            'jenjang' => 'SMP',
+            'program' => 'Boarding SMP',
+            'status_keaktifan' => 'Aktif',
+        ]);
+
+        // Masukkan ke kelas formal 7A
+        $this->actingAs($this->user)
+            ->post('/pembelajaran/kelas/add-students', [
+                'student_ids' => [$student->id],
+                'target_academic_year_id' => $this->academicYear->id,
+                'target_classroom_id' => $formalClass->id,
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        // Masukkan juga ke Halaqah Abiyu (PPTQ) — tidak boleh menghapus dari 7A
+        $this->actingAs($this->user)
+            ->post('/pembelajaran/kelas/add-students', [
+                'student_ids' => [$student->id],
+                'target_academic_year_id' => $this->academicYear->id,
+                'target_classroom_id' => $halaqah->id,
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('classroom_student', [
+            'student_id' => $student->id,
+            'classroom_id' => $formalClass->id,
+        ]);
+        $this->assertDatabaseHas('classroom_student', [
+            'student_id' => $student->id,
+            'classroom_id' => $halaqah->id,
+        ]);
+
+        // Formal classroom tetap terjaga di student_academic_records
+        $this->assertDatabaseHas('student_academic_records', [
+            'student_id' => $student->id,
+            'classroom_id' => $formalClass->id,
+            'unit_pesantren' => 'PPTQ Ulil Albab',
+        ]);
+
+        // Daftar Kelas hanya memuat kelas formal, Daftar Halaqah hanya memuat PPTQ
+        $this->actingAs($this->user)
+            ->get('/pembelajaran/kelas')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('scope', 'formal')
+                ->has('classrooms', 1)
+                ->where('classrooms.0.name', '7A')
+                ->has('students.0.classroom_ids', 2)
+            );
+
+        $this->actingAs($this->user)
+            ->get('/pembelajaran/halaqah')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('scope', 'halaqah')
+                ->has('classrooms', 1)
+                ->where('classrooms.0.name', 'Halaqah Abiyu')
+                ->has('students.0.classroom_ids', 2)
+            );
+
+        // Keluarkan dari Halaqah tidak menghapus keanggotaan di 7A
+        $this->actingAs($this->user)
+            ->post('/pembelajaran/kelas/remove-students', [
+                'student_ids' => [$student->id],
+                'academic_year_id' => $this->academicYear->id,
+                'classroom_id' => $halaqah->id,
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseMissing('classroom_student', [
+            'student_id' => $student->id,
+            'classroom_id' => $halaqah->id,
+        ]);
+        $this->assertDatabaseHas('classroom_student', [
+            'student_id' => $student->id,
+            'classroom_id' => $formalClass->id,
+        ]);
     }
 }

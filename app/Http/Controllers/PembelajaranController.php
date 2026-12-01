@@ -19,6 +19,27 @@ class PembelajaranController extends Controller
 {
     public function classrooms(Request $request): Response
     {
+        return $this->renderClassroomDirectory($request, 'formal');
+    }
+
+    public function halaqahs(Request $request): Response
+    {
+        return $this->renderClassroomDirectory($request, 'halaqah');
+    }
+
+    private function isPesantrenUnitName(?string $unit): bool
+    {
+        $upper = strtoupper(trim((string) $unit));
+
+        return str_contains($upper, 'PPTQ')
+            || str_contains($upper, 'PESANTREN')
+            || str_contains($upper, 'PONDOK');
+    }
+
+    private function renderClassroomDirectory(Request $request, string $scope): Response
+    {
+        $isHalaqahScope = $scope === 'halaqah';
+
         $academicYears = AcademicYear::orderByDesc('name')
             ->orderByRaw("CASE WHEN semester = 'Genap' THEN 1 ELSE 2 END")
             ->get()
@@ -31,6 +52,7 @@ class PembelajaranController extends Controller
         $classrooms = Classroom::orderBy('grade')
             ->orderBy('name')
             ->get()
+            ->filter(fn (Classroom $c) => $isHalaqahScope ? $c->isPesantrenUnit() : ! $c->isPesantrenUnit())
             ->map(fn (Classroom $c) => [
                 'id' => $c->id,
                 'name' => $c->name,
@@ -39,7 +61,8 @@ class PembelajaranController extends Controller
                 'unit' => $c->unit,
                 'capacity' => $c->capacity,
                 'academic_year_id' => $c->academic_year_id,
-            ]);
+            ])
+            ->values();
 
         // Gunakan Tahun Ajaran aktif saat ini (atau parameter ta eksplisit jika ada)
         $selectedAcademicYearId = $request->query('ta')
@@ -50,16 +73,43 @@ class PembelajaranController extends Controller
             session(['selected_academic_year_id' => $selectedAcademicYearId]);
         }
 
-        // Fetch students with their academic records for the selected TA
-        $students = Student::with(['academicRecords' => function ($query) use ($selectedAcademicYearId) {
-            $query->where('academic_year_id', $selectedAcademicYearId)
-                ->with('classroom');
-        }])
+        $hasPivotTable = Schema::hasTable('classroom_student');
+
+        $eagerLoads = [
+            'academicRecords' => function ($query) use ($selectedAcademicYearId) {
+                $query->where('academic_year_id', $selectedAcademicYearId)
+                    ->with('classroom');
+            },
+        ];
+        if ($hasPivotTable) {
+            $eagerLoads['classrooms'] = function ($query) use ($selectedAcademicYearId) {
+                $query->wherePivot('academic_year_id', $selectedAcademicYearId);
+            };
+        }
+
+        // Fetch students with their academic records & multi-classroom pivots for the selected TA
+        $students = Student::with($eagerLoads)
             ->orderBy('nama')
             ->get()
-            ->map(function (Student $s) {
+            ->map(function (Student $s) use ($hasPivotTable, $isHalaqahScope) {
                 $record = $s->academicRecords->first();
                 $classroom = $record?->classroom;
+
+                $studentClassrooms = $hasPivotTable
+                    ? $s->classrooms->values()
+                    : collect();
+
+                if ($classroom && ! $studentClassrooms->contains('id', $classroom->id)) {
+                    $studentClassrooms->prepend($classroom);
+                }
+
+                $primaryClassroom = $studentClassrooms->first(fn (Classroom $c) => ! $c->isPesantrenUnit())
+                    ?? $classroom
+                    ?? $studentClassrooms->first();
+
+                $scopeClassrooms = $studentClassrooms->filter(
+                    fn (Classroom $c) => $isHalaqahScope ? $c->isPesantrenUnit() : ! $c->isPesantrenUnit()
+                )->values();
 
                 $masterNorm = strtolower(trim((string) ($s->status_keaktifan ?: 'Aktif')));
                 $isMasterActive = $masterNorm === 'aktif';
@@ -77,16 +127,26 @@ class PembelajaranController extends Controller
                     'angkatan' => $s->angkatan,
                     'unit' => $s->unit,
                     'unit_pesantren' => $s->unit_pesantren ?? $record?->unit_pesantren,
-                    'jenjang' => $s->jenjang ?? $classroom?->jenjang,
+                    'jenjang' => $s->jenjang ?? $primaryClassroom?->jenjang,
                     'status_keaktifan' => $s->status_keaktifan ?: 'Aktif',
                     'is_active_in_ta' => $isMasterActive && $isRecordActive,
-                    'tingkat' => $classroom ? $classroom->grade : null,
-                    'kelas' => $classroom ? $classroom->name : null,
+                    'tingkat' => $record?->tingkat ?? $primaryClassroom?->grade,
+                    'kelas' => $studentClassrooms->isNotEmpty() ? $studentClassrooms->pluck('name')->join(', ') : null,
+                    'scope_kelas' => $scopeClassrooms->isNotEmpty() ? $scopeClassrooms->pluck('name')->join(', ') : null,
                     'program' => $s->program ?: ($record?->program ?? null),
                     'student_status' => $record ? $record->student_status : null,
                     'ket_tidak_aktif' => $record ? $record->ket_tidak_aktif : null,
                     'tanggal_tidak_aktif' => $record?->tanggal_tidak_aktif?->format('Y-m-d'),
-                    'classroom_id' => $record ? $record->classroom_id : null,
+                    'classroom_id' => $primaryClassroom?->id,
+                    'classroom_ids' => $studentClassrooms->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
+                    'classrooms' => $studentClassrooms->map(fn (Classroom $c) => [
+                        'id' => (int) $c->id,
+                        'name' => $c->name,
+                        'unit' => $c->unit,
+                        'jenjang' => $c->jenjang,
+                        'grade' => $c->grade,
+                        'is_pesantren' => $c->isPesantrenUnit(),
+                    ])->values()->all(),
                 ];
             });
 
@@ -94,7 +154,7 @@ class PembelajaranController extends Controller
             ? SchoolProgram::orderBy('name')->pluck('name')->toArray()
             : [];
 
-        $unitConfigs = Schema::hasTable('school_units')
+        $allUnitConfigs = Schema::hasTable('school_units')
             ? SchoolUnit::with(['levels' => fn ($q) => $q->orderBy('order')->orderBy('name')])
                 ->orderBy('name')
                 ->get()
@@ -103,7 +163,7 @@ class PembelajaranController extends Controller
                     'levels' => $u->levels->pluck('name')->values()->toArray(),
                 ])
                 ->values()
-                ->toArray()
+                ->all()
             : [
                 ['name' => 'SDIT', 'levels' => ['SD']],
                 ['name' => 'SMPIT', 'levels' => ['SMP']],
@@ -111,7 +171,25 @@ class PembelajaranController extends Controller
                 ['name' => 'PPTQ', 'levels' => ['SMP', 'SMA']],
             ];
 
+        $unitConfigs = collect($allUnitConfigs)
+            ->filter(fn (array $u) => $isHalaqahScope
+                ? $this->isPesantrenUnitName($u['name'] ?? null)
+                : ! $this->isPesantrenUnitName($u['name'] ?? null))
+            ->values()
+            ->all();
+
+        if (empty($unitConfigs)) {
+            $unitConfigs = $isHalaqahScope
+                ? [['name' => 'PPTQ Ulil Albab', 'levels' => ['SMP', 'SMA']]]
+                : [
+                    ['name' => 'SDIT', 'levels' => ['SD']],
+                    ['name' => 'SMPIT', 'levels' => ['SMP']],
+                    ['name' => 'SMAIT', 'levels' => ['SMA']],
+                ];
+        }
+
         return Inertia::render('Pembelajaran/Classrooms', [
+            'scope' => $scope,
             'classrooms' => $classrooms,
             'academicYears' => $academicYears,
             'initialAcademicYearId' => (int) $selectedAcademicYearId,
@@ -251,23 +329,59 @@ class PembelajaranController extends Controller
             return redirect()->back()->with('error', 'Tidak ada siswa berstatus Aktif yang dipilih.');
         }
 
+        $hasPivotTable = Schema::hasTable('classroom_student');
+        $targetYearId = (int) $validated['target_academic_year_id'];
+
         DB::beginTransaction();
         try {
             foreach ($activeStudents as $activeStudent) {
-                StudentAcademicRecord::updateOrCreate(
-                    [
+                if ($hasPivotTable) {
+                    DB::table('classroom_student')->insertOrIgnore([
+                        'classroom_id' => $classroom->id,
                         'student_id' => $activeStudent->id,
-                        'academic_year_id' => $validated['target_academic_year_id'],
-                    ],
-                    [
+                        'academic_year_id' => $targetYearId,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                }
+
+                $existingRecord = StudentAcademicRecord::with('classroom')
+                    ->where('student_id', $activeStudent->id)
+                    ->where('academic_year_id', $targetYearId)
+                    ->first();
+
+                if (! $existingRecord) {
+                    StudentAcademicRecord::create([
+                        'student_id' => $activeStudent->id,
+                        'academic_year_id' => $targetYearId,
                         'classroom_id' => $classroom->id,
                         'unit' => $classroom->unit,
                         'jenjang' => $classroom->jenjang,
                         'tingkat' => $classroom->grade,
+                        'unit_pesantren' => $classroom->isPesantrenUnit() ? $classroom->unit : $activeStudent->unit_pesantren,
                         'program' => $activeStudent->program ?: 'Umum',
                         'student_status' => $status,
-                    ]
-                );
+                    ]);
+                } elseif ($classroom->isPesantrenUnit() && $existingRecord->classroom && ! $existingRecord->classroom->isPesantrenUnit()) {
+                    $existingRecord->update([
+                        'unit_pesantren' => $classroom->unit,
+                        'program' => $activeStudent->program ?: ($existingRecord->program ?: 'Umum'),
+                        'student_status' => $status,
+                    ]);
+                } else {
+                    $existingRecord->update([
+                        'classroom_id' => $classroom->id,
+                        'unit' => $classroom->unit,
+                        'jenjang' => $classroom->jenjang,
+                        'tingkat' => $classroom->grade,
+                        'unit_pesantren' => $classroom->isPesantrenUnit()
+                            ? $classroom->unit
+                            : ($existingRecord->unit_pesantren ?? $activeStudent->unit_pesantren),
+                        'program' => $activeStudent->program ?: ($existingRecord->program ?: 'Umum'),
+                        'student_status' => $status,
+                    ]);
+                }
+
                 $count++;
             }
 
@@ -293,21 +407,85 @@ class PembelajaranController extends Controller
             'classroom_id' => 'nullable|integer',
         ]);
 
-        $query = StudentAcademicRecord::whereIn('student_id', $validated['student_ids'])
-            ->where('academic_year_id', $validated['academic_year_id']);
+        $academicYearId = (int) $validated['academic_year_id'];
+        $classroomId = ! empty($validated['classroom_id']) ? (int) $validated['classroom_id'] : null;
 
-        if (! empty($validated['classroom_id'])) {
-            $query->where('classroom_id', $validated['classroom_id']);
+        if (! Schema::hasTable('classroom_student')) {
+            $query = StudentAcademicRecord::whereIn('student_id', $validated['student_ids'])
+                ->where('academic_year_id', $academicYearId);
+
+            if ($classroomId) {
+                $query->where('classroom_id', $classroomId);
+            }
+
+            $count = $query->delete();
+
+            return redirect()->back()->with('success', $count.' siswa berhasil dihapus dari kelas.');
         }
 
-        $count = $query->delete();
+        $count = DB::transaction(function () use ($validated, $academicYearId, $classroomId): int {
+            $pivotQuery = DB::table('classroom_student')
+                ->whereIn('student_id', $validated['student_ids'])
+                ->where('academic_year_id', $academicYearId);
 
-        return redirect()->back()->with('success', $count.' siswa berhasil dihapus dari kelas.');
+            if ($classroomId) {
+                $pivotQuery->where('classroom_id', $classroomId);
+            }
+
+            $deleted = $pivotQuery->delete();
+
+            foreach ($validated['student_ids'] as $studentId) {
+                $record = StudentAcademicRecord::where('student_id', $studentId)
+                    ->where('academic_year_id', $academicYearId)
+                    ->first();
+
+                if (! $record) {
+                    continue;
+                }
+
+                if ($classroomId && (int) $record->classroom_id !== $classroomId) {
+                    continue;
+                }
+
+                $remainingIds = DB::table('classroom_student')
+                    ->where('student_id', $studentId)
+                    ->where('academic_year_id', $academicYearId)
+                    ->pluck('classroom_id');
+
+                if ($remainingIds->isEmpty()) {
+                    $record->update(['classroom_id' => null]);
+
+                    continue;
+                }
+
+                $remainingClassrooms = Classroom::whereIn('id', $remainingIds)->get();
+                $fallback = $remainingClassrooms->first(fn (Classroom $c) => ! $c->isPesantrenUnit())
+                    ?? $remainingClassrooms->first();
+
+                if ($fallback) {
+                    $record->update([
+                        'classroom_id' => $fallback->id,
+                        'unit' => $fallback->unit,
+                        'jenjang' => $fallback->jenjang,
+                        'tingkat' => $fallback->grade,
+                    ]);
+                } else {
+                    $record->update(['classroom_id' => null]);
+                }
+            }
+
+            return $deleted;
+        });
+
+        return redirect()->back()->with('success', $count.' siswa berhasil dikeluarkan dari kelas.');
     }
 
     public function destroyClassroom(Classroom $classroom): RedirectResponse
     {
-        if (StudentAcademicRecord::where('classroom_id', $classroom->id)->count() > 0) {
+        $hasPivotMembers = Schema::hasTable('classroom_student')
+            && DB::table('classroom_student')->where('classroom_id', $classroom->id)->exists();
+
+        if ($hasPivotMembers || StudentAcademicRecord::where('classroom_id', $classroom->id)->exists()) {
             return redirect()->back()->with('error', 'Gagal menghapus kelas karena masih ada siswa yang terdata di dalamnya.');
         }
 

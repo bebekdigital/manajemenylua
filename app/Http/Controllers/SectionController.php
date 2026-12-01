@@ -119,6 +119,14 @@ class SectionController extends Controller
                     'external' => false,
                 ],
                 [
+                    'title' => 'Daftar Halaqah',
+                    'subtitle' => 'Pengelolaan kelompok halaqah Al-Qur\'an PPTQ dan pembagian santri asrama.',
+                    'icon' => 'mosque',
+                    'href' => '/pembelajaran/halaqah',
+                    'badge' => 'PPTQ Aktif',
+                    'external' => false,
+                ],
+                [
                     'title' => 'Jurnal KBM',
                     'subtitle' => 'Catatan capaian harian hafalan Al-Qur\'an PPTQ dan kegiatan belajar.',
                     'icon' => 'auto_stories',

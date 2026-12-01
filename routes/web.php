@@ -211,8 +211,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/administration/identity-document/template/reset', [AdministrationController::class, 'resetTemplate'])->name('administration.template.reset');
     Route::get('/administration/student-photos', [AdministrationController::class, 'studentPhotos'])->name('administration.student-photos');
 
-    // Pembelajaran (Daftar Kelas & Jurnal KBM)
+    // Pembelajaran (Daftar Kelas, Daftar Halaqah & Jurnal KBM)
     Route::get('/pembelajaran/kelas', [PembelajaranController::class, 'classrooms'])->name('pembelajaran.classrooms');
+    Route::get('/pembelajaran/halaqah', [PembelajaranController::class, 'halaqahs'])->name('pembelajaran.halaqahs');
     Route::post('/pembelajaran/kelas', [PembelajaranController::class, 'storeClassroom'])->name('pembelajaran.classrooms.store');
     Route::put('/pembelajaran/kelas/{classroom}', [PembelajaranController::class, 'updateClassroom'])->name('pembelajaran.classrooms.update');
     Route::delete('/pembelajaran/kelas/{classroom}', [PembelajaranController::class, 'destroyClassroom'])->name('pembelajaran.classrooms.destroy');

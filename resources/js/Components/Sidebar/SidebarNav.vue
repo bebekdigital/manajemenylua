@@ -165,6 +165,12 @@ const canViewEmployee = computed(() => {
                         :active="currentRoute === 'pembelajaran-kelas'"
                     />
                     <SidebarMenuItem
+                        href="/pembelajaran/halaqah"
+                        icon="mosque"
+                        label="Daftar Halaqah"
+                        :active="currentRoute === 'pembelajaran-halaqah'"
+                    />
+                    <SidebarMenuItem
                         href="/pembelajaran/jurnal-kbm"
                         icon="auto_stories"
                         label="Jurnal KBM"

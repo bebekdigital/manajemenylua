@@ -10,6 +10,7 @@ use App\Models\StudentAcademicRecord;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -98,6 +99,15 @@ class JurnalKbmTest extends TestCase
             $table->string('unit_pesantren')->nullable();
             $table->string('student_status')->default('aktif');
             $table->timestamps();
+        });
+
+        Schema::create('classroom_student', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('classroom_id');
+            $table->foreignId('student_id');
+            $table->foreignId('academic_year_id');
+            $table->timestamps();
+            $table->unique(['classroom_id', 'student_id']);
         });
 
         Schema::create('pptq_hafalan_journals', function (Blueprint $table): void {
@@ -206,8 +216,21 @@ class JurnalKbmTest extends TestCase
         StudentAcademicRecord::create([
             'student_id' => $activePptq->id,
             'academic_year_id' => $this->academicYear->id,
-            'classroom_id' => $pptqClassroom->id,
+            'classroom_id' => $classroom->id,
             'student_status' => 'aktif',
+        ]);
+
+        DB::table('classroom_student')->insert([
+            [
+                'classroom_id' => $classroom->id,
+                'student_id' => $activePptq->id,
+                'academic_year_id' => $this->academicYear->id,
+            ],
+            [
+                'classroom_id' => $pptqClassroom->id,
+                'student_id' => $activePptq->id,
+                'academic_year_id' => $this->academicYear->id,
+            ],
         ]);
 
         // Siswa tidak aktif & non-PPTQ tidak boleh muncul

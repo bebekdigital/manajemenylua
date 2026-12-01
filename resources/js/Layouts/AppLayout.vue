@@ -23,6 +23,7 @@ const activeRoute = computed(() => {
     if (url.startsWith('/portal')) return 'portal';
     if (url.startsWith('/activity-logs')) return 'activity-logs';
     if (url.startsWith('/pembelajaran/jurnal-kbm')) return 'pembelajaran-jurnal';
+    if (url.startsWith('/pembelajaran/halaqah')) return 'pembelajaran-halaqah';
     if (url.startsWith('/pembelajaran')) return 'pembelajaran-kelas';
     if (url.startsWith('/kesiswaan')) return 'kesiswaan';
     if (url.startsWith('/profile')) return 'profile';
@@ -45,6 +46,7 @@ const activeRouteLabel = computed(() => {
     if (route === 'portal') return 'Pengaturan';
     if (route === 'activity-logs') return 'Log Aktivitas User';
     if (route === 'pembelajaran-jurnal') return 'Jurnal KBM';
+    if (route === 'pembelajaran-halaqah') return 'Daftar Halaqah';
     if (route === 'pembelajaran-kelas') return 'Daftar Kelas';
     if (route === 'kesiswaan') return 'Kesiswaan';
     if (route === 'profile') return 'Profil Saya';

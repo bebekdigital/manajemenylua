@@ -93,6 +93,9 @@ class ActivityLogger
         if (str_starts_with($path, '/pembelajaran/jurnal-kbm')) {
             return ['module' => 'jurnal_kbm', 'label' => 'Jurnal KBM'];
         }
+        if (str_starts_with($path, '/pembelajaran/halaqah')) {
+            return ['module' => 'pembelajaran_halaqah', 'label' => 'Daftar Halaqah'];
+        }
         if (str_starts_with($path, '/pembelajaran')) {
             return ['module' => 'pembelajaran', 'label' => 'Daftar Kelas'];
         }

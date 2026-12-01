@@ -178,6 +178,13 @@ const navItems = computed(() => {
                 external: false,
             },
             {
+                label: 'Daftar Halaqah',
+                href: '/pembelajaran/halaqah',
+                icon: 'mosque',
+                active: path.startsWith('/pembelajaran/halaqah'),
+                external: false,
+            },
+            {
                 label: 'Jurnal KBM',
                 href: '/pembelajaran/jurnal-kbm',
                 icon: 'auto_stories',

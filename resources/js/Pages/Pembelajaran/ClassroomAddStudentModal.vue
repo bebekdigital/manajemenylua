@@ -14,6 +14,10 @@ const props = defineProps({
         type: String,
         default: '',
     },
+    entityLabel: {
+        type: String,
+        default: 'Kelas',
+    },
     academicYearId: Number,
     students: {
         type: Array,
@@ -65,9 +69,16 @@ const availablePrograms = computed(() => {
     return Array.from(progs).sort((a, b) => a.localeCompare(b, 'id'));
 });
 
+function getStudentClassroomIds(student) {
+    if (Array.isArray(student?.classroom_ids) && student.classroom_ids.length > 0) {
+        return student.classroom_ids.map(Number);
+    }
+    return student?.classroom_id ? [Number(student.classroom_id)] : [];
+}
+
 const availableStudentsToSelect = computed(() => {
     return activeStudentsPool.value.filter((student) => {
-        if (student.classroom_id == props.classId) return false;
+        if (getStudentClassroomIds(student).includes(Number(props.classId))) return false;
 
         if (filterUnit.value && student.unit !== filterUnit.value) return false;
         if (filterProgram.value && student.program !== filterProgram.value) return false;
@@ -171,10 +182,10 @@ watch([filterUnit, filterProgram, filterAngkatan, filterJk, searchQuery], () => 
                         </div>
                         <div class="min-w-0">
                             <h3 class="text-base sm:text-lg font-extrabold text-slate-900 truncate">
-                                Tambah Anggota{{ classroomName ? ` — Kelas ${classroomName}` : '' }}
+                                Tambah Anggota{{ classroomName ? ` — ${entityLabel} ${classroomName}` : '' }}
                             </h3>
                             <p class="text-[11.5px] text-slate-500 mt-0.5 truncate">
-                                Pilih siswa dari database untuk dimasukkan ke kelas ini{{ classroomUnit ? ` (${classroomUnit})` : '' }}
+                                Pilih siswa dari database untuk dimasukkan ke {{ entityLabel.toLowerCase() }} ini{{ classroomUnit ? ` (${classroomUnit})` : '' }}
                             </p>
                         </div>
                     </div>
@@ -298,8 +309,22 @@ watch([filterUnit, filterProgram, filterAngkatan, filterJk, searchQuery], () => 
                                     <span v-else class="text-slate-400">-</span>
                                 </td>
                                 <td class="px-3 py-2.5 text-xs">
+                                    <div v-if="student.classrooms && student.classrooms.length > 0" class="flex flex-wrap gap-1">
+                                        <span
+                                            v-for="cls in student.classrooms"
+                                            :key="cls.id"
+                                            :class="[
+                                                'px-2 py-0.5 rounded-md border font-semibold whitespace-nowrap',
+                                                cls.is_pesantren
+                                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                                    : 'bg-slate-100 border-slate-200 text-slate-700',
+                                            ]"
+                                        >
+                                            {{ cls.name }}
+                                        </span>
+                                    </div>
                                     <span
-                                        v-if="student.kelas"
+                                        v-else-if="student.kelas"
                                         class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 font-semibold"
                                     >
                                         {{ student.kelas }}

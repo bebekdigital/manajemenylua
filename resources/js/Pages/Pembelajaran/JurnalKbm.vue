@@ -276,14 +276,22 @@ const availableClassrooms = computed(() => {
         .sort((a, b) => (a.grade - b.grade) || a.name.localeCompare(b.name, 'id', { numeric: true }));
 });
 
+function getStudentClassroomIds(student) {
+    if (Array.isArray(student?.classroom_ids) && student.classroom_ids.length > 0) {
+        return student.classroom_ids.map(Number);
+    }
+    return student?.classroom_id ? [Number(student.classroom_id)] : [];
+}
+
 function classroomStudentCount(classroomId) {
-    return unitStudents.value.filter((s) => Number(s.classroom_id) === Number(classroomId)).length;
+    const cid = Number(classroomId);
+    return unitStudents.value.filter((s) => getStudentClassroomIds(s).includes(cid)).length;
 }
 
 const classFilteredStudents = computed(() => {
     if (!classFilter.value) return unitStudents.value;
     const selectedClassroomId = Number(classFilter.value);
-    return unitStudents.value.filter((s) => Number(s.classroom_id) === selectedClassroomId);
+    return unitStudents.value.filter((s) => getStudentClassroomIds(s).includes(selectedClassroomId));
 });
 
 // KPI metrics for selectedDate (sesuai Unit & Kelas terpilih)

@@ -17,6 +17,10 @@ defineOptions({
 });
 
 const props = defineProps({
+    scope: {
+        type: String,
+        default: 'formal', // 'formal' | 'halaqah'
+    },
     classrooms: {
         type: Array,
         default: () => [],
@@ -178,6 +182,22 @@ const isDeletingClassroom = ref(false);
 // ============================================================
 // Computed Data Kelas & Anggota
 // ============================================================
+const isHalaqah = computed(() => props.scope === 'halaqah');
+const entityLabel = computed(() => (isHalaqah.value ? 'Halaqah' : 'Kelas'));
+const pageHeading = computed(() => (isHalaqah.value ? 'Daftar Halaqah' : 'Daftar Kelas'));
+
+function getStudentClassroomIds(student) {
+    if (Array.isArray(student?.classroom_ids) && student.classroom_ids.length > 0) {
+        return student.classroom_ids.map(Number);
+    }
+    return student?.classroom_id ? [Number(student.classroom_id)] : [];
+}
+
+function getOtherClassrooms(student, excludeClassId) {
+    if (!Array.isArray(student?.classrooms)) return [];
+    return student.classrooms.filter((c) => Number(c.id) !== Number(excludeClassId));
+}
+
 const selectedTaName = computed(() => {
     const ta = props.academicYears.find((t) => t.id === selectedAcademicYearId.value);
     return ta ? `${ta.name} (${ta.semester})` : 'Tahun Ajaran Aktif';
@@ -190,15 +210,16 @@ const classesInSelectedTa = computed(() => {
 const studentStatsByClassId = computed(() => {
     const map = new Map();
     props.students.forEach((s) => {
-        if (!s.classroom_id) return;
-        const cid = Number(s.classroom_id);
-        if (!map.has(cid)) {
-            map.set(cid, { total: 0, male: 0, female: 0 });
-        }
-        const entry = map.get(cid);
-        entry.total++;
-        if ((s.jk || '').toUpperCase() === 'L') entry.male++;
-        else if ((s.jk || '').toUpperCase() === 'P') entry.female++;
+        getStudentClassroomIds(s).forEach((cid) => {
+            if (!cid) return;
+            if (!map.has(cid)) {
+                map.set(cid, { total: 0, male: 0, female: 0 });
+            }
+            const entry = map.get(cid);
+            entry.total++;
+            if ((s.jk || '').toUpperCase() === 'L') entry.male++;
+            else if ((s.jk || '').toUpperCase() === 'P') entry.female++;
+        });
     });
     return map;
 });
@@ -310,7 +331,8 @@ const selectedClassroom = computed(() => {
 
 const classStudents = computed(() => {
     if (!selectedClassId.value) return [];
-    let list = props.students.filter((s) => Number(s.classroom_id) === Number(selectedClassId.value));
+    const targetId = Number(selectedClassId.value);
+    let list = props.students.filter((s) => getStudentClassroomIds(s).includes(targetId));
     if (memberSearchQuery.value.trim()) {
         const q = memberSearchQuery.value.toLowerCase().trim();
         list = list.filter(
@@ -326,7 +348,8 @@ const classStudents = computed(() => {
 
 const selectedClassTotalCount = computed(() => {
     if (!selectedClassId.value) return 0;
-    return props.students.filter((s) => Number(s.classroom_id) === Number(selectedClassId.value)).length;
+    const targetId = Number(selectedClassId.value);
+    return props.students.filter((s) => getStudentClassroomIds(s).includes(targetId)).length;
 });
 
 const isAllClassSelected = computed(() => {
@@ -461,7 +484,7 @@ function statusLabel(status) {
 
 <template>
     <div ref="pageContainerRef" class="flex-1 overflow-y-auto p-4 md:p-margin-desktop bg-white min-h-screen">
-        <Head title="Daftar Kelas - Pembelajaran" />
+        <Head :title="`${pageHeading} - Pembelajaran`" />
 
         <div class="max-w-[1440px] mx-auto">
             <!-- Floating Toast Notification -->
@@ -523,23 +546,23 @@ function statusLabel(status) {
                     class="md:hidden fixed top-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md px-4 py-3 flex items-center justify-center pt-[max(0.85rem,env(safe-area-inset-top))] transition-all shadow-2xs border-b border-slate-100"
                 >
                     <h2 class="text-base font-bold text-slate-900 tracking-tight text-center truncate">
-                        {{ viewMode === 'students' && selectedClassroom ? `Kelas ${selectedClassroom.name}` : 'Daftar Kelas' }}
+                        {{ viewMode === 'students' && selectedClassroom ? `${entityLabel} ${selectedClassroom.name}` : pageHeading }}
                     </h2>
                 </div>
             </Transition>
 
             <!-- ============================================================ -->
-            <!-- VIEW 1: DAFTAR KELAS (STYLE DATA SISWA / DATA PEGAWAI)       -->
+            <!-- VIEW 1: DAFTAR KELAS / HALAQAH                               -->
             <!-- ============================================================ -->
             <template v-if="viewMode === 'classes'">
                 <!-- Page Header (Responsive Mobile + Desktop) -->
                 <div class="mb-5 sm:mb-6 flex items-center justify-between gap-3 pt-2 md:pt-0">
                     <div class="min-w-0">
                         <h1 ref="mainTitleRef" class="text-2xl md:text-[26px] font-extrabold md:font-bold text-slate-900 tracking-tight leading-tight">
-                            Daftar Kelas
+                            {{ pageHeading }}
                         </h1>
                         <p class="text-xs sm:text-[13.5px] text-slate-500 mt-1 font-medium truncate">
-                            <strong class="text-slate-700 font-semibold">{{ filteredClasses.length }}</strong> kelas
+                            <strong class="text-slate-700 font-semibold">{{ filteredClasses.length }}</strong> {{ entityLabel.toLowerCase() }}
                             • <strong class="text-slate-700 font-semibold">{{ selectedTaName }}</strong>
                         </p>
                     </div>
@@ -550,7 +573,7 @@ function statusLabel(status) {
                         class="inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-yellow-200 font-bold text-xs sm:text-[13px] shadow-xs border border-emerald-950/30 transition-all cursor-pointer active:scale-95 shrink-0"
                     >
                         <span class="material-symbols-outlined text-[18px]">add</span>
-                        <span>Tambah Kelas</span>
+                        <span>Tambah {{ entityLabel }}</span>
                     </button>
                 </div>
 
@@ -642,7 +665,7 @@ function statusLabel(status) {
                                         ]"
                                     >
                                         <div class="flex items-center gap-1">
-                                            <span>Nama Kelas</span>
+                                            <span>Nama {{ entityLabel }}</span>
                                             <span v-if="classSortBy === 'name'" class="material-symbols-outlined text-[15px]">
                                                 {{ classSortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward' }}
                                             </span>
@@ -720,10 +743,10 @@ function statusLabel(status) {
                                             </div>
                                             <div>
                                                 <div class="text-[13.5px] font-bold text-slate-900 group-hover/link:text-emerald-800 transition-colors">
-                                                    Kelas {{ kelas.name }}
+                                                    {{ isHalaqah ? kelas.name : `Kelas ${kelas.name}` }}
                                                 </div>
                                                 <div class="text-[11.5px] text-slate-400 font-medium">
-                                                    Klik untuk kelola anggota kelas
+                                                    Klik untuk kelola anggota {{ entityLabel.toLowerCase() }}
                                                 </div>
                                             </div>
                                         </button>
@@ -845,7 +868,9 @@ function statusLabel(status) {
                                     </div>
                                     <div class="min-w-0 flex-1">
                                         <div class="flex items-center gap-1.5 flex-wrap">
-                                            <span class="text-sm font-extrabold text-slate-900 truncate">Kelas {{ kelas.name }}</span>
+                                            <span class="text-sm font-extrabold text-slate-900 truncate">
+                                                {{ isHalaqah ? kelas.name : `Kelas ${kelas.name}` }}
+                                            </span>
                                             <span :class="['px-2 py-0.5 rounded-md text-[10px] font-bold border', getUnitBadgeClass('formal')]">
                                                 {{ kelas.unit }}
                                             </span>
@@ -937,7 +962,7 @@ function statusLabel(status) {
                         <div class="min-w-0">
                             <div class="flex items-center gap-2 flex-wrap">
                                 <h1 ref="mainTitleRef" class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight truncate">
-                                    Anggota Kelas {{ selectedClassroom.name }}
+                                    Anggota {{ isHalaqah ? selectedClassroom.name : `Kelas ${selectedClassroom.name}` }}
                                 </h1>
                                 <span :class="['px-2 py-0.5 rounded-md text-[11px] font-bold border', getUnitBadgeClass('formal')]">
                                     {{ selectedClassroom.unit }}
@@ -1062,6 +1087,19 @@ function statusLabel(status) {
                                             >
                                                 {{ student.jk }}
                                             </span>
+                                            <span
+                                                v-for="other in getOtherClassrooms(student, selectedClassroom.id)"
+                                                :key="`other-${other.id}`"
+                                                :class="[
+                                                    'px-2 py-0.2 rounded-md text-[10px] font-bold border',
+                                                    other.is_pesantren
+                                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                                        : 'bg-sky-50 text-sky-800 border-sky-200',
+                                                ]"
+                                                :title="`Juga terdaftar di ${other.unit}`"
+                                            >
+                                                {{ other.is_pesantren ? `PPTQ: ${other.name}` : `Kelas: ${other.name}` }}
+                                            </span>
                                         </div>
                                         <div class="text-[11.5px] text-slate-500 font-mono mt-0.5">{{ student.nisn || 'NISN -' }}</div>
                                     </td>
@@ -1152,7 +1190,7 @@ function statusLabel(status) {
             </template>
         </div>
 
-        <!-- Modal Form Tambah / Edit Kelas -->
+        <!-- Modal Form Tambah / Edit Kelas / Halaqah -->
         <ClassroomFormModal
             :show="showClassFormModal"
             :editing="editingClassroom"
@@ -1160,16 +1198,18 @@ function statusLabel(status) {
             :academic-year-label="selectedTaName"
             :unit-configs="unitConfigs"
             :default-unit="activeUnitTab"
+            :entity-label="entityLabel"
             @close="showClassFormModal = false"
         />
 
-        <!-- Modal Tambah Anggota Kelas -->
+        <!-- Modal Tambah Anggota Kelas / Halaqah -->
         <ClassroomAddStudentModal
             v-if="showAddStudentModal"
             :show="showAddStudentModal"
             :class-id="addTargetClassroom?.id || selectedClassId"
             :classroom-name="addTargetClassroom?.name || selectedClassroom?.name || ''"
             :classroom-unit="addTargetClassroom?.unit || selectedClassroom?.unit || ''"
+            :entity-label="entityLabel"
             :academic-year-id="selectedAcademicYearId"
             :students="students"
             :programs="programs"

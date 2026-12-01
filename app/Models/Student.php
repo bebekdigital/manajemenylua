@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Services\StudentStatusService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
@@ -153,6 +154,16 @@ class Student extends Model
 
         return $this->hasOne(StudentAcademicRecord::class)
             ->where('academic_year_id', $activeYear?->id);
+    }
+
+    /**
+     * All classrooms assigned to this student across formal and pesantren units.
+     */
+    public function classrooms(): BelongsToMany
+    {
+        return $this->belongsToMany(Classroom::class, 'classroom_student')
+            ->withPivot('academic_year_id')
+            ->withTimestamps();
     }
 
     /**

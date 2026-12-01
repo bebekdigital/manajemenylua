@@ -28,14 +28,20 @@ class JurnalKbmController extends Controller
 
         $activeYear = AcademicYear::current();
         $tableReady = Schema::hasTable('pptq_hafalan_journals');
+        $hasPivotTable = Schema::hasTable('classroom_student');
 
-        // Ambil siswa aktif unit PPTQ (unit/unit_pesantren PPTQ atau program Boarding/Tahfidz)
-        $pptqStudents = Student::with(['currentRecord.classroom:id,name,grade,unit'])
+        $eagerLoads = ['currentRecord.classroom:id,name,grade,unit'];
+        if ($hasPivotTable) {
+            $eagerLoads['classrooms'] = fn ($q) => $q->wherePivot('academic_year_id', $activeYear?->id);
+        }
+
+        // Ambil siswa aktif unit PPTQ (unit/unit_pesantren PPTQ, kelas PPTQ, atau program Boarding/Tahfidz)
+        $pptqStudents = Student::with($eagerLoads)
             ->where(function ($q) {
                 $q->whereNull('status_keaktifan')
                     ->orWhereRaw("LOWER(TRIM(status_keaktifan)) = 'aktif'");
             })
-            ->where(function ($q) {
+            ->where(function ($q) use ($hasPivotTable) {
                 $q->where('unit', 'like', '%PPTQ%')
                     ->orWhere('unit_pesantren', 'like', '%PPTQ%')
                     ->orWhere('program', 'like', '%Boarding%')
@@ -43,12 +49,30 @@ class JurnalKbmController extends Controller
                     ->orWhereHas('currentRecord.classroom', function ($cq) {
                         $cq->where('unit', 'like', '%PPTQ%');
                     });
+
+                if ($hasPivotTable) {
+                    $q->orWhereHas('classrooms', function ($cq) {
+                        $cq->where('unit', 'like', '%PPTQ%');
+                    });
+                }
             })
             ->orderBy('nama')
             ->get()
-            ->map(function (Student $s) {
+            ->map(function (Student $s) use ($hasPivotTable) {
                 $record = $s->currentRecord;
                 $classroom = $record?->classroom;
+
+                $studentClassrooms = $hasPivotTable
+                    ? $s->classrooms->values()
+                    : collect();
+
+                if ($classroom && ! $studentClassrooms->contains('id', $classroom->id)) {
+                    $studentClassrooms->prepend($classroom);
+                }
+
+                $preferredClassroom = $studentClassrooms->first(fn (Classroom $c) => $c->isPesantrenUnit())
+                    ?? $classroom
+                    ?? $studentClassrooms->first();
 
                 return [
                     'id' => $s->id,
@@ -59,10 +83,11 @@ class JurnalKbmController extends Controller
                     'unit' => $s->unit,
                     'unit_pesantren' => $s->unit_pesantren,
                     'program' => $record?->program ?? $s->program,
-                    'classroom_id' => $record?->classroom_id,
-                    'classroom_unit' => $classroom?->unit,
-                    'kelas' => $classroom?->name,
-                    'tingkat' => $classroom?->grade,
+                    'classroom_id' => $preferredClassroom?->id,
+                    'classroom_ids' => $studentClassrooms->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
+                    'classroom_unit' => $preferredClassroom?->unit,
+                    'kelas' => $preferredClassroom?->name,
+                    'tingkat' => $preferredClassroom?->grade,
                 ];
             })
             ->values();
@@ -198,12 +223,23 @@ class JurnalKbmController extends Controller
         $student = Student::with('currentRecord')->findOrFail($validated['student_id']);
         $activeYear = AcademicYear::current();
 
+        $pptqClassroomId = $student->currentRecord?->classroom_id;
+        if (Schema::hasTable('classroom_student')) {
+            $pivotClassrooms = $student->classrooms()
+                ->wherePivot('academic_year_id', $activeYear?->id)
+                ->get();
+            $pptqMatch = $pivotClassrooms->first(fn (Classroom $c) => $c->isPesantrenUnit());
+            if ($pptqMatch) {
+                $pptqClassroomId = $pptqMatch->id;
+            }
+        }
+
         $hadir = (bool) $validated['hadir'];
 
         PptqHafalanJournal::create([
             'academic_year_id' => $activeYear?->id,
             'student_id' => $student->id,
-            'classroom_id' => $student->currentRecord?->classroom_id,
+            'classroom_id' => $pptqClassroomId,
             'tanggal' => $validated['tanggal'],
             'sesi' => $validated['sesi'],
             'jenis' => $hadir ? $validated['jenis'] : 'Ziyadah',
