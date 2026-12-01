@@ -63,10 +63,23 @@ class PortalController extends Controller
             }
 
             $passDefault = $user->getDefaultPassword($matchedEmp);
-            $activePos = $matchedEmp?->activePosition();
-            $resolvedRole = $user->role === 'superadmin'
-                ? 'superadmin'
-                : ($activePos?->jabatan ?: $user->role);
+            $activeRoleNames = $matchedEmp ? $matchedEmp->activeRoleNames() : [];
+            $storedRoles = is_array($user->roles) ? array_values(array_filter(array_map(fn ($r) => trim((string) $r), $user->roles))) : [];
+
+            if ($user->role === 'superadmin') {
+                $resolvedRoles = array_values(array_unique(array_merge(['superadmin'], $storedRoles)));
+                $resolvedRole = 'superadmin';
+            } elseif ($storedRoles !== []) {
+                $resolvedRoles = $storedRoles;
+                $resolvedRole = $resolvedRoles[0];
+            } elseif ($activeRoleNames !== []) {
+                $resolvedRoles = $activeRoleNames;
+                $resolvedRole = $resolvedRoles[0];
+            } else {
+                $resolvedRoles = $user->role ? [$user->role] : [];
+                $resolvedRole = $user->role;
+            }
+
             $resolvedName = trim((string) ($matchedEmp?->nama ?: $user->name));
 
             return [
@@ -75,6 +88,8 @@ class PortalController extends Controller
                 'username' => $user->username,
                 'email' => $user->email,
                 'role' => $resolvedRole,
+                'roles' => $resolvedRoles,
+                'employee_active_roles' => $activeRoleNames,
                 'is_active' => (bool) ($user->is_active ?? true),
                 'pass_default' => $passDefault,
                 'must_change_password' => (bool) $user->must_change_password,
@@ -187,6 +202,7 @@ class PortalController extends Controller
 
         $employees = $employeeModels->map(function (Employee $emp) use ($users) {
             $activePos = $emp->activePosition();
+            $activeRoleNames = $emp->activeRoleNames();
             $hasAccount = $users->contains(function ($u) use ($emp) {
                 return ($emp->nipy && ! empty($u['username']) && $u['username'] === $emp->nipy)
                     || strcasecmp($u['name'], $emp->nama) === 0
@@ -201,7 +217,8 @@ class PortalController extends Controller
                 'tanggal_lahir' => $emp->tanggal_lahir?->format('Y-m-d'),
                 'tanggal_lahir_formatted' => $emp->tanggal_lahir?->translatedFormat('d F Y') ?? '-',
                 'default_password' => $emp->tanggal_lahir ? $emp->tanggal_lahir->format('Ymd') : '12345678',
-                'jabatan' => $activePos?->jabatan ?: 'Guru',
+                'jabatan' => $activeRoleNames !== [] ? implode(', ', $activeRoleNames) : ($activePos?->jabatan ?: 'Guru'),
+                'roles' => $activeRoleNames !== [] ? $activeRoleNames : ['Guru'],
                 'unit_kerja' => $activePos?->unit_kerja ?: '-',
                 'has_account' => $hasAccount,
             ];
@@ -236,7 +253,7 @@ class PortalController extends Controller
         }
 
         $currentUser = auth()->user();
-        $isSuperadmin = ($currentUser?->role === 'superadmin');
+        $isSuperadmin = ($currentUser?->hasRole('superadmin') ?? false);
 
         $permissions = [
             'academic' => [

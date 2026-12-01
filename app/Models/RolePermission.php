@@ -217,41 +217,76 @@ class RolePermission extends Model
     }
 
     /**
+     * Resolve list of roles from either a User instance (supporting multi-role) or a role string.
+     *
+     * @return array<int, string>
+     */
+    private static function resolveRolesList(User|string|null $userOrRole): array
+    {
+        if (! $userOrRole) {
+            return [];
+        }
+
+        if ($userOrRole instanceof User) {
+            return $userOrRole->allRoles();
+        }
+
+        $role = trim((string) $userOrRole);
+
+        return $role !== '' ? [$role] : [];
+    }
+
+    /**
      * Periksa apakah user atau role memiliki hak akses pada aksi fitur tertentu.
+     * Jika user memiliki lebih dari 1 role, izin bersifat kumulatif (diizinkan bila minimal 1 role mengizinkan).
      */
     public static function canAccess(User|string|null $userOrRole, string $group, string $action = 'view'): bool
     {
-        if (! $userOrRole) {
+        $roles = self::resolveRolesList($userOrRole);
+        if ($roles === []) {
             return false;
         }
 
-        $role = $userOrRole instanceof User ? (string) $userOrRole->role : (string) $userOrRole;
-        $role = trim($role);
-
-        if (in_array(strtolower($role), ['superadmin', 'admin'])) {
-            return true;
+        foreach ($roles as $r) {
+            if (in_array(strtolower($r), ['superadmin', 'admin'], true)) {
+                return true;
+            }
         }
 
         // Petakan seluruh modul yang dikelola
         if (in_array($group, ['student', 'students', 'student_data'])) {
-            $group = 'student_data';
+            $canonicalGroup = 'student_data';
         } elseif (in_array($group, ['employee_directory', 'employee_detail_history'])) {
-            $group = 'employee_detail_history';
+            $canonicalGroup = 'employee_detail_history';
         } elseif ($group === 'employee_kepegawaian') {
-            $group = 'employee_kepegawaian';
+            $canonicalGroup = 'employee_kepegawaian';
         } elseif ($group === 'employee_positions') {
-            $group = 'employee_positions';
+            $canonicalGroup = 'employee_positions';
         } elseif ($group === 'employee_documents') {
-            $group = 'employee_documents';
+            $canonicalGroup = 'employee_documents';
         } elseif (in_array($group, ['academic', 'setting_academic', 'portal_academic'])) {
-            $group = 'setting_academic';
+            $canonicalGroup = 'setting_academic';
         } elseif (in_array($group, ['organization', 'setting_organization', 'portal_organization', 'unit_bidang'])) {
-            $group = 'setting_organization';
+            $canonicalGroup = 'setting_organization';
         } else {
             // Modul selain yang ada di matriks perizinan bertahap, izinkan secara default
             return true;
         }
 
+        foreach ($roles as $singleRole) {
+            if (self::canSingleRoleAccess($singleRole, $canonicalGroup, $action)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Periksa hak akses untuk satu nama role spesifik pada group & action yang sudah dipetakan.
+     */
+    private static function canSingleRoleAccess(string $role, string $group, string $action): bool
+    {
         // Cari konfigurasi hak akses spesifik di database
         $perm = self::where('role', $role)
             ->where('feature_group', $group)
@@ -329,15 +364,44 @@ class RolePermission extends Model
 
     /**
      * Resolve the effective Data Pegawai visibility scope (self | unit | all) for a user or role.
+     * Jika user memiliki lebih dari 1 role, diambil cakupan tertinggi (all > unit > self).
      */
     public static function getEmployeeDataScope(User|string|null $userOrRole): string
     {
-        if (! $userOrRole) {
+        $roles = self::resolveRolesList($userOrRole);
+        if ($roles === []) {
             return self::SCOPE_SELF;
         }
 
-        $role = trim($userOrRole instanceof User ? (string) $userOrRole->role : (string) $userOrRole);
+        $rank = [
+            self::SCOPE_SELF => 1,
+            self::SCOPE_UNIT => 2,
+            self::SCOPE_ALL => 3,
+        ];
 
+        $bestScope = self::SCOPE_SELF;
+        $bestRank = 0;
+
+        foreach ($roles as $singleRole) {
+            $scope = self::getSingleRoleEmployeeDataScope($singleRole);
+            $r = $rank[$scope] ?? 1;
+            if ($r > $bestRank) {
+                $bestRank = $r;
+                $bestScope = $scope;
+            }
+            if ($bestScope === self::SCOPE_ALL) {
+                return self::SCOPE_ALL;
+            }
+        }
+
+        return $bestScope;
+    }
+
+    /**
+     * Resolve Data Pegawai visibility scope for one single role name.
+     */
+    private static function getSingleRoleEmployeeDataScope(string $role): string
+    {
         if (in_array(strtolower($role), ['superadmin', 'admin'], true)) {
             return self::SCOPE_ALL;
         }

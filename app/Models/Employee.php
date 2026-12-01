@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Schema;
 
 class Employee extends Model
@@ -159,19 +160,55 @@ class Employee extends Model
     }
 
     /**
-     * Resolve the active assignment position (empty TST / still serving first).
+     * Resolve all active assignment positions (empty TST / still serving first; falls back to latest if none are open).
+     *
+     * @return Collection<int, EmployeePosition>
      */
-    public function activePosition(): ?EmployeePosition
+    public function activePositions(): Collection
     {
         $positions = $this->relationLoaded('positions')
             ? $this->positions
             : $this->positions()->get();
 
-        return $positions
+        $active = $positions
             ->filter(fn (EmployeePosition $pos): bool => empty($pos->tst_jabatan))
             ->sortByDesc('tmt_jabatan')
-            ->first()
-            ?? $positions->sortByDesc('tmt_jabatan')->first();
+            ->values();
+
+        if ($active->isNotEmpty()) {
+            return $active;
+        }
+
+        return $positions
+            ->sortByDesc('tmt_jabatan')
+            ->take(1)
+            ->values();
+    }
+
+    /**
+     * Extract all distinct active role names from active assignment positions.
+     *
+     * @return array<int, string>
+     */
+    public function activeRoleNames(): array
+    {
+        $names = [];
+        foreach ($this->activePositions() as $pos) {
+            $jabatan = trim((string) ($pos->jabatan ?? ''));
+            if ($jabatan !== '' && ! in_array($jabatan, $names, true)) {
+                $names[] = $jabatan;
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * Resolve the primary active assignment position (empty TST / still serving first).
+     */
+    public function activePosition(): ?EmployeePosition
+    {
+        return $this->activePositions()->first();
     }
 
     /**
@@ -236,12 +273,15 @@ class Employee extends Model
             })
             ->get();
 
+        $this->unsetRelation('positions');
         $activePos = $this->activePosition();
+        $activeRoles = $this->activeRoleNames();
+        $hasRolesColumn = Schema::hasColumn('users', 'roles');
         $cleanEmail = trim((string) ($this->email ?? ''));
 
         foreach ($linkedUsers as $linkedUser) {
             $updates = [
-                'jabatan' => $activePos?->jabatan,
+                'jabatan' => $activeRoles !== [] ? implode(', ', $activeRoles) : $activePos?->jabatan,
                 'unit' => $activePos?->unit_kerja,
             ];
 
@@ -271,8 +311,14 @@ class Employee extends Model
                 }
             }
 
-            if ($linkedUser->role !== 'superadmin' && ! empty($activePos?->jabatan)) {
-                $updates['role'] = $activePos->jabatan;
+            if ($linkedUser->role !== 'superadmin' && $activeRoles !== []) {
+                $updates['role'] = $activeRoles[0];
+                if ($hasRolesColumn) {
+                    $updates['roles'] = $activeRoles;
+                }
+            } elseif ($linkedUser->role === 'superadmin' && $hasRolesColumn) {
+                $existingRoles = is_array($linkedUser->roles) ? $linkedUser->roles : [];
+                $updates['roles'] = array_values(array_unique(array_merge(['superadmin'], $existingRoles)));
             }
 
             $linkedUser->update($updates);
@@ -280,10 +326,11 @@ class Employee extends Model
     }
 
     /**
-     * Synchronize linked non-superadmin user accounts with the active position.
+     * Synchronize linked non-superadmin user accounts with all active assignment positions.
      */
     public function syncLinkedUserPosition(): void
     {
+        $this->unsetRelation('positions');
         $this->syncLinkedUsers([], false);
     }
 

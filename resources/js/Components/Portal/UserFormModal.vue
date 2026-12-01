@@ -29,39 +29,81 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'success', 'reset-password']);
 
+const rolePickerValue = ref('');
+
 const form = useForm({
     name: '',
     username: '',
     password: '',
     role: 'superadmin',
+    roles: ['superadmin'],
     is_active: true,
 });
 
 const allRoleValues = computed(() => {
-    return Array.from(new Set(['superadmin', ...(props.availableRoles || [])]));
+    const merged = [
+        'superadmin',
+        ...(props.availableRoles || []),
+        ...(form.roles || []),
+    ].filter(Boolean);
+    return Array.from(new Set(merged));
 });
+
+const unselectedRoleValues = computed(() => {
+    const chosen = new Set(form.roles || []);
+    return allRoleValues.value.filter((r) => !chosen.has(r));
+});
+
+function addRole(roleName) {
+    const clean = (roleName || '').trim();
+    if (!clean) return;
+    if (!form.roles.includes(clean)) {
+        form.roles.push(clean);
+    }
+    form.role = form.roles[0] || '';
+    rolePickerValue.value = '';
+}
+
+function removeRole(roleName) {
+    if (form.roles.length <= 1) return;
+    form.roles = form.roles.filter((r) => r !== roleName);
+    form.role = form.roles[0] || '';
+}
+
+function syncFromActivePositions() {
+    const active = props.editing?.employee_active_roles || [];
+    if (active.length === 0) return;
+    const isSuper = form.roles.includes('superadmin') || props.editing?.role === 'superadmin';
+    form.roles = isSuper ? Array.from(new Set(['superadmin', ...active])) : [...active];
+    form.role = form.roles[0] || '';
+}
 
 // Watch for changes when modal opens/closes or when editing state changes
 watch(
     () => props.show,
     (isOpen) => {
         if (isOpen) {
+            rolePickerValue.value = '';
             if (props.editing) {
                 // Edit mode
                 form.name = props.editing.name;
                 form.username = props.editing.username;
-                form.role = props.editing.role;
+                const initialRoles = Array.isArray(props.editing.roles) && props.editing.roles.length > 0
+                    ? [...props.editing.roles]
+                    : (props.editing.role ? [props.editing.role] : ['Guru']);
+                form.roles = initialRoles;
+                form.role = initialRoles[0] || '';
                 form.is_active = props.editing.is_active !== undefined ? !!props.editing.is_active : true;
                 form.password = ''; // Don't show password
             } else {
                 // Create mode
                 form.reset();
                 form.is_active = true;
-                if (props.schoolRoles && props.schoolRoles.length > 0) {
-                    form.role = props.schoolRoles[0];
-                } else {
-                    form.role = 'superadmin';
-                }
+                const defaultRole = (props.schoolRoles && props.schoolRoles.length > 0)
+                    ? props.schoolRoles[0]
+                    : 'superadmin';
+                form.roles = [defaultRole];
+                form.role = defaultRole;
             }
             form.clearErrors();
             showPassword.value = false;
@@ -70,6 +112,7 @@ watch(
 );
 
 function submit() {
+    form.role = form.roles[0] || '';
     if (props.editing) {
         form.put(`/portal/users/${props.editing.id}`, {
             preserveScroll: true,
@@ -163,37 +206,74 @@ function submit() {
                             <div v-if="form.errors.username" class="text-error text-xs mt-1.5 ml-1 font-medium">{{ form.errors.username }}</div>
                         </div>
 
-                        <!-- Role -->
+                        <!-- Multi-Role / Kewenangan -->
                         <div>
-                            <label for="role" class="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-1.5">
-                                Role / Kewenangan <span class="text-error">*</span>
-                            </label>
+                            <div class="flex items-center justify-between gap-2 mb-1.5">
+                                <label for="role" class="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider">
+                                    Role / Kewenangan <span class="text-error">*</span>
+                                </label>
+                                <button
+                                    v-if="editing?.employee_active_roles?.length > 0"
+                                    type="button"
+                                    @click="syncFromActivePositions"
+                                    class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-900 cursor-pointer"
+                                    title="Samakan seluruh role dengan Penugasan Aktif pegawai"
+                                >
+                                    <span class="material-symbols-outlined text-[14px]">sync</span>
+                                    <span>Dari Penugasan Aktif ({{ editing.employee_active_roles.length }})</span>
+                                </button>
+                            </div>
+
+                            <!-- Selected Role Chips -->
+                            <div class="flex flex-wrap gap-1.5 mb-2 p-2.5 rounded-xl bg-surface-container-low/60 border border-outline-variant/60 min-h-[42px]">
+                                <span
+                                    v-for="(r, idx) in form.roles"
+                                    :key="'sel_role_' + r"
+                                    :class="[
+                                        'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold border',
+                                        r === 'superadmin'
+                                            ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                            : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                    ]"
+                                >
+                                    <span>{{ r === 'superadmin' ? 'Superadmin' : r }}</span>
+                                    <span v-if="idx === 0 && form.roles.length > 1" class="text-[9px] uppercase tracking-wider px-1 rounded bg-white/80 text-slate-600 font-semibold">Utama</span>
+                                    <button
+                                        v-if="form.roles.length > 1"
+                                        type="button"
+                                        @click="removeRole(r)"
+                                        class="ml-0.5 hover:text-rose-600 cursor-pointer leading-none flex items-center"
+                                        title="Hapus role ini"
+                                    >
+                                        <span class="material-symbols-outlined text-[14px]">close</span>
+                                    </button>
+                                </span>
+                            </div>
+
+                            <!-- Add Role Picker -->
                             <div class="relative">
                                 <select
                                     id="role"
-                                    v-model="form.role"
-                                    required
-                                    class="w-full px-3.5 py-2.5 bg-white text-sm font-medium rounded-xl border border-outline-variant focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-on-surface cursor-pointer appearance-none pr-10"
-                                    :class="{ 'border-error': form.errors.role }"
+                                    v-model="rolePickerValue"
+                                    @change="addRole(rolePickerValue)"
+                                    class="w-full px-3.5 py-2 bg-white text-xs sm:text-sm font-medium rounded-xl border border-outline-variant focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-on-surface cursor-pointer appearance-none pr-10"
+                                    :class="{ 'border-error': form.errors.role || form.errors.roles }"
                                 >
-                                    <option value="" disabled>-- Pilih Role / Kewenangan --</option>
-                                    <option v-for="role in allRoleValues" :key="'role_' + role" :value="role">
+                                    <option value="">+ Tambah Role Lain (bisa lebih dari 1)...</option>
+                                    <option v-for="role in unselectedRoleValues" :key="'role_' + role" :value="role">
                                         {{ role === 'superadmin' ? 'Superadmin' : role }}
-                                    </option>
-
-                                    <!-- Fallback jika akun lama memiliki role yang belum ada di daftar di atas -->
-                                    <option
-                                        v-if="form.role && !allRoleValues.includes(form.role)"
-                                        :value="form.role"
-                                    >
-                                        {{ form.role }}
                                     </option>
                                 </select>
                                 <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-on-surface-variant">
                                     <span class="material-symbols-outlined text-lg">arrow_drop_down</span>
                                 </div>
                             </div>
-                            <div v-if="form.errors.role" class="text-error text-xs mt-1.5 ml-1 font-medium">{{ form.errors.role }}</div>
+                            <p class="text-[10.5px] text-on-surface-variant/75 mt-1 ml-1">
+                                Hak akses akun otomatis menggabungkan izin dari seluruh role aktif yang dipilih.
+                            </p>
+                            <div v-if="form.errors.role || form.errors.roles" class="text-error text-xs mt-1.5 ml-1 font-medium">
+                                {{ form.errors.roles || form.errors.role }}
+                            </div>
                         </div>
 
                         <!-- Password -->

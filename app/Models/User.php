@@ -14,7 +14,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 
-#[Fillable(['name', 'username', 'role', 'is_active', 'email', 'password', 'must_change_password', 'nipy', 'status_kepegawaian', 'jk', 'ttl', 'unit', 'jabatan', 'no_wa', 'foto'])]
+#[Fillable(['name', 'username', 'role', 'roles', 'is_active', 'email', 'password', 'must_change_password', 'nipy', 'status_kepegawaian', 'jk', 'ttl', 'unit', 'jabatan', 'no_wa', 'foto'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -33,7 +33,69 @@ class User extends Authenticatable
             'password' => 'hashed',
             'is_active' => 'boolean',
             'must_change_password' => 'boolean',
+            'roles' => 'array',
         ];
+    }
+
+    /**
+     * Resolve all active roles assigned to this user account (supports 1, 2, or more roles).
+     *
+     * @return array<int, string>
+     */
+    public function allRoles(): array
+    {
+        $resolved = [];
+        $primaryRole = trim((string) ($this->role ?? ''));
+
+        if (strtolower($primaryRole) === 'superadmin') {
+            $resolved[] = 'superadmin';
+        }
+
+        $storedRoles = $this->roles;
+        if (is_array($storedRoles) && $storedRoles !== []) {
+            foreach ($storedRoles as $r) {
+                $clean = trim((string) $r);
+                if ($clean !== '' && ! in_array($clean, $resolved, true)) {
+                    $resolved[] = $clean;
+                }
+            }
+        } elseif (strtolower($primaryRole) !== 'superadmin') {
+            $emp = $this->employeeProfile();
+            if ($emp) {
+                foreach ($emp->activeRoleNames() as $activeRole) {
+                    if ($activeRole !== '' && ! in_array($activeRole, $resolved, true)) {
+                        $resolved[] = $activeRole;
+                    }
+                }
+            }
+        }
+
+        if ($primaryRole !== '' && ! in_array($primaryRole, $resolved, true)) {
+            if ($resolved === []) {
+                $resolved[] = $primaryRole;
+            }
+        }
+
+        return $resolved;
+    }
+
+    /**
+     * Determine whether the user holds a specific role (case-insensitive).
+     */
+    public function hasRole(string $targetRole): bool
+    {
+        $needle = strtolower(trim($targetRole));
+        if ($needle === '') {
+            return false;
+        }
+
+        foreach ($this->allRoles() as $role) {
+            if (strtolower(trim($role)) === $needle) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -41,18 +103,23 @@ class User extends Authenticatable
      */
     public function isTeacher(): bool
     {
-        $role = strtolower(trim((string) $this->role));
-        $jabatan = strtolower(trim((string) $this->jabatan));
-
-        if ($role === 'superadmin') {
+        if ($this->hasRole('superadmin')) {
             return false;
         }
 
-        return $role === 'guru'
-            || str_contains($role, 'guru')
-            || $role === 'wali kelas'
-            || str_contains($role, 'wali kelas')
-            || $jabatan === 'guru'
+        foreach ($this->allRoles() as $r) {
+            $role = strtolower(trim($r));
+            if ($role === 'guru'
+                || str_contains($role, 'guru')
+                || $role === 'wali kelas'
+                || str_contains($role, 'wali kelas')) {
+                return true;
+            }
+        }
+
+        $jabatan = strtolower(trim((string) $this->jabatan));
+
+        return $jabatan === 'guru'
             || str_contains($jabatan, 'guru')
             || $jabatan === 'wali kelas'
             || str_contains($jabatan, 'wali kelas');
@@ -197,7 +264,7 @@ class User extends Authenticatable
     public function canApprovePermitFor(Employee $employee): bool
     {
         // 1. Superadmin atau Admin selalu berhak
-        if (in_array(strtolower((string) $this->role), ['superadmin', 'admin'])) {
+        if ($this->hasRole('superadmin') || $this->hasRole('admin')) {
             return true;
         }
 
@@ -219,20 +286,31 @@ class User extends Authenticatable
         $parentNameClean = strtolower(trim($parentPosName));
         $parentDeptClean = strtolower(trim((string) $parentDeptName));
 
-        $userRole = strtolower(trim((string) $this->role));
         $userJabatan = strtolower(trim((string) $this->jabatan));
-        $userUnit = strtolower(trim((string) $this->unit));
+        $userUnits = $this->employeeUnits();
 
         $isGlobalDept = in_array($parentDeptClean, ['yayasan', 'badan pelaksana', '']);
 
-        $roleMatch = ($userRole === $parentNameClean || str_contains($userRole, $parentNameClean) ||
-                      $userJabatan === $parentNameClean || str_contains($userJabatan, $parentNameClean));
+        $roleMatch = ($userJabatan === $parentNameClean || str_contains($userJabatan, $parentNameClean));
+        if (! $roleMatch) {
+            foreach ($this->allRoles() as $r) {
+                $rClean = strtolower(trim($r));
+                if ($rClean === $parentNameClean || str_contains($rClean, $parentNameClean)) {
+                    $roleMatch = true;
+                    break;
+                }
+            }
+        }
 
-        $unitMatch = $isGlobalDept || (
-            $userUnit === $parentDeptClean ||
-            str_contains($userUnit, $parentDeptClean) ||
-            str_contains($parentDeptClean, $userUnit)
-        );
+        $unitMatch = $isGlobalDept;
+        if (! $unitMatch) {
+            foreach ($userUnits as $u) {
+                if ($u === $parentDeptClean || str_contains($u, $parentDeptClean) || str_contains($parentDeptClean, $u)) {
+                    $unitMatch = true;
+                    break;
+                }
+            }
+        }
 
         if ($roleMatch && $unitMatch) {
             return true;

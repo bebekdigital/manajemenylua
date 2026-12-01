@@ -101,8 +101,15 @@ const allTabs = [
     { id: 'aplikasi_pwa', label: 'Aplikasi (PWA)', icon: 'install_mobile' },
 ];
 
+const isAuthSuperadmin = computed(() => {
+    const authUser = page.props.auth?.user;
+    if (!authUser) return false;
+    if (authUser.role === 'superadmin') return true;
+    return Array.isArray(authUser.roles) && authUser.roles.includes('superadmin');
+});
+
 const tabs = computed(() => {
-    const isSuperadmin = page.props.auth?.user?.role === 'superadmin';
+    const isSuperadmin = isAuthSuperadmin.value;
     return allTabs.filter((t) => {
         if (t.superadminOnly) {
             return isSuperadmin;
@@ -200,6 +207,13 @@ function selectTab(id) {
 }
 
 // User Search Query & Filtering
+function getUserRoles(user) {
+    if (Array.isArray(user?.roles) && user.roles.length > 0) {
+        return user.roles;
+    }
+    return user?.role ? [user.role] : [];
+}
+
 const userSearchQuery = ref('');
 const filteredUsers = computed(() => {
     const list = props.users || [];
@@ -208,7 +222,7 @@ const filteredUsers = computed(() => {
     return list.filter((u) => {
         const nameMatch = u.name?.toLowerCase().includes(q);
         const userMatch = u.username?.toLowerCase().includes(q);
-        const roleMatch = u.role?.toLowerCase().includes(q);
+        const roleMatch = getUserRoles(u).some((r) => r.toLowerCase().includes(q));
         return nameMatch || userMatch || roleMatch;
     });
 });
@@ -912,7 +926,7 @@ onUnmounted(() => {
                 <!-- Tombol Cepat di Header -->
                 <div class="relative z-10 flex flex-wrap items-center gap-2.5 shrink-0">
                     <Link
-                        v-if="$page.props.auth?.user?.role === 'superadmin'"
+                        v-if="isAuthSuperadmin"
                         href="/activity-logs"
                         class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-900 hover:bg-emerald-800 text-yellow-200 border border-emerald-950/20 shadow-2xs transition-all cursor-pointer active:scale-95"
                         title="Pantau login & pemakaian Pemetaan PSB (7 hari terakhir)"
@@ -1538,7 +1552,7 @@ onUnmounted(() => {
 
             <!-- TAB 3: PENGGUNA (SUPERADMIN ONLY) -->
             <div v-show="activeTab === 'pengguna'" class="space-y-6">
-                <div v-if="$page.props.auth?.user?.role === 'superadmin'" class="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-7 shadow-xs">
+                <div v-if="isAuthSuperadmin" class="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-7 shadow-xs">
                     <!-- Section Header -->
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 mb-4 border-b border-slate-100">
                         <div class="min-w-0">
@@ -1660,14 +1674,18 @@ onUnmounted(() => {
                                         </td>
                                         <!-- Role -->
                                         <td class="py-3 px-2.5 text-center">
-                                            <span
-                                                class="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-bold border"
-                                                :class="u.role === 'superadmin'
-                                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                                    : 'bg-emerald-50 text-emerald-800 border-emerald-200'"
-                                            >
-                                                {{ u.role }}
-                                            </span>
+                                            <div class="flex flex-wrap items-center justify-center gap-1">
+                                                <span
+                                                    v-for="r in getUserRoles(u)"
+                                                    :key="u.id + '_role_' + r"
+                                                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-bold border"
+                                                    :class="r === 'superadmin'
+                                                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                                        : 'bg-emerald-50 text-emerald-800 border-emerald-200'"
+                                                >
+                                                    {{ r }}
+                                                </span>
+                                            </div>
                                         </td>
                                         <!-- Toggle Aktif/Tidak -->
                                         <td class="py-3 px-2.5 text-center whitespace-nowrap">
@@ -1795,14 +1813,18 @@ onUnmounted(() => {
                                     </div>
                                 </div>
 
-                                <span
-                                    class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border shrink-0"
-                                    :class="u.role === 'superadmin'
-                                        ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                        : 'bg-emerald-50 text-emerald-800 border-emerald-200'"
-                                >
-                                    {{ u.role }}
-                                </span>
+                                <div class="flex flex-wrap items-center justify-end gap-1 max-w-[50%]">
+                                    <span
+                                        v-for="r in getUserRoles(u)"
+                                        :key="u.id + '_mob_role_' + r"
+                                        class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0"
+                                        :class="r === 'superadmin'
+                                            ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                            : 'bg-emerald-50 text-emerald-800 border-emerald-200'"
+                                    >
+                                        {{ r }}
+                                    </span>
+                                </div>
                             </div>
 
                             <div class="grid grid-cols-2 gap-2 text-xs pt-1 border-t border-slate-200/60">

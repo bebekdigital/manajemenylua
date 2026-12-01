@@ -8,6 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
 class UserController extends Controller
@@ -17,7 +18,7 @@ class UserController extends Controller
      */
     public function generate(Request $request): RedirectResponse
     {
-        if (auth()->user()?->role !== 'superadmin') {
+        if (! auth()->user()?->hasRole('superadmin')) {
             abort(403, 'Hanya Superadmin yang berhak membuat akun baru.');
         }
 
@@ -62,16 +63,21 @@ class UserController extends Controller
                     ? $employee->tanggal_lahir->format('Ymd')
                     : '12345678';
 
-                // Role: diambil dari Jabatan Aktif (belum TST)
+                // Role: diambil dari seluruh Penugasan Aktif (belum TST)
                 $pos = $employee->activePosition();
-                $role = $pos?->jabatan ?: 'Guru';
+                $activeRoles = $employee->activeRoleNames();
+                if ($activeRoles === []) {
+                    $activeRoles = ['Guru'];
+                }
+                $primaryRole = $activeRoles[0];
+                $hasRolesColumn = Schema::hasColumn('users', 'roles');
 
-                $user = User::create([
+                $userData = [
                     'name' => $employee->nama,
                     'username' => $username,
                     'email' => null,
                     'password' => Hash::make($rawPassword),
-                    'role' => $role,
+                    'role' => $primaryRole,
                     'is_active' => true,
                     'must_change_password' => true,
                     'nipy' => $employee->nipy,
@@ -79,17 +85,22 @@ class UserController extends Controller
                     'jk' => $employee->jk,
                     'ttl' => $employee->ttl,
                     'unit' => $pos?->unit_kerja,
-                    'jabatan' => $pos?->jabatan,
+                    'jabatan' => implode(', ', $activeRoles),
                     'no_wa' => $employee->no_wa,
                     'foto' => $employee->foto,
-                ]);
+                ];
+                if ($hasRolesColumn) {
+                    $userData['roles'] = $activeRoles;
+                }
+
+                $user = User::create($userData);
 
                 $createdCount++;
                 $createdList[] = [
                     'nama' => $user->name,
                     'username' => $user->username,
                     'default_password' => $rawPassword,
-                    'role' => $user->role,
+                    'role' => implode(', ', $activeRoles),
                 ];
             }
         });
@@ -104,8 +115,7 @@ class UserController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
-        // Pengecekan superadmin sederhana
-        if (auth()->user()?->role !== 'superadmin') {
+        if (! auth()->user()?->hasRole('superadmin')) {
             abort(403, 'Hanya Superadmin yang berhak membuat akun baru.');
         }
 
@@ -114,7 +124,9 @@ class UserController extends Controller
             'username' => ['required', 'string', 'max:255', 'unique:users,username'],
             'email' => ['nullable', 'string', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8'],
-            'role' => ['required', 'string', 'max:100'],
+            'role' => ['required_without:roles', 'nullable', 'string', 'max:100'],
+            'roles' => ['required_without:role', 'nullable', 'array', 'min:1'],
+            'roles.*' => ['required', 'string', 'max:100'],
             'is_active' => ['nullable', 'boolean'],
         ]);
 
@@ -129,6 +141,14 @@ class UserController extends Controller
             $validated['must_change_password'] = true;
         }
 
+        $roles = $this->normalizeRolesInput($validated);
+        $validated['role'] = $roles[0];
+        if (Schema::hasColumn('users', 'roles')) {
+            $validated['roles'] = $roles;
+        } else {
+            unset($validated['roles']);
+        }
+
         User::create($validated);
 
         return back()->with('success', 'Akun pengguna berhasil dibuat.');
@@ -139,7 +159,7 @@ class UserController extends Controller
      */
     public function update(Request $request, User $user): RedirectResponse
     {
-        if (auth()->user()?->role !== 'superadmin') {
+        if (! auth()->user()?->hasRole('superadmin')) {
             abort(403, 'Hanya Superadmin yang berhak mengubah data akun.');
         }
 
@@ -148,7 +168,9 @@ class UserController extends Controller
             'username' => ['required', 'string', 'max:255', Rule::unique('users')->ignore($user->id)],
             'email' => ['nullable', 'string', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
             'password' => ['nullable', 'string', 'min:8'],
-            'role' => ['required', 'string', 'max:100'],
+            'role' => ['required_without:roles', 'nullable', 'string', 'max:100'],
+            'roles' => ['required_without:role', 'nullable', 'array', 'min:1'],
+            'roles.*' => ['required', 'string', 'max:100'],
             'is_active' => ['nullable', 'boolean'],
         ]);
 
@@ -158,9 +180,57 @@ class UserController extends Controller
             unset($validated['password']);
         }
 
+        $roles = $this->normalizeRolesInput($validated);
+        $validated['role'] = $roles[0];
+        if (Schema::hasColumn('users', 'roles')) {
+            $validated['roles'] = $roles;
+        } else {
+            unset($validated['roles']);
+        }
+
         $user->update($validated);
 
         return back()->with('success', 'Data akun berhasil diperbarui.');
+    }
+
+    /**
+     * Normalize role/roles request input into an ordered unique list of role names.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<int, string>
+     */
+    private function normalizeRolesInput(array $validated): array
+    {
+        $raw = [];
+        if (! empty($validated['roles']) && is_array($validated['roles'])) {
+            $raw = $validated['roles'];
+        }
+        if (! empty($validated['role'])) {
+            $raw[] = $validated['role'];
+        }
+
+        $clean = [];
+        $hasSuperadmin = false;
+
+        foreach ($raw as $item) {
+            $name = trim((string) $item);
+            if ($name === '') {
+                continue;
+            }
+            if (strtolower($name) === 'superadmin') {
+                $hasSuperadmin = true;
+                continue;
+            }
+            if (! in_array($name, $clean, true)) {
+                $clean[] = $name;
+            }
+        }
+
+        if ($hasSuperadmin) {
+            array_unshift($clean, 'superadmin');
+        }
+
+        return $clean !== [] ? $clean : ['Guru'];
     }
 
     /**
@@ -168,7 +238,7 @@ class UserController extends Controller
      */
     public function toggleStatus(User $user): RedirectResponse
     {
-        if (auth()->user()?->role !== 'superadmin') {
+        if (! auth()->user()?->hasRole('superadmin')) {
             abort(403, 'Hanya Superadmin yang berhak mengubah status akun.');
         }
 
@@ -189,7 +259,7 @@ class UserController extends Controller
      */
     public function resetPassword(User $user): RedirectResponse
     {
-        if (auth()->user()?->role !== 'superadmin') {
+        if (! auth()->user()?->hasRole('superadmin')) {
             abort(403, 'Hanya Superadmin yang berhak mereset password akun.');
         }
 
@@ -208,7 +278,7 @@ class UserController extends Controller
      */
     public function destroy(User $user): RedirectResponse
     {
-        if (auth()->user()?->role !== 'superadmin') {
+        if (! auth()->user()?->hasRole('superadmin')) {
             abort(403, 'Hanya Superadmin yang berhak menghapus akun.');
         }
 
