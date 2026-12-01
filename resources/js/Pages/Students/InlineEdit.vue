@@ -418,15 +418,6 @@ const tingkatFilterLabel = computed(() => {
     return `Tingkat (${selectedTingkat.value.length})`;
 });
 
-function toggleItemInArray(arrRef, item) {
-    const idx = arrRef.value.indexOf(item);
-    if (idx === -1) {
-        arrRef.value.push(item);
-    } else {
-        arrRef.value.splice(idx, 1);
-    }
-}
-
 function getCountStatus(st) {
     return students.filter(s => {
         const masterStatus = (s.status_keaktifan || 'Aktif').toLowerCase().trim();
@@ -1173,8 +1164,8 @@ function groupSpan(groupKey) {
                                 <div class="flex items-center gap-2 min-w-0">
                                     <input
                                         type="checkbox"
-                                        :checked="selectedUnits.includes(u)"
-                                        @change="toggleItemInArray(selectedUnits, u)"
+                                        v-model="selectedUnits"
+                                        :value="u"
                                         class="w-3.5 h-3.5 rounded accent-emerald-700 cursor-pointer"
                                     />
                                     <span class="truncate">{{ u }}</span>
@@ -1220,8 +1211,8 @@ function groupSpan(groupKey) {
                                 <div class="flex items-center gap-2">
                                     <input
                                         type="checkbox"
-                                        :checked="selectedTingkat.includes(tk)"
-                                        @change="toggleItemInArray(selectedTingkat, tk)"
+                                        v-model="selectedTingkat"
+                                        :value="tk"
                                         class="w-3.5 h-3.5 rounded accent-emerald-700 cursor-pointer"
                                     />
                                     <span>Tingkat {{ tk }}</span>
@@ -1267,8 +1258,8 @@ function groupSpan(groupKey) {
                                 <div class="flex items-center gap-2">
                                     <input
                                         type="checkbox"
-                                        :checked="selectedStatus.includes(st)"
-                                        @change="toggleItemInArray(selectedStatus, st)"
+                                        v-model="selectedStatus"
+                                        :value="st"
                                         class="w-3.5 h-3.5 rounded accent-emerald-700 cursor-pointer"
                                     />
                                     <span>{{ st }}</span>
