@@ -79,6 +79,17 @@ const levelOptions = computed(() => {
     return ['PAUD', 'TK', 'SD', 'SMP', 'SMA'];
 });
 
+// 4b. Saran nilai Diterima di Tingkat (mempertahankan data yang sudah ada di DB)
+const diterimaTingkatOptions = computed(() => {
+    const set = new Set(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', 'VII', 'VIII', 'IX']);
+    students.forEach(s => {
+        if (s.diterima_di_jenjang && String(s.diterima_di_jenjang).trim()) {
+            set.add(String(s.diterima_di_jenjang).trim());
+        }
+    });
+    return Array.from(set);
+});
+
 // 5. Pilihan Angkatan
 const angkatanOptions = computed(() => {
     const set = new Set();
@@ -194,6 +205,7 @@ const columns = computed(() => ({
             width: 'w-48'
         },
         { key: 'jenjang', label: 'Jenjang', type: 'select', options: levelOptions.value, width: 'w-28' },
+        { key: 'tingkat', label: 'Tingkat', type: 'number', width: 'w-20' },
     ],
     alamat: [
         { key: 'jalan', label: 'Jalan', type: 'text', width: 'w-48' },
@@ -242,7 +254,14 @@ const columns = computed(() => ({
         { key: 'npsn', label: 'NPSN', type: 'text', width: 'w-32' },
         { key: 'status_keluarga', label: 'Status Keluarga', type: 'select', options: statusKeluargaOptions, width: 'w-36' },
         { key: 'anak_ke', label: 'Anak Ke', type: 'number', width: 'w-24' },
-        { key: 'diterima_di_jenjang', label: 'Diterima di Jenjang', type: 'select', options: levelOptions.value, width: 'w-40' },
+        {
+            key: 'diterima_di_jenjang',
+            label: 'Diterima di Tingkat',
+            type: 'text',
+            placeholder: 'cth. 7 / VII',
+            datalist: 'diterima-tingkat-options',
+            width: 'w-40',
+        },
         { key: 'tanggal_diterima', label: 'Tgl Diterima', type: 'date', width: 'w-36' },
         { key: 'info_psb', label: 'Sumber Info PSB', type: 'select', options: infoPsbOptions, width: 'w-44' },
     ],
@@ -275,8 +294,10 @@ const columns = computed(() => ({
     ],
 }));
 
-// All flat columns (for bulk edit dropdown)
-const allColumns = computed(() => Object.values(columns.value).flat());
+// All flat columns in active mode (for bulk edit lookup)
+const allColumns = computed(() =>
+    visibleGroups.value.flatMap(g => columns.value[g.key] || [])
+);
 
 // ============================================================
 // Data Mode: 'statis' (Master Data) vs 'dinamis' (Riwayat Semester)
@@ -1072,7 +1093,8 @@ function groupSpan(groupKey) {
                                 v-else
                                 v-model="bulkValue"
                                 type="text"
-                                placeholder="Masukkan nilai baru..."
+                                :list="bulkColumn?.datalist || undefined"
+                                :placeholder="bulkColumn?.placeholder || 'Masukkan nilai baru...'"
                                 class="w-full px-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-emerald-700 focus:border-emerald-700 shadow-2xs transition-all"
                             />
                         </div>
@@ -1490,6 +1512,8 @@ function groupSpan(groupKey) {
                                                 v-else
                                                 type="text"
                                                 v-model="student[col.key]"
+                                                :list="col.datalist || undefined"
+                                                :placeholder="col.placeholder || ''"
                                                 :class="['w-full px-2 py-1 text-[11.5px] border border-slate-200 rounded-lg focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 outline-none transition-colors bg-white', col.width]"
                                             />
                                         </td>
@@ -1542,6 +1566,10 @@ function groupSpan(groupKey) {
                     </div>
                 </div>
             </div>
+
+            <datalist id="diterima-tingkat-options">
+                <option v-for="opt in diterimaTingkatOptions" :key="opt" :value="opt" />
+            </datalist>
         </div>
     </div>
 </template>

@@ -379,7 +379,7 @@ function hasActiveUnit(row) {
                     <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.npsn || '-' }}</p>
                 </div>
                 <div>
-                    <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Diterima di Jenjang / Kelas</label>
+                    <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Diterima di Tingkat</label>
                     <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.diterima_di_jenjang || '-' }}</p>
                 </div>
                 <div>
@@ -694,15 +694,15 @@ function hasActiveUnit(row) {
                         />
                     </div>
 
-                    <!-- Diterima di Jenjang / Kelas -->
+                    <!-- Diterima di Tingkat -->
                     <div>
                         <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                            Diterima di Jenjang / Kelas
+                            Diterima di Tingkat
                         </label>
                         <input
                             v-model="form.diterima_di_jenjang"
                             type="text"
-                            placeholder="cth. SDIT / Kelas 1"
+                            placeholder="cth. 7 / VII"
                             class="w-full px-3.5 py-2 rounded-xl border border-slate-200/90 text-xs sm:text-sm font-semibold text-slate-800 placeholder-slate-400 bg-white shadow-2xs focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
                         />
                     </div>

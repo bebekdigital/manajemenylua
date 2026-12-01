@@ -842,15 +842,15 @@ class StudentController extends Controller
             abort(403, 'Anda tidak memiliki hak akses untuk mengubah data siswa.');
         }
 
-        if ($request->has('academic_year_id') && $request->filled('academic_year_id')) {
+        if ($request->filled('academic_year_id')) {
             $selectedYearId = (int) $request->query('academic_year_id');
             session(['selected_academic_year_id' => $selectedYearId]);
         } else {
-            $selectedYearId = session('selected_academic_year_id') ?? AcademicYear::current()?->id;
+            $selectedYearId = AcademicYear::current()?->id ?? session('selected_academic_year_id');
         }
 
         $allAcademicYears = AcademicYear::orderByDesc('start_date')
-            ->orderByRaw("FIELD(semester, 'Genap', 'Ganjil')")
+            ->orderByRaw("CASE WHEN semester = 'Genap' THEN 1 ELSE 2 END")
             ->get();
 
         $currentYear = AcademicYear::current();
@@ -904,7 +904,7 @@ class StudentController extends Controller
                     'unit_pesantren' => $student->unit_pesantren ?? $record?->unit_pesantren,
                     'program' => $student->program ?? $record?->program,
                     'jenjang' => $student->jenjang ?? $record?->jenjang ?? 'SMP',
-                    'tingkat' => $record?->tingkat,
+                    'tingkat' => $record?->tingkat ?? $record?->classroom?->grade,
                     'kelas' => $record?->classroom?->name,
                     'student_status' => $record?->student_status ?: 'Aktif',
                     'ket_tidak_aktif' => $record?->ket_tidak_aktif,
