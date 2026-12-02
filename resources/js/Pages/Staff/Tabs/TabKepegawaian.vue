@@ -127,7 +127,7 @@ function submitRiwayatModal() {
         jenjang_kepegawaian: riwayatModalForm.jenjang_kepegawaian,
         no_sk: riwayatModalForm.no_sk,
         tmt_kenaikan_jenjang: riwayatModalForm.tmt_kenaikan_jenjang,
-        tst_kenaikan_jenjang: riwayatModalForm.tst_kenaikan_jenjang,
+        tst_kenaikan_jenjang: riwayatModalForm.tst_kenaikan_jenjang || null,
     }, {
         preserveScroll: true,
         only: ['employee', 'flash'],
@@ -142,6 +142,32 @@ function submitRiwayatModal() {
             isSavingRiwayat.value = false;
             showToast('error', page.props.flash?.error || 'Gagal menyimpan riwayat jenjang kepegawaian.');
         }
+    });
+}
+
+function clearRiwayatTst(record) {
+    if (!props.canUpdateKepegawaian || !record?.id || isSavingRiwayat.value) {
+        return;
+    }
+
+    isSavingRiwayat.value = true;
+    router.post(`/staff/${props.employee.id}/records`, {
+        id: record.id,
+        jenjang_kepegawaian: record.jenjang_kepegawaian || '',
+        no_sk: record.no_sk || '',
+        tmt_kenaikan_jenjang: record.tmt_kenaikan_jenjang || '',
+        tst_kenaikan_jenjang: null,
+    }, {
+        preserveScroll: true,
+        only: ['employee', 'flash'],
+        onSuccess: () => {
+            isSavingRiwayat.value = false;
+            showToast('success', 'TST Kenaikan Jenjang berhasil dikosongkan.');
+        },
+        onError: () => {
+            isSavingRiwayat.value = false;
+            showToast('error', page.props.flash?.error || 'Gagal mengosongkan TST Kenaikan Jenjang.');
+        },
     });
 }
 
@@ -340,7 +366,25 @@ function deleteRiwayatRecord(idxOrItem) {
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">TST Pengangkatan</label>
+                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider">TST Pengangkatan</label>
+                        <button
+                            v-if="form.tst_pengangkatan"
+                            type="button"
+                            @click="form.tst_pengangkatan = ''"
+                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10.5px] font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer"
+                            title="Kosongkan tanggal selesai tugas"
+                        >
+                            <span class="material-symbols-outlined text-[13px]">close</span>
+                            <span>Kosongkan</span>
+                        </button>
+                        <span
+                            v-else
+                            class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        >
+                            Aktif / Tetap
+                        </span>
+                    </div>
                     <input
                         v-model="form.tst_pengangkatan"
                         type="date"
@@ -516,7 +560,20 @@ function deleteRiwayatRecord(idxOrItem) {
                                     {{ record.formatted_tmt_kenaikan_jenjang || formatTanggalIndo(record.tmt_kenaikan_jenjang) || '-' }}
                                 </td>
                                 <td class="px-4 py-3 text-slate-700">
-                                    {{ record.formatted_tst_kenaikan_jenjang || record.formatted_tst_jenjang || formatTanggalIndo(record.tst_kenaikan_jenjang || record.tst_jenjang) || 'Sekarang / Tetap' }}
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <span>{{ record.formatted_tst_kenaikan_jenjang || record.formatted_tst_jenjang || formatTanggalIndo(record.tst_kenaikan_jenjang || record.tst_jenjang) || 'Sekarang / Tetap' }}</span>
+                                        <button
+                                            v-if="isManagingRiwayat && canUpdateKepegawaian && record.id && (record.tst_kenaikan_jenjang || record.tst_jenjang)"
+                                            type="button"
+                                            @click="clearRiwayatTst(record)"
+                                            :disabled="isSavingRiwayat"
+                                            class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer disabled:opacity-50"
+                                            title="Kosongkan TST agar kembali berstatus Aktif / Tetap"
+                                        >
+                                            <span class="material-symbols-outlined text-[12px]">close</span>
+                                            <span>Kosongkan</span>
+                                        </button>
+                                    </div>
                                 </td>
                                 <td class="px-4 py-3">
                                     <span
@@ -625,9 +682,21 @@ function deleteRiwayatRecord(idxOrItem) {
                                 </div>
                                 <div>
                                     <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">TST Kenaikan Jenjang</label>
-                                    <p class="text-sm font-semibold text-slate-900 mt-0.5">
-                                        {{ record.formatted_tst_kenaikan_jenjang || record.formatted_tst_jenjang || formatTanggalIndo(record.tst_kenaikan_jenjang || record.tst_jenjang) || 'Sekarang / Tetap' }}
-                                    </p>
+                                    <div class="mt-0.5 flex flex-wrap items-center gap-1.5">
+                                        <p class="text-sm font-semibold text-slate-900">
+                                            {{ record.formatted_tst_kenaikan_jenjang || record.formatted_tst_jenjang || formatTanggalIndo(record.tst_kenaikan_jenjang || record.tst_jenjang) || 'Sekarang / Tetap' }}
+                                        </p>
+                                        <button
+                                            v-if="isManagingRiwayat && canUpdateKepegawaian && record.id && (record.tst_kenaikan_jenjang || record.tst_jenjang)"
+                                            type="button"
+                                            @click="clearRiwayatTst(record)"
+                                            :disabled="isSavingRiwayat"
+                                            class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer disabled:opacity-50"
+                                        >
+                                            <span class="material-symbols-outlined text-[12px]">close</span>
+                                            <span>Kosongkan</span>
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                             <div v-if="record.document" class="pt-1">
@@ -757,9 +826,27 @@ function deleteRiwayatRecord(idxOrItem) {
                                     />
                                 </div>
                                 <div>
-                                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                                        TST Kenaikan Jenjang
-                                    </label>
+                                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                                            TST Kenaikan Jenjang
+                                        </label>
+                                        <button
+                                            v-if="riwayatModalForm.tst_kenaikan_jenjang"
+                                            type="button"
+                                            @click="riwayatModalForm.tst_kenaikan_jenjang = ''"
+                                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10.5px] font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer"
+                                            title="Kosongkan TST jika masih aktif / tetap"
+                                        >
+                                            <span class="material-symbols-outlined text-[13px]">close</span>
+                                            <span>Kosongkan</span>
+                                        </button>
+                                        <span
+                                            v-else
+                                            class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                        >
+                                            Aktif / Tetap
+                                        </span>
+                                    </div>
                                     <input
                                         v-model="riwayatModalForm.tst_kenaikan_jenjang"
                                         type="date"

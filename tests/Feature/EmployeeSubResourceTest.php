@@ -57,6 +57,7 @@ class EmployeeSubResourceTest extends TestCase
             'unit_kerja' => 'SDIT Ulil Albab',
             'jabatan' => 'Kepala Sekolah',
             'tmt_jabatan' => '2024-01-01',
+            'tst_jabatan' => '2025-12-31',
         ]);
 
         $updateResponse->assertRedirect();
@@ -64,6 +65,18 @@ class EmployeeSubResourceTest extends TestCase
             'id' => $pos->id,
             'jabatan' => 'Kepala Sekolah',
         ]);
+
+        // 3. Clear TST back to null
+        $clearResponse = $this->actingAs($this->user)->post("/staff/{$this->employee->id}/positions", [
+            'id' => $pos->id,
+            'unit_kerja' => 'SDIT Ulil Albab',
+            'jabatan' => 'Kepala Sekolah',
+            'tmt_jabatan' => '2024-01-01',
+            'tst_jabatan' => null,
+        ]);
+
+        $clearResponse->assertRedirect();
+        $this->assertNull($pos->fresh()->tst_jabatan);
     }
 
     public function test_can_delete_position(): void
@@ -103,6 +116,7 @@ class EmployeeSubResourceTest extends TestCase
             'id' => $rec->id,
             'jenjang_kepegawaian' => 'PJT',
             'tmt_kenaikan_jenjang' => '2025-01-01',
+            'tst_kenaikan_jenjang' => '2026-06-30',
         ]);
 
         $updateResponse->assertRedirect();
@@ -110,6 +124,17 @@ class EmployeeSubResourceTest extends TestCase
             'id' => $rec->id,
             'jenjang_kepegawaian' => 'PJT',
         ]);
+
+        // Clear TST back to null
+        $clearResponse = $this->actingAs($this->user)->post("/staff/{$this->employee->id}/records", [
+            'id' => $rec->id,
+            'jenjang_kepegawaian' => 'PJT',
+            'tmt_kenaikan_jenjang' => '2025-01-01',
+            'tst_kenaikan_jenjang' => null,
+        ]);
+
+        $clearResponse->assertRedirect();
+        $this->assertNull($rec->fresh()->tst_kenaikan_jenjang);
     }
 
     public function test_can_delete_record(): void

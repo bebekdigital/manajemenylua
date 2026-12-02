@@ -636,7 +636,7 @@ class EmployeeController extends Controller
                         'jabatan' => $validated['jabatan'] ?? null,
                         'jenis_kepegawaian' => $validated['jenis_kepegawaian'] ?? null,
                         'tmt_jabatan' => $validated['tmt_jabatan'] ?? $latestPos->tmt_jabatan,
-                        'tst_jabatan' => $validated['tst_jabatan'] ?? $latestPos->tst_jabatan,
+                        'tst_jabatan' => array_key_exists('tst_jabatan', $validated) ? $validated['tst_jabatan'] : $latestPos->tst_jabatan,
                     ]);
                 } else {
                     $employee->positions()->create([
@@ -692,10 +692,11 @@ class EmployeeController extends Controller
             } elseif (! empty($validated['jenjang_kepegawaian']) || ! empty($validated['tmt_kenaikan_jenjang'])) {
                 $latestRec = $employee->records()->latest('tmt_kenaikan_jenjang')->first();
                 if ($latestRec) {
+                    $hasTstJenjangKey = array_key_exists('tst_kenaikan_jenjang', $validated) || array_key_exists('tst_jenjang', $validated);
                     $latestRec->update([
                         'jenjang_kepegawaian' => $validated['jenjang_kepegawaian'] ?? null,
                         'tmt_kenaikan_jenjang' => $validated['tmt_kenaikan_jenjang'] ?? $latestRec->tmt_kenaikan_jenjang,
-                        'tst_kenaikan_jenjang' => $tstJenjangVal ?? $latestRec->tst_kenaikan_jenjang,
+                        'tst_kenaikan_jenjang' => $hasTstJenjangKey ? $tstJenjangVal : $latestRec->tst_kenaikan_jenjang,
                     ]);
                 } else {
                     $employee->records()->create([
@@ -923,12 +924,21 @@ class EmployeeController extends Controller
             return back()->with('error', 'Unit Kerja atau Nama Jabatan wajib diisi.');
         }
 
+        $positionData = [
+            'unit_kerja' => $validated['unit_kerja'] ?? null,
+            'jabatan' => $validated['jabatan'] ?? null,
+            'jenis_kepegawaian' => $validated['jenis_kepegawaian'] ?? null,
+            'no_sk' => $validated['no_sk'] ?? null,
+            'tmt_jabatan' => $validated['tmt_jabatan'] ?? null,
+            'tst_jabatan' => ! empty($validated['tst_jabatan']) ? $validated['tst_jabatan'] : null,
+        ];
+
         if (! empty($validated['id'])) {
             $pos = $employee->positions()->findOrFail($validated['id']);
-            $pos->update($validated);
+            $pos->update($positionData);
             $msg = 'Riwayat penugasan & jabatan berhasil diperbarui.';
         } else {
-            $employee->positions()->create($validated);
+            $employee->positions()->create($positionData);
             $msg = 'Riwayat penugasan & jabatan berhasil ditambahkan.';
         }
 
@@ -978,12 +988,19 @@ class EmployeeController extends Controller
             return back()->with('error', 'Jenjang kepegawaian atau TMT Kenaikan Jenjang wajib diisi.');
         }
 
+        $recordData = [
+            'jenjang_kepegawaian' => $validated['jenjang_kepegawaian'] ?? null,
+            'no_sk' => $validated['no_sk'] ?? null,
+            'tmt_kenaikan_jenjang' => $validated['tmt_kenaikan_jenjang'] ?? null,
+            'tst_kenaikan_jenjang' => ! empty($validated['tst_kenaikan_jenjang']) ? $validated['tst_kenaikan_jenjang'] : null,
+        ];
+
         if (! empty($validated['id'])) {
             $rec = $employee->records()->findOrFail($validated['id']);
-            $rec->update($validated);
+            $rec->update($recordData);
             $msg = 'Riwayat jenjang kepegawaian berhasil diperbarui.';
         } else {
-            $employee->records()->create($validated);
+            $employee->records()->create($recordData);
             $msg = 'Riwayat jenjang kepegawaian berhasil ditambahkan.';
         }
 

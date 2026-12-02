@@ -166,7 +166,7 @@ function submitJabatanModal() {
         jenis_kepegawaian: jabatanModalForm.jenis_kepegawaian,
         no_sk: jabatanModalForm.no_sk,
         tmt_jabatan: jabatanModalForm.tmt_jabatan,
-        tst_jabatan: jabatanModalForm.tst_jabatan,
+        tst_jabatan: jabatanModalForm.tst_jabatan || null,
     }, {
         preserveScroll: true,
         only: ['employee', 'flash'],
@@ -181,6 +181,34 @@ function submitJabatanModal() {
             isSavingJabatan.value = false;
             showToast('error', page.props.flash?.error || 'Gagal menyimpan riwayat penugasan & jabatan.');
         }
+    });
+}
+
+function clearJabatanTst(pos) {
+    if (!props.canUpdatePenugasan || !pos?.id || isSavingJabatan.value) {
+        return;
+    }
+
+    isSavingJabatan.value = true;
+    router.post(`/staff/${props.employee.id}/positions`, {
+        id: pos.id,
+        unit_kerja: pos.unit_kerja || '',
+        jabatan: pos.jabatan || '',
+        jenis_kepegawaian: pos.jenis_kepegawaian || '',
+        no_sk: pos.no_sk || '',
+        tmt_jabatan: pos.tmt_jabatan || '',
+        tst_jabatan: null,
+    }, {
+        preserveScroll: true,
+        only: ['employee', 'flash'],
+        onSuccess: () => {
+            isSavingJabatan.value = false;
+            showToast('success', 'TST Jabatan berhasil dikosongkan.');
+        },
+        onError: () => {
+            isSavingJabatan.value = false;
+            showToast('error', page.props.flash?.error || 'Gagal mengosongkan TST Jabatan.');
+        },
     });
 }
 
@@ -357,7 +385,20 @@ function deleteJabatanRecord(idxOrItem) {
                                     {{ pos.formatted_tmt_jabatan || formatTanggalIndo(pos.tmt_jabatan) || '-' }}
                                 </td>
                                 <td class="px-4 py-3.5 text-slate-700">
-                                    {{ pos.formatted_tst_jabatan || formatTanggalIndo(pos.tst_jabatan) || 'Sekarang / Aktif' }}
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <span>{{ pos.formatted_tst_jabatan || formatTanggalIndo(pos.tst_jabatan) || 'Sekarang / Aktif' }}</span>
+                                        <button
+                                            v-if="isManagingJabatan && canUpdatePenugasan && pos.id && pos.tst_jabatan"
+                                            type="button"
+                                            @click="clearJabatanTst(pos)"
+                                            :disabled="isSavingJabatan"
+                                            class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer disabled:opacity-50"
+                                            title="Kosongkan TST agar kembali berstatus Aktif / Menjabat"
+                                        >
+                                            <span class="material-symbols-outlined text-[12px]">close</span>
+                                            <span>Kosongkan</span>
+                                        </button>
+                                    </div>
                                 </td>
                                 <td class="px-4 py-3.5">
                                     <span
@@ -478,9 +519,21 @@ function deleteJabatanRecord(idxOrItem) {
                                 </div>
                                 <div>
                                     <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">TST Jabatan</label>
-                                    <p class="text-xs sm:text-sm font-semibold text-slate-800 mt-0.5">
-                                        {{ pos.formatted_tst_jabatan || formatTanggalIndo(pos.tst_jabatan) || 'Sekarang / Aktif' }}
-                                    </p>
+                                    <div class="mt-0.5 flex flex-wrap items-center gap-1.5">
+                                        <p class="text-xs sm:text-sm font-semibold text-slate-800">
+                                            {{ pos.formatted_tst_jabatan || formatTanggalIndo(pos.tst_jabatan) || 'Sekarang / Aktif' }}
+                                        </p>
+                                        <button
+                                            v-if="isManagingJabatan && canUpdatePenugasan && pos.id && pos.tst_jabatan"
+                                            type="button"
+                                            @click="clearJabatanTst(pos)"
+                                            :disabled="isSavingJabatan"
+                                            class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer disabled:opacity-50"
+                                        >
+                                            <span class="material-symbols-outlined text-[12px]">close</span>
+                                            <span>Kosongkan</span>
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
 
@@ -672,9 +725,27 @@ function deleteJabatanRecord(idxOrItem) {
                                     />
                                 </div>
                                 <div>
-                                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                                        TST Jabatan
-                                    </label>
+                                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                                            TST Jabatan
+                                        </label>
+                                        <button
+                                            v-if="jabatanModalForm.tst_jabatan"
+                                            type="button"
+                                            @click="jabatanModalForm.tst_jabatan = ''"
+                                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10.5px] font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer"
+                                            title="Kosongkan TST jika masih aktif menjabat"
+                                        >
+                                            <span class="material-symbols-outlined text-[13px]">close</span>
+                                            <span>Kosongkan</span>
+                                        </button>
+                                        <span
+                                            v-else
+                                            class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                        >
+                                            Aktif / Menjabat
+                                        </span>
+                                    </div>
                                     <input
                                         v-model="jabatanModalForm.tst_jabatan"
                                         type="date"
