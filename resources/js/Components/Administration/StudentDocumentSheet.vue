@@ -1,5 +1,8 @@
 <script setup>
 import { computed } from 'vue';
+import { formatIdentityTitleCase } from '@/Utils/identityTextFormatter';
+
+const fmtId = formatIdentityTitleCase;
 
 const props = defineProps({
     student: {
@@ -204,37 +207,37 @@ const signatoryDate = computed(() => {
                             <td class="py-1 row-number"></td>
                             <td class="w-56">Tempat, Tanggal Lahir</td>
                             <td class="w-4 text-center">:</td>
-                            <td class="py-1">{{ student?.tempat_lahir || '-' }}, {{ student?.tanggal_lahir || student?.ttl || '-' }}</td>
+                            <td class="py-1">{{ fmtId(student?.tempat_lahir) }}, {{ fmtId(student?.tanggal_lahir || student?.ttl) }}</td>
                         </tr>
                         <tr class="numbered-row" v-if="template?.options?.identity_visibility?.jenis_kelamin ?? true">
                             <td class="py-1 row-number"></td>
                             <td class="w-56">Jenis Kelamin</td>
                             <td class="w-4 text-center">:</td>
-                            <td class="py-1">{{ student?.jk || '-' }}</td>
+                            <td class="py-1">{{ fmtId(student?.jk) }}</td>
                         </tr>
                         <tr class="numbered-row" v-if="template?.options?.identity_visibility?.agama ?? true">
                             <td class="py-1 row-number"></td>
                             <td class="w-56">Agama</td>
                             <td class="w-4 text-center">:</td>
-                            <td class="py-1">{{ student?.agama || '-' }}</td>
+                            <td class="py-1">{{ fmtId(student?.agama) }}</td>
                         </tr>
                         <tr class="numbered-row" v-if="template?.options?.identity_visibility?.status_keluarga ?? true">
                             <td class="py-1 row-number"></td>
                             <td class="w-56">Status dalam Keluarga</td>
                             <td class="w-4 text-center">:</td>
-                            <td class="py-1">{{ student?.status_keluarga || '-' }}</td>
+                            <td class="py-1">{{ fmtId(student?.status_keluarga) }}</td>
                         </tr>
                         <tr class="numbered-row" v-if="template?.options?.identity_visibility?.anak_ke ?? true">
                             <td class="py-1 row-number"></td>
                             <td class="w-56">Anak ke</td>
                             <td class="w-4 text-center">:</td>
-                            <td class="py-1">{{ student?.anak_ke || '-' }}</td>
+                            <td class="py-1">{{ fmtId(student?.anak_ke) }}</td>
                         </tr>
                         <tr class="numbered-row" v-if="template?.options?.identity_visibility?.alamat_peserta ?? true">
                             <td class="py-1 row-number"></td>
                             <td class="w-56">Alamat Peserta Didik</td>
                             <td class="w-4 text-center">:</td>
-                            <td class="py-1">{{ student?.alamat || '-' }}</td>
+                            <td class="py-1">{{ fmtId(student?.alamat) }}</td>
                         </tr>
                         <tr class="numbered-row" v-if="template?.options?.identity_visibility?.nomor_telepon ?? true">
                             <td class="py-1 row-number"></td>
@@ -246,7 +249,7 @@ const signatoryDate = computed(() => {
                             <td class="py-1 row-number"></td>
                             <td class="w-56">Sekolah Asal</td>
                             <td class="w-4 text-center">:</td>
-                            <td class="py-1">{{ student?.sekolah_asal || '-' }}</td>
+                            <td class="py-1">{{ fmtId(student?.sekolah_asal) }}</td>
                         </tr>
                         
                         <tr class="numbered-row" v-if="template?.options?.identity_visibility?.diterima_di_sekolah ?? true">
@@ -257,13 +260,13 @@ const signatoryDate = computed(() => {
                             <td></td>
                             <td class="pl-4 py-0.5">a. Di kelas</td>
                             <td class="text-center">:</td>
-                            <td class="py-0.5">{{ student?.kelas_diterima || student?.kelas || '-' }}</td>
+                            <td class="py-0.5">{{ fmtId(student?.kelas_diterima || student?.kelas) }}</td>
                         </tr>
                         <tr v-if="template?.options?.identity_visibility?.diterima_di_sekolah ?? true">
                             <td></td>
                             <td class="pl-4 py-0.5">b. Pada tanggal</td>
                             <td class="text-center">:</td>
-                            <td class="py-0.5">{{ student?.tanggal_diterima || '-' }}</td>
+                            <td class="py-0.5">{{ fmtId(student?.tanggal_diterima) }}</td>
                         </tr>
 
                         <tr class="numbered-row" v-if="template?.options?.identity_visibility?.nama_orang_tua ?? true">
@@ -274,20 +277,20 @@ const signatoryDate = computed(() => {
                             <td></td>
                             <td class="pl-4 py-0.5">a. Ayah</td>
                             <td class="text-center">:</td>
-                            <td class="py-0.5">{{ student?.ayah_nama || '-' }}</td>
+                            <td class="py-0.5">{{ fmtId(student?.ayah_nama) }}</td>
                         </tr>
                         <tr v-if="template?.options?.identity_visibility?.nama_orang_tua ?? true">
                             <td></td>
                             <td class="pl-4 py-0.5">b. Ibu</td>
                             <td class="text-center">:</td>
-                            <td class="py-0.5">{{ student?.ibu_nama || '-' }}</td>
+                            <td class="py-0.5">{{ fmtId(student?.ibu_nama) }}</td>
                         </tr>
                         
                         <tr class="numbered-row" v-if="template?.options?.identity_visibility?.alamat_orang_tua ?? true">
                             <td class="py-1 row-number"></td>
                             <td class="w-56">Alamat Orang Tua</td>
                             <td class="w-4 text-center">:</td>
-                            <td class="py-1">{{ student?.alamat || '-' }}</td>
+                            <td class="py-1">{{ fmtId(student?.alamat) }}</td>
                         </tr>
                         <tr class="numbered-row" v-if="template?.options?.identity_visibility?.telepon_orang_tua ?? true">
                             <td class="py-1 row-number"></td>
@@ -304,26 +307,26 @@ const signatoryDate = computed(() => {
                             <td></td>
                             <td class="pl-4 py-0.5">a. Ayah</td>
                             <td class="text-center">:</td>
-                            <td class="py-0.5">{{ student?.ayah_pekerjaan || '-' }}</td>
+                            <td class="py-0.5">{{ fmtId(student?.ayah_pekerjaan) }}</td>
                         </tr>
                         <tr v-if="template?.options?.identity_visibility?.pekerjaan_orang_tua ?? true">
                             <td></td>
                             <td class="pl-4 py-0.5">b. Ibu</td>
                             <td class="text-center">:</td>
-                            <td class="py-0.5">{{ student?.ibu_pekerjaan || '-' }}</td>
+                            <td class="py-0.5">{{ fmtId(student?.ibu_pekerjaan) }}</td>
                         </tr>
 
                         <tr class="numbered-row" v-if="template?.options?.identity_visibility?.nama_wali ?? true">
                             <td class="py-1 row-number"></td>
                             <td class="w-56">Nama Wali</td>
                             <td class="w-4 text-center">:</td>
-                            <td class="py-1">{{ student?.wali_nama || '-' }}</td>
+                            <td class="py-1">{{ fmtId(student?.wali_nama) }}</td>
                         </tr>
                         <tr class="numbered-row" v-if="template?.options?.identity_visibility?.alamat_wali ?? true">
                             <td class="py-1 row-number"></td>
                             <td class="w-56">Alamat Wali</td>
                             <td class="w-4 text-center">:</td>
-                            <td class="py-1">{{ student?.wali_alamat || '-' }}</td>
+                            <td class="py-1">{{ fmtId(student?.wali_alamat) }}</td>
                         </tr>
                         <tr class="numbered-row" v-if="template?.options?.identity_visibility?.telepon_wali ?? true">
                             <td class="py-1 row-number"></td>
@@ -335,7 +338,7 @@ const signatoryDate = computed(() => {
                             <td class="py-1 row-number"></td>
                             <td class="w-56">Pekerjaan Wali</td>
                             <td class="w-4 text-center">:</td>
-                            <td class="py-1">{{ student?.wali_pekerjaan || '-' }}</td>
+                            <td class="py-1">{{ fmtId(student?.wali_pekerjaan) }}</td>
                         </tr>
                     </tbody>
                 </table>
@@ -361,7 +364,7 @@ const signatoryDate = computed(() => {
 
                 <!-- Tanda Tangan dengan Space Cukup untuk TTD Basah -->
                 <div class="text-left text-sm pr-8">
-                    <p>{{ signatory.tempat_penandatangan || signatory.tempat_titimangsa || 'Karanganyar' }}, {{ signatoryDate }}</p>
+                    <p>{{ fmtId(signatory.tempat_penandatangan || signatory.tempat_titimangsa || 'Karanganyar') }}, {{ fmtId(signatoryDate) }}</p>
                     <p>Kepala Sekolah</p>
                     
                     <!-- Space / Ruang Kosong untuk Tanda Tangan Basah -->

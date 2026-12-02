@@ -267,63 +267,63 @@ class StudentIdentityPdfService
             $drawRow($rowNumber++.'.', 'Nomor Induk / NISN', "{$nis} / {$nisn}");
         }
         if ($isVisible('tempat_tanggal_lahir')) {
-            $tempat = (string) ($student['tempat_lahir'] ?? '-');
-            $tgl = (string) ($student['tanggal_lahir'] ?? $student['ttl'] ?? '-');
+            $tempat = $this->formatIdentityTitleCase((string) ($student['tempat_lahir'] ?? '-'));
+            $tgl = $this->formatIdentityTitleCase((string) ($student['tanggal_lahir'] ?? $student['ttl'] ?? '-'));
             $drawRow($rowNumber++.'.', 'Tempat, Tanggal Lahir', "{$tempat}, {$tgl}");
         }
         if ($isVisible('jenis_kelamin')) {
-            $drawRow($rowNumber++.'.', 'Jenis Kelamin', (string) ($student['jk'] ?? '-'));
+            $drawRow($rowNumber++.'.', 'Jenis Kelamin', $this->formatIdentityTitleCase((string) ($student['jk'] ?? '-')));
         }
         if ($isVisible('agama')) {
-            $drawRow($rowNumber++.'.', 'Agama', (string) ($student['agama'] ?? '-'));
+            $drawRow($rowNumber++.'.', 'Agama', $this->formatIdentityTitleCase((string) ($student['agama'] ?? '-')));
         }
         if ($isVisible('status_keluarga')) {
-            $drawRow($rowNumber++.'.', 'Status dalam Keluarga', (string) ($student['status_keluarga'] ?? '-'));
+            $drawRow($rowNumber++.'.', 'Status dalam Keluarga', $this->formatIdentityTitleCase((string) ($student['status_keluarga'] ?? '-')));
         }
         if ($isVisible('anak_ke')) {
-            $drawRow($rowNumber++.'.', 'Anak ke', (string) ($student['anak_ke'] ?? '-'));
+            $drawRow($rowNumber++.'.', 'Anak ke', $this->formatIdentityTitleCase((string) ($student['anak_ke'] ?? '-')));
         }
         if ($isVisible('alamat_peserta')) {
-            $drawRow($rowNumber++.'.', 'Alamat Peserta Didik', (string) ($student['alamat'] ?? '-'));
+            $drawRow($rowNumber++.'.', 'Alamat Peserta Didik', $this->formatIdentityTitleCase((string) ($student['alamat'] ?? '-')));
         }
         if ($isVisible('nomor_telepon')) {
             $drawRow($rowNumber++.'.', 'Nomor Telepon', (string) ($student['no_wa'] ?? $student['hp'] ?? '-'));
         }
         if ($isVisible('sekolah_asal')) {
-            $drawRow($rowNumber++.'.', 'Sekolah Asal', (string) ($student['sekolah_asal'] ?? '-'));
+            $drawRow($rowNumber++.'.', 'Sekolah Asal', $this->formatIdentityTitleCase((string) ($student['sekolah_asal'] ?? '-')));
         }
         if ($isVisible('diterima_di_sekolah')) {
             $drawHeaderRow('Diterima di sekolah ini');
-            $drawRow(null, 'a. Di kelas', (string) ($student['kelas_diterima'] ?? $student['kelas'] ?? '-'), 'F1', true);
-            $drawRow(null, 'b. Pada tanggal', (string) ($student['tanggal_diterima'] ?? '-'), 'F1', true);
+            $drawRow(null, 'a. Di kelas', $this->formatIdentityTitleCase((string) ($student['kelas_diterima'] ?? $student['kelas'] ?? '-')), 'F1', true);
+            $drawRow(null, 'b. Pada tanggal', $this->formatIdentityTitleCase((string) ($student['tanggal_diterima'] ?? '-')), 'F1', true);
         }
         if ($isVisible('nama_orang_tua')) {
             $drawHeaderRow('Nama Orang Tua');
-            $drawRow(null, 'a. Ayah', (string) ($student['ayah_nama'] ?? '-'), 'F1', true);
-            $drawRow(null, 'b. Ibu', (string) ($student['ibu_nama'] ?? '-'), 'F1', true);
+            $drawRow(null, 'a. Ayah', $this->formatIdentityTitleCase((string) ($student['ayah_nama'] ?? '-')), 'F1', true);
+            $drawRow(null, 'b. Ibu', $this->formatIdentityTitleCase((string) ($student['ibu_nama'] ?? '-')), 'F1', true);
         }
         if ($isVisible('alamat_orang_tua')) {
-            $drawRow($rowNumber++.'.', 'Alamat Orang Tua', (string) ($student['alamat'] ?? '-'));
+            $drawRow($rowNumber++.'.', 'Alamat Orang Tua', $this->formatIdentityTitleCase((string) ($student['alamat'] ?? '-')));
         }
         if ($isVisible('telepon_orang_tua')) {
             $drawRow($rowNumber++.'.', 'Nomor Telepon Orang Tua', (string) ($student['no_wa'] ?? $student['hp'] ?? '-'));
         }
         if ($isVisible('pekerjaan_orang_tua')) {
             $drawHeaderRow('Pekerjaan Orang Tua');
-            $drawRow(null, 'a. Ayah', (string) ($student['ayah_pekerjaan'] ?? '-'), 'F1', true);
-            $drawRow(null, 'b. Ibu', (string) ($student['ibu_pekerjaan'] ?? '-'), 'F1', true);
+            $drawRow(null, 'a. Ayah', $this->formatIdentityTitleCase((string) ($student['ayah_pekerjaan'] ?? '-')), 'F1', true);
+            $drawRow(null, 'b. Ibu', $this->formatIdentityTitleCase((string) ($student['ibu_pekerjaan'] ?? '-')), 'F1', true);
         }
         if ($isVisible('nama_wali')) {
-            $drawRow($rowNumber++.'.', 'Nama Wali', (string) ($student['wali_nama'] ?? '-'));
+            $drawRow($rowNumber++.'.', 'Nama Wali', $this->formatIdentityTitleCase((string) ($student['wali_nama'] ?? '-')));
         }
         if ($isVisible('alamat_wali')) {
-            $drawRow($rowNumber++.'.', 'Alamat Wali', (string) ($student['wali_alamat'] ?? '-'));
+            $drawRow($rowNumber++.'.', 'Alamat Wali', $this->formatIdentityTitleCase((string) ($student['wali_alamat'] ?? '-')));
         }
         if ($isVisible('telepon_wali')) {
             $drawRow($rowNumber++.'.', 'Nomor Telepon Wali', (string) ($student['wali_hp'] ?? '-'));
         }
         if ($isVisible('pekerjaan_wali')) {
-            $drawRow($rowNumber++.'.', 'Pekerjaan Wali', (string) ($student['wali_pekerjaan'] ?? '-'));
+            $drawRow($rowNumber++.'.', 'Pekerjaan Wali', $this->formatIdentityTitleCase((string) ($student['wali_pekerjaan'] ?? '-')));
         }
 
         // Bottom Block: Pas Foto 3x4 (30mm x 40mm) + Signature (2.2cm gap)
@@ -340,8 +340,8 @@ class StudentIdentityPdfService
         }
 
         // Draw signature lines
-        $tempat = (string) ($signatory['tempat_penandatangan'] ?? $signatory['tempat_titimangsa'] ?? 'Karanganyar');
-        $tglDiterima = (string) ($student['tanggal_diterima'] ?? '-');
+        $tempat = $this->formatIdentityTitleCase((string) ($signatory['tempat_penandatangan'] ?? $signatory['tempat_titimangsa'] ?? 'Karanganyar'));
+        $tglDiterima = $this->formatIdentityTitleCase((string) ($student['tanggal_diterima'] ?? '-'));
         $namaKepsek = (string) ($signatory['nama_kepala_sekolah'] ?? 'Nurul Choirul Janah, S.Pd.');
         $nipKepsek = (string) ($signatory['nip'] ?? '-');
         if (trim($nipKepsek) === '') {
@@ -376,6 +376,198 @@ class StudentIdentityPdfService
         $pdf->setDrawColor(0, 0, 0);
         $pdf->setLineWidth(0.35);
         $pdf->rect($photoX, $photoTopY, $photoW, $photoH, 'D');
+    }
+
+    /**
+     * Singkatan yang wajib tetap huruf kapital seluruhnya pada halaman Identitas Siswa.
+     *
+     * @var list<string>
+     */
+    private const IDENTITY_UPPERCASE_ACRONYMS = [
+        'SD', 'SDN', 'SDI', 'SDIT', 'SDS', 'SDK', 'SDP', 'SDM', 'SDU', 'SDLB', 'SDTQ', 'SDITQ',
+        'MI', 'MIN', 'MIS', 'MIM', 'MIT', 'MIQ', 'MITQ', 'MILB', 'MIMA',
+        'TK', 'TKN', 'TKS', 'TKIT', 'RA', 'BA', 'TA', 'KB', 'PAUD', 'PKBM', 'TPA', 'TPQ', 'MDT', 'MDTA', 'DTA',
+        'SMP', 'SMPN', 'SMPI', 'SMPIT', 'SMPS', 'SMPK', 'SMPTQ', 'SMPLB',
+        'MTS', 'MTSN', 'MTSS', 'MTSM',
+        'SMA', 'SMAN', 'SMAI', 'SMAIT', 'SMAS', 'SMAK', 'SMALB',
+        'MA', 'MAN', 'MAS', 'MAM', 'MAK',
+        'SMK', 'SMKN', 'SMKI', 'SMKIT', 'SMKS',
+        'SLB', 'SLBN', 'PPTQ', 'PP', 'PONPES', 'MBS', 'IBS',
+        'RT', 'RW', 'KM', 'DKI', 'DIY', 'NTB', 'NTT',
+        'SUMUT', 'SUMBAR', 'SUMSEL', 'JABAR', 'JATENG', 'JATIM',
+        'KALBAR', 'KALTENG', 'KALSEL', 'KALTIM', 'KALTARA',
+        'SULUT', 'SULTENG', 'SULSEL', 'SULTRA', 'GORONTALO', 'PAPUA',
+        'RI', 'NKRI', 'KTP', 'KK', 'NIK', 'NIS', 'NISN', 'NIPD', 'NIP', 'NUPTK', 'NPSN',
+        'PNS', 'ASN', 'PPPK', 'P3K', 'TNI', 'POLRI', 'BUMN', 'BUMD', 'BUMS', 'KOP',
+        'PT', 'CV', 'UD', 'PD', 'TB', 'IRT', 'PHL', 'TKI', 'TKW', 'IT', 'HRD', 'SDM',
+        'BRI', 'BCA', 'BNI', 'BTN', 'BSI', 'BPD',
+        'KH', 'KHM',
+        'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV',
+    ];
+
+    /**
+     * Token dengan format kapitalisasi khusus (gelar, jenjang MTs, dsb.).
+     *
+     * @var array<string, string>
+     */
+    private const IDENTITY_SPECIAL_CASE_TOKENS = [
+        'MTS' => 'MTs',
+        'MTSN' => 'MTsN',
+        'MTSS' => 'MTsS',
+        'S.PD' => 'S.Pd',
+        'S.PD.' => 'S.Pd.',
+        'M.PD' => 'M.Pd',
+        'M.PD.' => 'M.Pd.',
+        'S.AG' => 'S.Ag',
+        'S.AG.' => 'S.Ag.',
+        'M.AG' => 'M.Ag',
+        'M.AG.' => 'M.Ag.',
+        'S.KOM' => 'S.Kom',
+        'S.KOM.' => 'S.Kom.',
+        'S.E' => 'S.E',
+        'S.E.' => 'S.E.',
+        'S.H' => 'S.H',
+        'S.H.' => 'S.H.',
+        'S.T' => 'S.T',
+        'S.T.' => 'S.T.',
+        'S.SI' => 'S.Si',
+        'S.SI.' => 'S.Si.',
+        'S.SOS' => 'S.Sos',
+        'S.SOS.' => 'S.Sos.',
+        'S.PSI' => 'S.Psi',
+        'S.PSI.' => 'S.Psi.',
+        'S.KEP' => 'S.Kep',
+        'S.KEP.' => 'S.Kep.',
+        'S.KM' => 'S.KM',
+        'S.KM.' => 'S.KM.',
+        'S.IP' => 'S.IP',
+        'S.IP.' => 'S.IP.',
+        'S.HUM' => 'S.Hum',
+        'S.HUM.' => 'S.Hum.',
+        'M.M' => 'M.M',
+        'M.M.' => 'M.M.',
+        'A.MD' => 'A.Md',
+        'A.MD.' => 'A.Md.',
+        'DRS.' => 'Drs.',
+        'DRA.' => 'Dra.',
+        'PROF.' => 'Prof.',
+        'IR.' => 'Ir.',
+        'DR.' => 'Dr.',
+        'DRG.' => 'Drg.',
+        'KH.' => 'KH.',
+        'HJ.' => 'Hj.',
+        'H.' => 'H.',
+        'LC.' => 'Lc.',
+        'M.A.' => 'M.A.',
+    ];
+
+    /**
+     * Format teks data Identitas Siswa menjadi Title Case dengan mempertahankan singkatan resmi.
+     */
+    private function formatIdentityTitleCase(?string $value): string
+    {
+        $text = trim((string) ($value ?? ''));
+        if ($text === '' || $text === '-') {
+            return '-';
+        }
+
+        $tokens = preg_split('/(\s+)/u', $text, -1, PREG_SPLIT_DELIM_CAPTURE);
+        if (! is_array($tokens)) {
+            return $text;
+        }
+
+        $result = '';
+        foreach ($tokens as $token) {
+            if ($token === '' || preg_match('/^\s+$/u', $token) === 1) {
+                $result .= $token;
+                continue;
+            }
+
+            $result .= $this->formatSlashAndHyphenToken($token);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Format token yang mungkin dipisahkan oleh garis miring (/) atau tanda hubung (-).
+     */
+    private function formatSlashAndHyphenToken(string $token): string
+    {
+        $slashParts = explode('/', $token);
+        $formattedSlashParts = [];
+
+        foreach ($slashParts as $slashPart) {
+            if (str_contains($slashPart, '-')) {
+                $hyphenParts = explode('-', $slashPart);
+                $formattedHyphenParts = [];
+
+                foreach ($hyphenParts as $idx => $part) {
+                    if ($idx > 0 && $part !== '') {
+                        $prevLower = mb_strtolower($hyphenParts[$idx - 1], 'UTF-8');
+                        $currLower = mb_strtolower($part, 'UTF-8');
+                        if ($prevLower === $currLower) {
+                            $formattedHyphenParts[] = $currLower;
+                            continue;
+                        }
+                    }
+                    $formattedHyphenParts[] = $this->formatSingleSubWord($part);
+                }
+
+                $formattedSlashParts[] = implode('-', $formattedHyphenParts);
+                continue;
+            }
+
+            $formattedSlashParts[] = $this->formatSingleSubWord($slashPart);
+        }
+
+        return implode('/', $formattedSlashParts);
+    }
+
+    /**
+     * Format satu kata dengan menjaga tanda baca di awal/akhir dan singkatan/gelar khusus.
+     */
+    private function formatSingleSubWord(string $rawWord): string
+    {
+        if ($rawWord === '') {
+            return $rawWord;
+        }
+
+        if (preg_match('/^([^A-Za-z0-9À-ÖØ-öø-ÿ]*)(.*?)([^A-Za-z0-9À-ÖØ-öø-ÿ]*)$/u', $rawWord, $matches) !== 1) {
+            return $rawWord;
+        }
+
+        $prefix = $matches[1];
+        $core = $matches[2];
+        $suffix = $matches[3];
+
+        if ($core === '') {
+            return $rawWord;
+        }
+
+        $upperWithSuffix = mb_strtoupper($core.$suffix, 'UTF-8');
+        if (array_key_exists($upperWithSuffix, self::IDENTITY_SPECIAL_CASE_TOKENS)) {
+            return $prefix.self::IDENTITY_SPECIAL_CASE_TOKENS[$upperWithSuffix];
+        }
+
+        $upperCore = mb_strtoupper($core, 'UTF-8');
+        if (array_key_exists($upperCore, self::IDENTITY_SPECIAL_CASE_TOKENS)) {
+            return $prefix.self::IDENTITY_SPECIAL_CASE_TOKENS[$upperCore].$suffix;
+        }
+
+        if (in_array($upperCore, self::IDENTITY_UPPERCASE_ACRONYMS, true)) {
+            return $prefix.$upperCore.$suffix;
+        }
+
+        if (preg_match('/^\d+[A-Za-z]{1,2}$/u', $core) === 1) {
+            return $prefix.$upperCore.$suffix;
+        }
+
+        $lowerCore = mb_strtolower($core, 'UTF-8');
+        $firstChar = mb_strtoupper(mb_substr($lowerCore, 0, 1, 'UTF-8'), 'UTF-8');
+        $restChars = mb_substr($lowerCore, 1, null, 'UTF-8');
+
+        return $prefix.$firstChar.$restChars.$suffix;
     }
 }
 
