@@ -85,6 +85,8 @@ const unitOptions = computed(() => [
 // ============================================================
 const searchQuery = ref('');
 const statusFilter = ref('aktif');
+const angkatanFilter = ref('');
+const jkFilter = ref('');
 const activeCategory = ref('all');
 const completenessFilter = ref('all');
 const sortBy = ref('nama');
@@ -203,6 +205,25 @@ const completenessSelectOptions = [
     { value: 'incomplete', label: 'Belum Lengkap' },
 ];
 
+const availableAngkatan = computed(() => {
+    return [...new Set(props.students.map(s => s.angkatan).filter(Boolean))]
+        .sort((a, b) => String(b).localeCompare(String(a), undefined, { numeric: true }));
+});
+
+const angkatanSelectOptions = computed(() => [
+    { value: '', label: 'Semua Angkatan' },
+    ...availableAngkatan.value.map(ang => ({
+        value: String(ang),
+        label: `Angkatan ${ang}`,
+    })),
+]);
+
+const jkSelectOptions = [
+    { value: '', label: 'Semua JK' },
+    { value: 'L', label: 'Laki-laki' },
+    { value: 'P', label: 'Perempuan' },
+];
+
 const perPageOptions = [
     { value: 10, label: '10 Data' },
     { value: 15, label: '15 Data' },
@@ -287,6 +308,14 @@ const filteredStudents = computed(() => {
         result = result.filter(s => s.filled_count < s.total_fields);
     }
 
+    if (angkatanFilter.value) {
+        result = result.filter(s => String(s.angkatan ?? '') === String(angkatanFilter.value));
+    }
+
+    if (jkFilter.value) {
+        result = result.filter(s => String(s.jk ?? '').toUpperCase().trim() === jkFilter.value);
+    }
+
     result = [...result].sort((a, b) => {
         if (sortBy.value === 'filled_count') {
             const diff = (a.filled_count || 0) - (b.filled_count || 0);
@@ -357,6 +386,8 @@ const averageCompleteness = computed(() => {
 const activeExtraFiltersCount = computed(() => {
     let count = 0;
     if (activeUnitTab.value !== 'all') count++;
+    if (angkatanFilter.value) count++;
+    if (jkFilter.value) count++;
     if (activeCategory.value !== 'all') count++;
     if (completenessFilter.value !== 'all') count++;
     return count;
@@ -370,6 +401,26 @@ const activeFilterChips = computed(() => {
             label: `Unit: ${activeUnitTabLabel.value}`,
             onRemove: () => {
                 activeUnitTab.value = 'all';
+                currentPage.value = 1;
+            },
+        });
+    }
+    if (angkatanFilter.value) {
+        chips.push({
+            id: 'angkatan',
+            label: `Angkatan ${angkatanFilter.value}`,
+            onRemove: () => {
+                angkatanFilter.value = '';
+                currentPage.value = 1;
+            },
+        });
+    }
+    if (jkFilter.value) {
+        chips.push({
+            id: 'jk',
+            label: `JK: ${jkFilter.value === 'L' ? 'Laki-laki' : 'Perempuan'}`,
+            onRemove: () => {
+                jkFilter.value = '';
                 currentPage.value = 1;
             },
         });
@@ -439,6 +490,8 @@ function resetFilters() {
     searchQuery.value = '';
     statusFilter.value = 'aktif';
     activeUnitTab.value = 'all';
+    angkatanFilter.value = '';
+    jkFilter.value = '';
     activeCategory.value = 'all';
     completenessFilter.value = 'all';
     sortBy.value = 'nama';
@@ -937,6 +990,43 @@ function getInitials(name) {
                                 </div>
                             </div>
 
+                            <!-- Angkatan -->
+                            <div v-if="availableAngkatan.length > 0" class="mb-4">
+                                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Angkatan</label>
+                                <select
+                                    v-model="angkatanFilter"
+                                    @change="currentPage = 1"
+                                    class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-medium text-slate-800 bg-white"
+                                >
+                                    <option v-for="opt in angkatanSelectOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+                                </select>
+                            </div>
+
+                            <!-- Jenis Kelamin -->
+                            <div class="mb-4">
+                                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Jenis Kelamin</label>
+                                <div class="grid grid-cols-3 gap-2">
+                                    <button
+                                        v-for="opt in jkSelectOptions"
+                                        :key="`m-jk-${opt.value || 'all'}`"
+                                        type="button"
+                                        @click="jkFilter = opt.value; currentPage = 1"
+                                        :class="[
+                                            'py-2 px-3 rounded-xl border text-xs font-semibold cursor-pointer transition-colors text-center',
+                                            jkFilter === opt.value
+                                                ? opt.value === 'L'
+                                                    ? 'border-blue-600 bg-blue-50 text-blue-950 font-bold'
+                                                    : opt.value === 'P'
+                                                        ? 'border-rose-600 bg-rose-50 text-rose-950 font-bold'
+                                                        : 'border-emerald-600 bg-emerald-50 text-emerald-950 font-bold'
+                                                : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                                        ]"
+                                    >
+                                        {{ opt.value === '' ? 'Semua' : opt.label }}
+                                    </button>
+                                </div>
+                            </div>
+
                             <!-- Kategori Rincian -->
                             <div class="mb-4">
                                 <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Kategori Rincian</label>
@@ -1056,6 +1146,22 @@ function getInitials(name) {
                                 title="Jenjang Pendidikan"
                                 placement="right"
                                 @update:model-value="onUnitChange"
+                            />
+                            <AppSelect
+                                :model-value="angkatanFilter"
+                                :options="angkatanSelectOptions"
+                                icon="groups"
+                                title="Filter Angkatan"
+                                placement="right"
+                                @update:model-value="(val) => { angkatanFilter = val; currentPage = 1; }"
+                            />
+                            <AppSelect
+                                :model-value="jkFilter"
+                                :options="jkSelectOptions"
+                                icon="wc"
+                                title="Filter Jenis Kelamin"
+                                placement="right"
+                                @update:model-value="(val) => { jkFilter = val; currentPage = 1; }"
                             />
                             <AppSelect
                                 :model-value="activeCategory"
