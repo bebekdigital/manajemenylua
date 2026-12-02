@@ -18,6 +18,13 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    templateConfig: {
+        type: Object,
+        default: () => ({
+            identity_visibility: {},
+            show_photo_box: true,
+        }),
+    },
 });
 
 // ============================================================
@@ -94,10 +101,92 @@ const sortDirection = ref('asc');
 const currentPage = ref(1);
 const perPage = ref(15);
 
-// Mobile Drawer & Expandable Card State (default hide)
+// Mobile Drawer, Print Checklist Handle & Expandable Card State (default hide)
 const isMobileFilterDrawerOpen = ref(false);
+const showPrintFilterModal = ref(false);
 const expandedCards = ref({});
 const mobileDetailStatusFilter = ref('all'); // 'all' | 'kosong' | 'isi'
+
+// Checklist item sesuai Cetak Berkas Identitas Siswa (TemplateEditor)
+const printIdentityItems = [
+    { key: 'pas_foto', label: 'Pas Foto 3 x 4', fields: ['foto'] },
+    { key: 'nama_lengkap', label: 'Nama Lengkap', fields: [], alwaysShownInMainColumn: true },
+    { key: 'nomor_induk', label: 'Nomor Induk / NISN', fields: ['nipd', 'nisn'] },
+    { key: 'tempat_tanggal_lahir', label: 'Tempat, Tanggal Lahir', fields: ['tempat_lahir', 'tanggal_lahir'] },
+    { key: 'jenis_kelamin', label: 'Jenis Kelamin', fields: ['jk'] },
+    { key: 'agama', label: 'Agama', fields: ['agama'] },
+    { key: 'status_keluarga', label: 'Status dalam Keluarga', fields: ['status_keluarga'] },
+    { key: 'anak_ke', label: 'Anak ke -', fields: ['anak_ke'] },
+    { key: 'alamat_peserta', label: 'Alamat Peserta Didik', fields: ['jalan', 'rt', 'rw', 'dusun', 'desa', 'kecamatan', 'kabupaten', 'provinsi'] },
+    { key: 'nomor_telepon', label: 'Nomor Telepon', fields: ['no_wa'] },
+    { key: 'sekolah_asal', label: 'Sekolah Asal', fields: ['sekolah_asal'] },
+    { key: 'diterima_di_sekolah', label: 'Diterima di sekolah ini (Kelas & Tanggal)', fields: ['diterima_di_jenjang', 'kelas', 'tanggal_diterima'] },
+    { key: 'nama_orang_tua', label: 'Nama Orang Tua', fields: ['ayah_nama', 'ibu_nama'] },
+    { key: 'alamat_orang_tua', label: 'Alamat Orang Tua', fields: ['jalan', 'rt', 'rw', 'dusun', 'desa', 'kecamatan', 'kabupaten', 'provinsi'] },
+    { key: 'telepon_orang_tua', label: 'Telepon Orang Tua', fields: ['no_wa'] },
+    { key: 'pekerjaan_orang_tua', label: 'Pekerjaan Orang Tua', fields: ['ayah_pekerjaan', 'ibu_pekerjaan'] },
+    { key: 'nama_wali', label: 'Nama Wali', fields: ['wali_nama'] },
+    { key: 'alamat_wali', label: 'Alamat Wali', fields: ['jalan', 'rt', 'rw', 'dusun', 'desa', 'kecamatan', 'kabupaten', 'provinsi'] },
+    { key: 'telepon_wali', label: 'Telepon Wali', fields: ['no_wa'] },
+    { key: 'pekerjaan_wali', label: 'Pekerjaan Wali', fields: ['wali_pekerjaan'] },
+];
+
+function buildChecklistFromTemplate() {
+    const vis = props.templateConfig?.identity_visibility || {};
+    const state = {};
+    printIdentityItems.forEach(item => {
+        if (item.key === 'pas_foto') {
+            state[item.key] = Boolean(props.templateConfig?.show_photo_box ?? true);
+        } else {
+            state[item.key] = vis[item.key] ?? true;
+        }
+    });
+    return state;
+}
+
+const printChecklist = ref(buildChecklistFromTemplate());
+
+const selectedPrintItemCount = computed(() => {
+    return printIdentityItems.filter(item => Boolean(printChecklist.value[item.key])).length;
+});
+
+const selectedPrintFieldKeys = computed(() => {
+    const set = new Set();
+    printIdentityItems.forEach(item => {
+        if (printChecklist.value[item.key]) {
+            item.fields.forEach(fKey => set.add(fKey));
+        }
+    });
+    return set;
+});
+
+function checkAllPrintItems() {
+    printIdentityItems.forEach(item => {
+        printChecklist.value[item.key] = true;
+    });
+}
+
+function syncPrintItemsWithTemplate() {
+    printChecklist.value = buildChecklistFromTemplate();
+}
+
+function uncheckWaliPrintItems() {
+    ['nama_wali', 'alamat_wali', 'telepon_wali', 'pekerjaan_wali'].forEach(k => {
+        printChecklist.value[k] = false;
+    });
+}
+
+function applyPrintFilter() {
+    activeCategory.value = 'cetak_berkas';
+    currentPage.value = 1;
+    showPrintFilterModal.value = false;
+}
+
+function clearPrintFilterToAll() {
+    activeCategory.value = 'all';
+    currentPage.value = 1;
+    showPrintFilterModal.value = false;
+}
 
 // Scroll & Sticky Title Observer (Mobile)
 const pageContainerRef = ref(null);
@@ -193,6 +282,7 @@ const categoryList = computed(() => {
 
 const categorySelectOptions = computed(() => [
     { value: 'all', label: `Semua Data Rincian (${props.vervalFields.length})` },
+    { value: 'cetak_berkas', label: `Sesuai Cetak Berkas Identitas (${selectedPrintFieldKeys.value.size})` },
     ...categoryList.value.map(c => ({
         value: c.key,
         label: `${c.label} (${c.fields.length})`,
@@ -237,6 +327,9 @@ const visibleFields = computed(() => {
     if (activeCategory.value === 'all') {
         return props.vervalFields;
     }
+    if (activeCategory.value === 'cetak_berkas') {
+        return props.vervalFields.filter(f => selectedPrintFieldKeys.value.has(f.key));
+    }
     return props.vervalFields.filter(f => f.category === activeCategory.value);
 });
 
@@ -269,9 +362,31 @@ function categoryHeaderTint(key) {
     return map[key] || 'bg-emerald-900 text-white';
 }
 
+const studentsWithDynamicCounts = computed(() => {
+    const fields = visibleFields.value;
+    const total = fields.length;
+
+    return unitTabStudents.value.map(s => {
+        if (activeCategory.value === 'all') {
+            return s;
+        }
+        let filled = 0;
+        for (let i = 0; i < total; i++) {
+            if (s.statuses?.[fields[i].key]) {
+                filled++;
+            }
+        }
+        return {
+            ...s,
+            filled_count: filled,
+            total_fields: total,
+        };
+    });
+});
+
 // Filtered & Sorted Students
 const filteredStudents = computed(() => {
-    let result = unitTabStudents.value;
+    let result = studentsWithDynamicCounts.value;
 
     if (searchQuery.value.trim()) {
         const q = searchQuery.value.toLowerCase().trim();
@@ -426,14 +541,26 @@ const activeFilterChips = computed(() => {
         });
     }
     if (activeCategory.value !== 'all') {
-        const found = categoryList.value.find(c => c.key === activeCategory.value);
-        chips.push({
-            id: 'category',
-            label: `Kategori: ${found?.label || activeCategory.value}`,
-            onRemove: () => {
-                activeCategory.value = 'all';
-            },
-        });
+        if (activeCategory.value === 'cetak_berkas') {
+            chips.push({
+                id: 'category',
+                label: `Cetak Berkas Identitas (${visibleFields.value.length} kolom)`,
+                onRemove: () => {
+                    activeCategory.value = 'all';
+                    currentPage.value = 1;
+                },
+            });
+        } else {
+            const found = categoryList.value.find(c => c.key === activeCategory.value);
+            chips.push({
+                id: 'category',
+                label: `Kategori: ${found?.label || activeCategory.value}`,
+                onRemove: () => {
+                    activeCategory.value = 'all';
+                    currentPage.value = 1;
+                },
+            });
+        }
     }
     if (completenessFilter.value !== 'all') {
         chips.push({
@@ -493,6 +620,7 @@ function resetFilters() {
     angkatanFilter.value = '';
     jkFilter.value = '';
     activeCategory.value = 'all';
+    printChecklist.value = buildChecklistFromTemplate();
     completenessFilter.value = 'all';
     sortBy.value = 'nama';
     sortDirection.value = 'asc';
@@ -521,13 +649,15 @@ function collapseAllOnPage() {
 }
 
 function getMobileCategoriesForStudent(student) {
-    const groups = activeCategory.value === 'all'
-        ? categoryList.value
-        : categoryList.value.filter(c => c.key === activeCategory.value);
+    const visibleKeySet = new Set(visibleFields.value.map(f => f.key));
 
-    return groups.map(group => {
-        const filledInGroup = group.fields.filter(f => Boolean(student.statuses?.[f.key])).length;
-        const fields = group.fields.filter(f => {
+    return categoryList.value.map(group => {
+        const activeGroupFields = group.fields.filter(f => visibleKeySet.has(f.key));
+        if (activeGroupFields.length === 0) {
+            return null;
+        }
+        const filledInGroup = activeGroupFields.filter(f => Boolean(student.statuses?.[f.key])).length;
+        const fields = activeGroupFields.filter(f => {
             const isFilled = Boolean(student.statuses?.[f.key]);
             if (mobileDetailStatusFilter.value === 'kosong') return !isFilled;
             if (mobileDetailStatusFilter.value === 'isi') return isFilled;
@@ -538,10 +668,10 @@ function getMobileCategoriesForStudent(student) {
             key: group.key,
             label: group.label,
             filledInGroup,
-            totalInGroup: group.fields.length,
+            totalInGroup: activeGroupFields.length,
             fields,
         };
-    }).filter(g => g.fields.length > 0);
+    }).filter(g => g !== null && g.fields.length > 0);
 }
 
 function getCompletenessPercent(student) {
@@ -670,6 +800,26 @@ function getInitials(name) {
                             <span class="material-symbols-outlined text-[16px] block">close</span>
                         </button>
                     </div>
+
+                    <button
+                        type="button"
+                        @click="showPrintFilterModal = true"
+                        :class="[
+                            'h-[42px] px-3 rounded-xl border flex items-center gap-1 transition-all cursor-pointer shrink-0 shadow-2xs',
+                            activeCategory === 'cetak_berkas'
+                                ? 'bg-emerald-900 border-emerald-900 text-yellow-200 font-bold'
+                                : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                        ]"
+                        title="Pilih Data Cetak Berkas Identitas"
+                    >
+                        <span class="material-symbols-outlined text-[18px]">visibility</span>
+                        <span
+                            v-if="activeCategory === 'cetak_berkas'"
+                            class="text-[10.5px] font-bold"
+                        >
+                            {{ selectedPrintItemCount }}
+                        </span>
+                    </button>
 
                     <button
                         type="button"
@@ -1029,9 +1179,20 @@ function getInitials(name) {
 
                             <!-- Kategori Rincian -->
                             <div class="mb-4">
-                                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Kategori Rincian</label>
+                                <div class="flex items-center justify-between mb-2">
+                                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider">Kategori Rincian</label>
+                                    <button
+                                        type="button"
+                                        @click="isMobileFilterDrawerOpen = false; showPrintFilterModal = true"
+                                        class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 hover:underline cursor-pointer"
+                                    >
+                                        <span class="material-symbols-outlined text-[14px]">visibility</span>
+                                        <span>Atur Item Cetak Berkas</span>
+                                    </button>
+                                </div>
                                 <select
                                     v-model="activeCategory"
+                                    @change="currentPage = 1"
                                     class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-medium text-slate-800 bg-white"
                                 >
                                     <option v-for="opt in categorySelectOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
@@ -1091,7 +1252,9 @@ function getInitials(name) {
                             Verval Data Siswa
                         </h1>
                         <p class="text-[13.5px] text-slate-500 mt-1 font-medium">
-                            Verifikasi kelengkapan <strong class="text-slate-700">{{ vervalFields.length }}</strong> kolom rincian data untuk
+                            Verifikasi kelengkapan <strong class="text-slate-700">{{ visibleFields.length }}</strong> kolom
+                            <span v-if="activeCategory === 'cetak_berkas'"> cetak berkas identitas</span>
+                            <span v-else> rincian data</span> untuk
                             <strong class="text-slate-700">{{ filteredStudents.length }}</strong> siswa
                             <span v-if="activeUnitTab !== 'all'"> di unit <strong class="text-slate-700">{{ activeUnitTabLabel }}</strong></span>
                             • Rata-rata terisi <strong class="text-emerald-800">{{ averageCompleteness }}%</strong>
@@ -1099,6 +1262,28 @@ function getInitials(name) {
                     </div>
 
                     <div class="flex items-center gap-2.5 shrink-0">
+                        <button
+                            type="button"
+                            @click="showPrintFilterModal = true"
+                            :class="[
+                                'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-[13px] font-bold shadow-2xs transition-all cursor-pointer active:scale-95',
+                                activeCategory === 'cetak_berkas'
+                                    ? 'bg-emerald-900 border-emerald-900 text-yellow-200 hover:bg-emerald-800'
+                                    : 'bg-emerald-50 border-emerald-300 text-emerald-950 hover:bg-emerald-100'
+                            ]"
+                            title="Pilih item data sesuai Cetak Berkas Identitas Siswa"
+                        >
+                            <span class="material-symbols-outlined text-[18px]">visibility</span>
+                            <span>Filter Cetak Berkas</span>
+                            <span
+                                :class="[
+                                    'px-1.5 py-0.5 rounded-md text-[11px] font-bold leading-none',
+                                    activeCategory === 'cetak_berkas' ? 'bg-yellow-200 text-emerald-950' : 'bg-emerald-800 text-white'
+                                ]"
+                            >
+                                {{ selectedPrintItemCount }}/{{ printIdentityItems.length }}
+                            </span>
+                        </button>
                         <Link
                             href="/students"
                             class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[13px] font-semibold shadow-2xs transition-colors"
@@ -1169,7 +1354,7 @@ function getInitials(name) {
                                 icon="view_column"
                                 title="Filter Kategori Rincian"
                                 placement="right"
-                                @update:model-value="(val) => activeCategory = val"
+                                @update:model-value="(val) => { activeCategory = val; currentPage = 1; }"
                             />
                             <AppSelect
                                 :model-value="completenessFilter"
@@ -1450,6 +1635,145 @@ function getInitials(name) {
                 </div>
             </div>
         </div>
+
+        <!-- Modal Handle: Filter Data Sesuai Cetak Berkas Identitas Siswa -->
+        <Teleport to="body">
+            <div
+                v-if="showPrintFilterModal"
+                class="fixed inset-0 z-[75] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50 backdrop-blur-xs"
+                @click.self="showPrintFilterModal = false"
+            >
+                <div class="w-full sm:max-w-3xl bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 max-h-[90vh] flex flex-col overflow-hidden">
+                    <!-- Modal Header -->
+                    <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-900 flex items-center justify-center shrink-0">
+                                <span class="material-symbols-outlined text-[20px]">visibility</span>
+                            </div>
+                            <div class="min-w-0">
+                                <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wide truncate">
+                                    Tampilkan / Sembunyikan List Identitas Siswa
+                                </h3>
+                                <p class="text-[11.5px] text-slate-500 truncate">
+                                    Pilih item sesuai Cetak Berkas Identitas untuk memfilter kolom &amp; hitungan kelengkapan verval
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            @click="showPrintFilterModal = false"
+                            class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center cursor-pointer shrink-0"
+                        >
+                            <span class="material-symbols-outlined text-[18px]">close</span>
+                        </button>
+                    </div>
+
+                    <!-- Quick Preset Buttons -->
+                    <div class="px-5 py-3 bg-slate-50 border-b border-slate-200 flex items-center gap-2 flex-wrap shrink-0">
+                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider mr-1">Aksi Cepat:</span>
+                        <button
+                            type="button"
+                            @click="checkAllPrintItems"
+                            class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-emerald-50 hover:border-emerald-300 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                        >
+                            Centang Semua
+                        </button>
+                        <button
+                            type="button"
+                            @click="syncPrintItemsWithTemplate"
+                            class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-emerald-50 hover:border-emerald-300 text-[11px] font-semibold text-emerald-800 cursor-pointer"
+                        >
+                            Ikuti Template Cetak Aktif
+                        </button>
+                        <button
+                            type="button"
+                            @click="uncheckWaliPrintItems"
+                            class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-rose-50 hover:border-rose-300 text-[11px] font-semibold text-rose-700 cursor-pointer"
+                        >
+                            Tanpa Data Wali
+                        </button>
+                    </div>
+
+                    <!-- Checklist Body (2-Column Grid Identical to Template Editor) -->
+                    <div class="p-5 overflow-y-auto flex-1">
+                        <div class="bg-[#f7f7f2] p-4 rounded-2xl border border-slate-200/90 space-y-3">
+                            <div>
+                                <h4 class="font-bold text-xs uppercase tracking-wider text-emerald-900 flex items-center gap-1.5">
+                                    <span class="material-symbols-outlined text-[17px]">visibility</span>
+                                    <span>Tampilkan / Sembunyikan List Identitas Siswa</span>
+                                </h4>
+                                <p class="text-xs text-slate-600 mt-1">
+                                    Centang item yang ingin diverval sesuai lembar cetak identitas siswa. Jumlah data terisi akan dihitung otomatis berdasarkan item terpilih.
+                                </p>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                                <label
+                                    v-for="item in printIdentityItems"
+                                    :key="item.key"
+                                    :class="[
+                                        'flex items-center justify-between gap-2 p-2.5 bg-white rounded-xl border transition-colors',
+                                        item.alwaysShownInMainColumn
+                                            ? 'border-emerald-200 bg-emerald-50/40 cursor-default'
+                                            : 'border-slate-200/90 hover:bg-emerald-50/40 hover:border-emerald-300 cursor-pointer'
+                                    ]"
+                                >
+                                    <div class="flex items-center gap-2.5 min-w-0">
+                                        <input
+                                            type="checkbox"
+                                            v-model="printChecklist[item.key]"
+                                            :disabled="Boolean(item.alwaysShownInMainColumn)"
+                                            class="w-4 h-4 rounded accent-emerald-900 text-emerald-900 border-slate-300 focus:ring-emerald-700 cursor-pointer shrink-0"
+                                        />
+                                        <span class="select-none text-xs text-slate-800 font-semibold leading-snug">
+                                            {{ item.label }}
+                                        </span>
+                                    </div>
+                                    <span
+                                        v-if="item.alwaysShownInMainColumn"
+                                        class="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md shrink-0"
+                                    >
+                                        Kolom Nama
+                                    </span>
+                                    <span
+                                        v-else
+                                        class="text-[10px] font-medium text-slate-400 shrink-0"
+                                    >
+                                        {{ item.fields.length }} kol
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Modal Footer -->
+                    <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-3.5">
+                        <div class="text-xs text-slate-600 font-medium">
+                            Terpilih <strong class="text-emerald-900">{{ selectedPrintItemCount }}</strong> item
+                            (<strong class="text-emerald-900">{{ selectedPrintFieldKeys.size }}</strong> kolom tabel verval)
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button
+                                type="button"
+                                @click="clearPrintFilterToAll"
+                                class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer"
+                            >
+                                Tampilkan Semua ({{ vervalFields.length }})
+                            </button>
+                            <button
+                                type="button"
+                                @click="applyPrintFilter"
+                                :disabled="selectedPrintFieldKeys.size === 0"
+                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-yellow-200 text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50"
+                            >
+                                <span class="material-symbols-outlined text-[16px]">check</span>
+                                <span>Terapkan Filter</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
     </div>
 </template>
 

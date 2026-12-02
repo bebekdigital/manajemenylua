@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AcademicYear;
 use App\Models\Classroom;
+use App\Models\DocumentTemplate;
 use App\Models\RolePermission;
 use App\Models\SchoolClass;
 use App\Models\SchoolLevel;
@@ -317,6 +318,8 @@ class StudentController extends Controller
                 ];
             });
 
+        $template = DocumentTemplate::getStudentIdentityTemplate();
+
         return Inertia::render('Students/Verval', [
             'students' => $students,
             'vervalFields' => array_map(fn (array $f): array => [
@@ -325,6 +328,10 @@ class StudentController extends Controller
                 'category' => $f['category'],
                 'category_label' => $f['category_label'],
             ], $fields),
+            'templateConfig' => [
+                'identity_visibility' => $template['options']['identity_visibility'] ?? [],
+                'show_photo_box' => (bool) ($template['options']['show_photo_box'] ?? true),
+            ],
         ]);
     }
 
