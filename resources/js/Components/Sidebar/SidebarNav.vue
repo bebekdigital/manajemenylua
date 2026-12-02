@@ -80,6 +80,12 @@ const canViewEmployee = computed(() => {
                         label="Data Siswa"
                         :active="currentRoute === 'students'"
                     />
+                    <SidebarMenuItem
+                        href="/students/verval"
+                        icon="fact_check"
+                        label="Verval Data"
+                        :active="currentRoute === 'student-verval'"
+                    />
                 </ul>
             </div>
 

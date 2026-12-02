@@ -192,6 +192,247 @@ class StudentController extends Controller
     }
 
     /**
+     * Display the student data verification and validation (Verval Data) page.
+     */
+    public function verval(Request $request): Response
+    {
+        $user = $request->user();
+        if (! RolePermission::canAccess($user, 'student_data', 'view')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk melihat verval data siswa.');
+        }
+
+        $fields = $this->vervalFieldDefinitions();
+        $totalFields = count($fields);
+
+        $students = Student::with([
+            'siblings',
+            'currentRecord.classroom',
+        ])
+            ->orderBy('unit')
+            ->orderBy('nama')
+            ->get()
+            ->map(function (Student $student) use ($fields, $totalFields) {
+                $record = $student->currentRecord;
+                $masterKeaktifan = $student->status_keaktifan ?: 'Aktif';
+                $jenjang = $record?->classroom?->jenjang ?? $student->jenjang ?? $student->diterima_di_jenjang;
+
+                $rawValues = [
+                    'foto' => $student->foto,
+                    'nisn' => $student->nisn,
+                    'nipd' => $student->nipd,
+                    'nik' => $student->nik,
+                    'no_kk' => $student->no_kk,
+                    'jk' => $student->jk,
+                    'tempat_lahir' => $student->tempat_lahir,
+                    'tanggal_lahir' => $student->tanggal_lahir?->format('Y-m-d'),
+                    'agama' => $student->agama,
+                    'no_wa' => $student->no_wa,
+                    'no_wa_2' => $student->no_wa_2,
+                    'email' => $student->email,
+                    'unit' => $student->unit,
+                    'unit_pesantren' => $student->unit_pesantren ?? $record?->unit_pesantren,
+                    'program' => $student->program ?? $record?->program,
+                    'jenjang' => $jenjang,
+                    'angkatan' => $student->angkatan,
+                    'tingkat' => $record?->tingkat,
+                    'kelas' => $record?->classroom?->name,
+                    'jalan' => $student->jalan,
+                    'rt' => $student->rt,
+                    'rw' => $student->rw,
+                    'dusun' => $student->dusun,
+                    'desa' => $student->desa,
+                    'kecamatan' => $student->kecamatan,
+                    'kabupaten' => $student->kabupaten,
+                    'provinsi' => $student->provinsi,
+                    'jenis_tinggal' => $student->jenis_tinggal,
+                    'alat_transportasi' => $student->alat_transportasi,
+                    'jarak_rumah' => $student->jarak_rumah,
+                    'status_keluarga' => $student->status_keluarga,
+                    'anak_ke' => $student->anak_ke,
+                    'ayah_nama' => $student->ayah_nama,
+                    'ayah_tahun_lahir' => $student->ayah_tahun_lahir,
+                    'ayah_pekerjaan' => $student->ayah_pekerjaan,
+                    'ayah_penghasilan' => $student->ayah_penghasilan,
+                    'ayah_nik' => $student->ayah_nik,
+                    'ayah_status' => $student->ayah_status,
+                    'ibu_nama' => $student->ibu_nama,
+                    'ibu_tahun_lahir' => $student->ibu_tahun_lahir,
+                    'ibu_pekerjaan' => $student->ibu_pekerjaan,
+                    'ibu_penghasilan' => $student->ibu_penghasilan,
+                    'ibu_nik' => $student->ibu_nik,
+                    'ibu_status' => $student->ibu_status,
+                    'has_bisnis' => $student->getRawOriginal('has_bisnis'),
+                    'jenis_bisnis' => $student->jenis_bisnis,
+                    'wali_nama' => $student->wali_nama,
+                    'wali_hubungan' => $student->wali_hubungan,
+                    'wali_pekerjaan' => $student->wali_pekerjaan,
+                    'wali_penghasilan' => $student->wali_penghasilan,
+                    'wali_nik' => $student->wali_nik,
+                    'saudara' => $student->siblings->count() > 0 ? 'filled' : null,
+                    'status_registrasi' => $student->status_registrasi,
+                    'sekolah_asal' => $student->sekolah_asal,
+                    'npsn' => $student->npsn,
+                    'diterima_di_jenjang' => $student->diterima_di_jenjang,
+                    'tanggal_diterima' => $student->tanggal_diterima?->format('Y-m-d'),
+                    'info_psb' => $student->info_psb,
+                    'status_keaktifan' => $student->status_keaktifan,
+                    'status_pip' => $student->getRawOriginal('status_pip') ?? $record?->getRawOriginal('status_pip'),
+                    'pip_keterangan' => $student->pip_keterangan ?? $record?->pip_keterangan,
+                    'status_kip' => $student->getRawOriginal('status_kip') ?? $record?->getRawOriginal('status_kip'),
+                    'no_kip' => $student->no_kip ?? $record?->no_kip,
+                    'nama_di_kip' => $student->nama_di_kip,
+                    'desil' => $student->desil ?? $record?->desil,
+                    'kebutuhan_khusus' => $student->kebutuhan_khusus,
+                ];
+
+                $statuses = [];
+                $filledCount = 0;
+
+                foreach ($fields as $field) {
+                    $key = $field['key'];
+                    $isFilled = $this->isVervalValueFilled($rawValues[$key] ?? null, (bool) ($field['boolean_attribute'] ?? false));
+                    $statuses[$key] = $isFilled;
+                    if ($isFilled) {
+                        $filledCount++;
+                    }
+                }
+
+                return [
+                    'id' => $student->id,
+                    'nisn' => $student->nisn,
+                    'nipd' => $student->nipd,
+                    'nama' => $student->nama,
+                    'jk' => $student->jk,
+                    'unit' => $student->unit,
+                    'unit_pesantren' => $student->unit_pesantren ?? $record?->unit_pesantren,
+                    'program' => $student->program ?? $record?->program,
+                    'jenjang' => $jenjang,
+                    'kelas' => $record?->classroom?->name,
+                    'angkatan' => $student->angkatan,
+                    'status_keaktifan' => $masterKeaktifan,
+                    'photo_url' => $student->photo_url,
+                    'statuses' => $statuses,
+                    'filled_count' => $filledCount,
+                    'total_fields' => $totalFields,
+                ];
+            });
+
+        return Inertia::render('Students/Verval', [
+            'students' => $students,
+            'vervalFields' => array_map(fn (array $f): array => [
+                'key' => $f['key'],
+                'label' => $f['label'],
+                'category' => $f['category'],
+                'category_label' => $f['category_label'],
+            ], $fields),
+        ]);
+    }
+
+    /**
+     * Definisi seluruh kolom rincian siswa untuk tabel Verval Data.
+     *
+     * @return list<array{key: string, label: string, category: string, category_label: string, boolean_attribute?: bool}>
+     */
+    private function vervalFieldDefinitions(): array
+    {
+        return [
+            ['key' => 'foto', 'label' => 'Foto', 'category' => 'identitas', 'category_label' => 'Identitas Pribadi'],
+            ['key' => 'nisn', 'label' => 'NISN', 'category' => 'identitas', 'category_label' => 'Identitas Pribadi'],
+            ['key' => 'nipd', 'label' => 'NIPD', 'category' => 'identitas', 'category_label' => 'Identitas Pribadi'],
+            ['key' => 'nik', 'label' => 'NIK', 'category' => 'identitas', 'category_label' => 'Identitas Pribadi'],
+            ['key' => 'no_kk', 'label' => 'No. KK', 'category' => 'identitas', 'category_label' => 'Identitas Pribadi'],
+            ['key' => 'jk', 'label' => 'Jenis Kelamin', 'category' => 'identitas', 'category_label' => 'Identitas Pribadi'],
+            ['key' => 'tempat_lahir', 'label' => 'Tempat Lahir', 'category' => 'identitas', 'category_label' => 'Identitas Pribadi'],
+            ['key' => 'tanggal_lahir', 'label' => 'Tanggal Lahir', 'category' => 'identitas', 'category_label' => 'Identitas Pribadi'],
+            ['key' => 'agama', 'label' => 'Agama', 'category' => 'identitas', 'category_label' => 'Identitas Pribadi'],
+            ['key' => 'no_wa', 'label' => 'No. WA 1', 'category' => 'identitas', 'category_label' => 'Identitas Pribadi'],
+            ['key' => 'no_wa_2', 'label' => 'No. WA 2', 'category' => 'identitas', 'category_label' => 'Identitas Pribadi'],
+            ['key' => 'email', 'label' => 'Email', 'category' => 'identitas', 'category_label' => 'Identitas Pribadi'],
+
+            ['key' => 'unit', 'label' => 'Unit Formal', 'category' => 'akademik', 'category_label' => 'Sekolah & Akademik'],
+            ['key' => 'unit_pesantren', 'label' => 'Unit Asrama', 'category' => 'akademik', 'category_label' => 'Sekolah & Akademik'],
+            ['key' => 'program', 'label' => 'Program', 'category' => 'akademik', 'category_label' => 'Sekolah & Akademik'],
+            ['key' => 'jenjang', 'label' => 'Jenjang', 'category' => 'akademik', 'category_label' => 'Sekolah & Akademik'],
+            ['key' => 'angkatan', 'label' => 'Angkatan', 'category' => 'akademik', 'category_label' => 'Sekolah & Akademik'],
+            ['key' => 'tingkat', 'label' => 'Tingkat', 'category' => 'akademik', 'category_label' => 'Sekolah & Akademik'],
+            ['key' => 'kelas', 'label' => 'Kelas', 'category' => 'akademik', 'category_label' => 'Sekolah & Akademik'],
+
+            ['key' => 'jalan', 'label' => 'Jalan', 'category' => 'alamat', 'category_label' => 'Alamat'],
+            ['key' => 'rt', 'label' => 'RT', 'category' => 'alamat', 'category_label' => 'Alamat'],
+            ['key' => 'rw', 'label' => 'RW', 'category' => 'alamat', 'category_label' => 'Alamat'],
+            ['key' => 'dusun', 'label' => 'Dusun', 'category' => 'alamat', 'category_label' => 'Alamat'],
+            ['key' => 'desa', 'label' => 'Desa / Kel.', 'category' => 'alamat', 'category_label' => 'Alamat'],
+            ['key' => 'kecamatan', 'label' => 'Kecamatan', 'category' => 'alamat', 'category_label' => 'Alamat'],
+            ['key' => 'kabupaten', 'label' => 'Kab. / Kota', 'category' => 'alamat', 'category_label' => 'Alamat'],
+            ['key' => 'provinsi', 'label' => 'Provinsi', 'category' => 'alamat', 'category_label' => 'Alamat'],
+            ['key' => 'jenis_tinggal', 'label' => 'Jenis Tinggal', 'category' => 'alamat', 'category_label' => 'Alamat'],
+            ['key' => 'alat_transportasi', 'label' => 'Transportasi', 'category' => 'alamat', 'category_label' => 'Alamat'],
+            ['key' => 'jarak_rumah', 'label' => 'Jarak Rumah', 'category' => 'alamat', 'category_label' => 'Alamat'],
+
+            ['key' => 'status_keluarga', 'label' => 'Status Keluarga', 'category' => 'keluarga', 'category_label' => 'Keluarga'],
+            ['key' => 'anak_ke', 'label' => 'Anak ke', 'category' => 'keluarga', 'category_label' => 'Keluarga'],
+            ['key' => 'ayah_nama', 'label' => 'Nama Ayah', 'category' => 'keluarga', 'category_label' => 'Keluarga'],
+            ['key' => 'ayah_tahun_lahir', 'label' => 'Thn Lahir Ayah', 'category' => 'keluarga', 'category_label' => 'Keluarga'],
+            ['key' => 'ayah_pekerjaan', 'label' => 'Pekerjaan Ayah', 'category' => 'keluarga', 'category_label' => 'Keluarga'],
+            ['key' => 'ayah_penghasilan', 'label' => 'Penghasilan Ayah', 'category' => 'keluarga', 'category_label' => 'Keluarga'],
+            ['key' => 'ayah_nik', 'label' => 'NIK Ayah', 'category' => 'keluarga', 'category_label' => 'Keluarga'],
+            ['key' => 'ayah_status', 'label' => 'Status Ayah', 'category' => 'keluarga', 'category_label' => 'Keluarga'],
+            ['key' => 'ibu_nama', 'label' => 'Nama Ibu', 'category' => 'keluarga', 'category_label' => 'Keluarga'],
+            ['key' => 'ibu_tahun_lahir', 'label' => 'Thn Lahir Ibu', 'category' => 'keluarga', 'category_label' => 'Keluarga'],
+            ['key' => 'ibu_pekerjaan', 'label' => 'Pekerjaan Ibu', 'category' => 'keluarga', 'category_label' => 'Keluarga'],
+            ['key' => 'ibu_penghasilan', 'label' => 'Penghasilan Ibu', 'category' => 'keluarga', 'category_label' => 'Keluarga'],
+            ['key' => 'ibu_nik', 'label' => 'NIK Ibu', 'category' => 'keluarga', 'category_label' => 'Keluarga'],
+            ['key' => 'ibu_status', 'label' => 'Status Ibu', 'category' => 'keluarga', 'category_label' => 'Keluarga'],
+            ['key' => 'has_bisnis', 'label' => 'Bisnis Keluarga', 'category' => 'keluarga', 'category_label' => 'Keluarga', 'boolean_attribute' => true],
+            ['key' => 'jenis_bisnis', 'label' => 'Jenis Bisnis', 'category' => 'keluarga', 'category_label' => 'Keluarga'],
+            ['key' => 'wali_nama', 'label' => 'Nama Wali', 'category' => 'keluarga', 'category_label' => 'Keluarga'],
+            ['key' => 'wali_hubungan', 'label' => 'Hubungan Wali', 'category' => 'keluarga', 'category_label' => 'Keluarga'],
+            ['key' => 'wali_pekerjaan', 'label' => 'Pekerjaan Wali', 'category' => 'keluarga', 'category_label' => 'Keluarga'],
+            ['key' => 'wali_penghasilan', 'label' => 'Penghasilan Wali', 'category' => 'keluarga', 'category_label' => 'Keluarga'],
+            ['key' => 'wali_nik', 'label' => 'NIK Wali', 'category' => 'keluarga', 'category_label' => 'Keluarga'],
+            ['key' => 'saudara', 'label' => 'Data Saudara', 'category' => 'keluarga', 'category_label' => 'Keluarga'],
+
+            ['key' => 'status_registrasi', 'label' => 'Status Registrasi', 'category' => 'registrasi', 'category_label' => 'Registrasi'],
+            ['key' => 'sekolah_asal', 'label' => 'Sekolah Asal', 'category' => 'registrasi', 'category_label' => 'Registrasi'],
+            ['key' => 'npsn', 'label' => 'NPSN Asal', 'category' => 'registrasi', 'category_label' => 'Registrasi'],
+            ['key' => 'diterima_di_jenjang', 'label' => 'Diterima di Tingkat', 'category' => 'registrasi', 'category_label' => 'Registrasi'],
+            ['key' => 'tanggal_diterima', 'label' => 'Tgl Diterima', 'category' => 'registrasi', 'category_label' => 'Registrasi'],
+            ['key' => 'info_psb', 'label' => 'Info PSB', 'category' => 'registrasi', 'category_label' => 'Registrasi'],
+            ['key' => 'status_keaktifan', 'label' => 'Status Keaktifan', 'category' => 'registrasi', 'category_label' => 'Registrasi'],
+
+            ['key' => 'status_pip', 'label' => 'Kelayakan PIP', 'category' => 'kesejahteraan', 'category_label' => 'Kesejahteraan', 'boolean_attribute' => true],
+            ['key' => 'pip_keterangan', 'label' => 'Alasan PIP', 'category' => 'kesejahteraan', 'category_label' => 'Kesejahteraan'],
+            ['key' => 'status_kip', 'label' => 'Penerima KIP', 'category' => 'kesejahteraan', 'category_label' => 'Kesejahteraan', 'boolean_attribute' => true],
+            ['key' => 'no_kip', 'label' => 'No. KIP', 'category' => 'kesejahteraan', 'category_label' => 'Kesejahteraan'],
+            ['key' => 'nama_di_kip', 'label' => 'Nama di KIP', 'category' => 'kesejahteraan', 'category_label' => 'Kesejahteraan'],
+            ['key' => 'desil', 'label' => 'Desil', 'category' => 'kesejahteraan', 'category_label' => 'Kesejahteraan'],
+            ['key' => 'kebutuhan_khusus', 'label' => 'Kebutuhan Khusus', 'category' => 'kesejahteraan', 'category_label' => 'Kesejahteraan'],
+        ];
+    }
+
+    /**
+     * Tentukan apakah nilai field rincian siswa terhitung sudah terisi.
+     */
+    private function isVervalValueFilled(mixed $value, bool $isBooleanAttribute = false): bool
+    {
+        if ($isBooleanAttribute) {
+            return $value !== null;
+        }
+
+        if ($value === null) {
+            return false;
+        }
+
+        if (is_bool($value)) {
+            return true;
+        }
+
+        $trimmed = trim((string) $value);
+
+        return $trimmed !== '' && $trimmed !== '-';
+    }
+
+    /**
      * Show the form for creating a new student.
      */
     public function create(Request $request): Response

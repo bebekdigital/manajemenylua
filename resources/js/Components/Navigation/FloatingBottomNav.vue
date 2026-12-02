@@ -84,7 +84,14 @@ const navItems = computed(() => {
                 label: 'Data Siswa',
                 href: '/students',
                 icon: 'groups',
-                active: path.startsWith('/students') && !path.startsWith('/students/statistics'),
+                active: path.startsWith('/students') && !path.startsWith('/students/statistics') && !path.startsWith('/students/verval'),
+                external: false,
+            },
+            {
+                label: 'Verval Data',
+                href: '/students/verval',
+                icon: 'fact_check',
+                active: path.startsWith('/students/verval'),
                 external: false,
             },
         ];

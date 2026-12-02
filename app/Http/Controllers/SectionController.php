@@ -34,6 +34,14 @@ class SectionController extends Controller
                     'badge' => 'Direktori',
                     'external' => false,
                 ],
+                [
+                    'title' => 'Verval Data',
+                    'subtitle' => 'Verifikasi dan validasi kelengkapan seluruh rincian data induk siswa.',
+                    'icon' => 'fact_check',
+                    'href' => '/students/verval',
+                    'badge' => 'Verval',
+                    'external' => false,
+                ],
             ],
         ],
         'psb' => [

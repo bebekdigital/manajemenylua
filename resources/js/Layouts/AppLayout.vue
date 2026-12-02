@@ -15,6 +15,7 @@ const activeRoute = computed(() => {
     if (url.startsWith('/info')) return 'info';
     if (url.startsWith('/persetujuan')) return 'persetujuan';
     if (url.startsWith('/students/statistics') || url.startsWith('/statistics')) return 'student-statistics';
+    if (url.startsWith('/students/verval')) return 'student-verval';
     if (url.startsWith('/students')) return 'students';
     if (url.startsWith('/psb')) return 'psb-summary';
     if (url.startsWith('/administration')) return 'administration';
@@ -38,6 +39,7 @@ const activeRouteLabel = computed(() => {
     if (route === 'info') return 'Pusat Informasi';
     if (route === 'persetujuan') return 'Persetujuan Perizinan';
     if (route === 'student-statistics') return 'Statistik Siswa';
+    if (route === 'student-verval') return 'Verval Data';
     if (route === 'students') return 'Data Siswa';
     if (route === 'psb-summary') return 'Pemetaan Potensi PSB';
     if (route === 'administration') return 'Administrasi & Cetak Dokumen';
@@ -66,7 +68,7 @@ const activeRouteLabel = computed(() => {
             <TopNav
                 :page-title="activeRouteLabel"
                 :is-home-overlay="activeRoute === 'overview'"
-                :hide-mobile="activeRoute === 'staff' || activeRoute === 'students' || activeRoute === 'student-statistics' || activeRoute === 'psb-summary' || activeRoute === 'pembelajaran-kelas' || activeRoute === 'pembelajaran-halaqah' || activeRoute === 'pembelajaran-jurnal'"
+                :hide-mobile="activeRoute === 'staff' || activeRoute === 'students' || activeRoute === 'student-verval' || activeRoute === 'student-statistics' || activeRoute === 'psb-summary' || activeRoute === 'pembelajaran-kelas' || activeRoute === 'pembelajaran-halaqah' || activeRoute === 'pembelajaran-jurnal'"
             />
 
             <!-- Page Slot -->
