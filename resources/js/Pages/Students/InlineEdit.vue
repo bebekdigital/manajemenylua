@@ -22,7 +22,10 @@ const props = defineProps({
 // ============================================================
 // Student Data (mutable local copy)
 // ============================================================
-const students = reactive(props.students.map(s => ({ ...s })));
+const students = reactive(props.students.map(s => ({
+    ...s,
+    status_keluarga: s.status_keluarga ?? '',
+})));
 
 const isSaving = ref(false);
 const saveError = ref(null);
@@ -139,7 +142,19 @@ const ketTidakAktifOptions = [
 ];
 
 const agamaOptions = ['Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu'];
-const statusKeluargaOptions = ['Anak Kandung', 'Anak Angkat', 'Anak Tiri', 'Lainnya'];
+const statusKeluargaOptions = computed(() => {
+    const base = ['Anak Kandung', 'Anak Angkat', 'Anak Tiri', 'Lainnya'];
+    const set = new Set(base);
+    students.forEach(s => {
+        if (s.status_keluarga && String(s.status_keluarga).trim()) {
+            set.add(String(s.status_keluarga).trim());
+        }
+    });
+    return [
+        { value: '', label: '-- Pilih Status --' },
+        ...Array.from(set).map(v => ({ value: v, label: v })),
+    ];
+});
 const infoPsbOptions = [
     'Brosur / Pamflet', 'Media Sosial', 'Website', 'Spanduk / Baliho',
     'Teman / Kerabat', 'Alumni', 'Pameran Pendidikan', 'Lainnya'
@@ -168,6 +183,7 @@ const penghasilanOptions = [
 const columnGroups = reactive([
     { key: 'identitas', label: 'Identitas', icon: 'person', expanded: true },
     { key: 'alamat', label: 'Alamat', icon: 'home', expanded: false },
+    { key: 'keluarga', label: 'Keluarga', icon: 'family_restroom', expanded: true },
     { key: 'keluarga_ayah', label: 'Ayah', icon: 'man', expanded: false },
     { key: 'keluarga_ibu', label: 'Ibu', icon: 'woman', expanded: false },
     { key: 'keluarga_wali', label: 'Wali', icon: 'supervisor_account', expanded: false },
@@ -217,6 +233,10 @@ const columns = computed(() => ({
         { key: 'kabupaten', label: 'Kabupaten', type: 'text', width: 'w-32' },
         { key: 'provinsi', label: 'Provinsi', type: 'text', width: 'w-32' },
     ],
+    keluarga: [
+        { key: 'status_keluarga', label: 'Status dalam Keluarga', type: 'select', options: statusKeluargaOptions.value, width: 'w-40' },
+        { key: 'anak_ke', label: 'Anak ke', type: 'number', width: 'w-24' },
+    ],
     keluarga_ayah: [
         { key: 'ayah_nama', label: 'Nama Ayah', type: 'text', width: 'w-40' },
         { key: 'ayah_nik', label: 'NIK Ayah', type: 'text', width: 'w-36' },
@@ -252,8 +272,6 @@ const columns = computed(() => ({
         { key: 'tanggal_lulus', label: 'Tgl Kelulusan', type: 'date', width: 'w-36' },
         { key: 'sekolah_asal', label: 'Sekolah Asal', type: 'text', width: 'w-40' },
         { key: 'npsn', label: 'NPSN', type: 'text', width: 'w-32' },
-        { key: 'status_keluarga', label: 'Status Keluarga', type: 'select', options: statusKeluargaOptions, width: 'w-36' },
-        { key: 'anak_ke', label: 'Anak Ke', type: 'number', width: 'w-24' },
         {
             key: 'diterima_di_jenjang',
             label: 'Diterima di Tingkat',
