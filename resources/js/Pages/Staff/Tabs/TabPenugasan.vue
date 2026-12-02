@@ -408,13 +408,19 @@ function deleteJabatanRecord(idxOrItem) {
                                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
                                         Menjabat
                                     </span>
-                                    <span
+                                    <div
                                         v-else-if="getTstStatusMeta(pos.tmt_jabatan, pos.tst_jabatan, 'Menjabat').state === 'expiring'"
-                                        class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-200 whitespace-nowrap"
+                                        class="flex flex-wrap items-center gap-1.5"
                                     >
-                                        <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                                        {{ getTstStatusMeta(pos.tmt_jabatan, pos.tst_jabatan, 'Menjabat').label }}
-                                    </span>
+                                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                                            Aktif
+                                        </span>
+                                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-200 whitespace-nowrap">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                                            {{ getTstStatusMeta(pos.tmt_jabatan, pos.tst_jabatan, 'Menjabat').label }}
+                                        </span>
+                                    </div>
                                     <span
                                         v-else-if="getTstStatusMeta(pos.tmt_jabatan, pos.tst_jabatan, 'Menjabat').state === 'upcoming'"
                                         class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-800 border border-sky-200"
@@ -498,13 +504,19 @@ function deleteJabatanRecord(idxOrItem) {
                                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
                                 Menjabat
                             </span>
-                            <span
+                            <div
                                 v-else-if="getTstStatusMeta(pos.tmt_jabatan, pos.tst_jabatan, 'Menjabat').state === 'expiring'"
-                                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-200 text-right"
+                                class="flex flex-wrap items-center justify-end gap-1.5"
                             >
-                                <span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span>
-                                <span>{{ getTstStatusMeta(pos.tmt_jabatan, pos.tst_jabatan, 'Menjabat').label }}</span>
-                            </span>
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                                    Aktif
+                                </span>
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-200 text-right">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span>
+                                    <span>{{ getTstStatusMeta(pos.tmt_jabatan, pos.tst_jabatan, 'Menjabat').label }}</span>
+                                </span>
+                            </div>
                             <span
                                 v-else-if="getTstStatusMeta(pos.tmt_jabatan, pos.tst_jabatan, 'Menjabat').state === 'upcoming'"
                                 class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-800 border border-sky-200"

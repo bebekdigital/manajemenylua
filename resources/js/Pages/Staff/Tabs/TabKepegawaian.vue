@@ -306,20 +306,25 @@ function deleteRiwayatRecord(idxOrItem) {
                             {{ employee.formatted_tst_pengangkatan || formatTanggalIndo(employee.tst_pengangkatan) || 'Sekarang / Tetap' }}
                         </p>
                         <template v-if="employee.tst_pengangkatan">
+                            <template v-if="getTstStatusMeta(employee.tmt_pengangkatan, employee.tst_pengangkatan, 'Aktif Berlaku').state === 'expiring'">
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                                    Aktif
+                                </span>
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-200">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                                    {{ getTstStatusMeta(employee.tmt_pengangkatan, employee.tst_pengangkatan, 'Aktif Berlaku').label }}
+                                </span>
+                            </template>
                             <span
+                                v-else
                                 :class="[
                                     'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border',
-                                    getTstStatusMeta(employee.tmt_pengangkatan, employee.tst_pengangkatan, 'Aktif Berlaku').state === 'expiring'
-                                        ? 'bg-amber-50 text-amber-900 border-amber-200'
-                                        : (getTstStatusMeta(employee.tmt_pengangkatan, employee.tst_pengangkatan, 'Aktif Berlaku').state === 'upcoming'
-                                            ? 'bg-sky-50 text-sky-800 border-sky-200'
-                                            : 'bg-slate-100 text-slate-600 border-slate-200 font-semibold'),
+                                    getTstStatusMeta(employee.tmt_pengangkatan, employee.tst_pengangkatan, 'Aktif Berlaku').state === 'upcoming'
+                                        ? 'bg-sky-50 text-sky-800 border-sky-200'
+                                        : 'bg-slate-100 text-slate-600 border-slate-200 font-semibold',
                                 ]"
                             >
-                                <span
-                                    v-if="getTstStatusMeta(employee.tmt_pengangkatan, employee.tst_pengangkatan, 'Aktif Berlaku').state === 'expiring'"
-                                    class="w-1.5 h-1.5 rounded-full bg-amber-500"
-                                ></span>
                                 {{ getTstStatusMeta(employee.tmt_pengangkatan, employee.tst_pengangkatan, 'Aktif Berlaku').label }}
                             </span>
                         </template>
@@ -604,13 +609,19 @@ function deleteRiwayatRecord(idxOrItem) {
                                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
                                         Aktif Berlaku
                                     </span>
-                                    <span
+                                    <div
                                         v-else-if="getTstStatusMeta(record.tmt_kenaikan_jenjang, record.tst_kenaikan_jenjang || record.tst_jenjang, 'Aktif Berlaku').state === 'expiring'"
-                                        class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-200 whitespace-nowrap"
+                                        class="flex flex-wrap items-center gap-1.5"
                                     >
-                                        <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                                        {{ getTstStatusMeta(record.tmt_kenaikan_jenjang, record.tst_kenaikan_jenjang || record.tst_jenjang, 'Aktif Berlaku').label }}
-                                    </span>
+                                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                                            Aktif
+                                        </span>
+                                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-200 whitespace-nowrap">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                                            {{ getTstStatusMeta(record.tmt_kenaikan_jenjang, record.tst_kenaikan_jenjang || record.tst_jenjang, 'Aktif Berlaku').label }}
+                                        </span>
+                                    </div>
                                     <span
                                         v-else-if="getTstStatusMeta(record.tmt_kenaikan_jenjang, record.tst_kenaikan_jenjang || record.tst_jenjang, 'Aktif Berlaku').state === 'upcoming'"
                                         class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-800 border border-sky-200"
@@ -694,13 +705,19 @@ function deleteRiwayatRecord(idxOrItem) {
                                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
                                 Aktif Berlaku
                             </span>
-                            <span
+                            <div
                                 v-else-if="getTstStatusMeta(record.tmt_kenaikan_jenjang, record.tst_kenaikan_jenjang || record.tst_jenjang, 'Aktif Berlaku').state === 'expiring'"
-                                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-200 text-right"
+                                class="flex flex-wrap items-center justify-end gap-1.5"
                             >
-                                <span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span>
-                                <span>{{ getTstStatusMeta(record.tmt_kenaikan_jenjang, record.tst_kenaikan_jenjang || record.tst_jenjang, 'Aktif Berlaku').label }}</span>
-                            </span>
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                                    Aktif
+                                </span>
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-200 text-right">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span>
+                                    <span>{{ getTstStatusMeta(record.tmt_kenaikan_jenjang, record.tst_kenaikan_jenjang || record.tst_jenjang, 'Aktif Berlaku').label }}</span>
+                                </span>
+                            </div>
                             <span
                                 v-else-if="getTstStatusMeta(record.tmt_kenaikan_jenjang, record.tst_kenaikan_jenjang || record.tst_jenjang, 'Aktif Berlaku').state === 'upcoming'"
                                 class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-800 border border-sky-200"
