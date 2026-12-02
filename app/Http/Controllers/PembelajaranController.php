@@ -222,7 +222,7 @@ class PembelajaranController extends Controller
                 ->filter(fn (Employee $emp): bool => strtolower(trim((string) ($emp->status_keaktifan ?: 'Aktif'))) === 'aktif')
                 ->map(function (Employee $emp) use ($isHalaqahScope): ?array {
                     $matchingPositions = $emp->positions
-                        ->filter(fn (EmployeePosition $pos): bool => empty($pos->tst_jabatan) && $this->matchesMentorPosition($isHalaqahScope, $pos->jabatan))
+                        ->filter(fn (EmployeePosition $pos): bool => $pos->isCurrentlyActive() && $this->matchesMentorPosition($isHalaqahScope, $pos->jabatan))
                         ->values();
 
                     if ($matchingPositions->isEmpty()) {

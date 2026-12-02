@@ -238,4 +238,24 @@ class EmployeeSubResourceTest extends TestCase
 
         $this->assertDatabaseMissing('employee_training_histories', ['id' => $t->id]);
     }
+
+    public function test_position_with_future_tst_is_still_currently_active(): void
+    {
+        $activeWithFutureTst = $this->employee->positions()->create([
+            'unit_kerja' => 'SDIT Ulil Albab',
+            'jabatan' => 'Wali Kelas',
+            'tmt_jabatan' => now()->subMonth()->format('Y-m-d'),
+            'tst_jabatan' => now()->addMonths(6)->format('Y-m-d'),
+        ]);
+
+        $ended = $this->employee->positions()->create([
+            'unit_kerja' => 'SDIT Ulil Albab',
+            'jabatan' => 'Wali Kelas',
+            'tmt_jabatan' => now()->subYear()->format('Y-m-d'),
+            'tst_jabatan' => now()->subDay()->format('Y-m-d'),
+        ]);
+
+        $this->assertTrue($activeWithFutureTst->isCurrentlyActive());
+        $this->assertFalse($ended->isCurrentlyActive());
+    }
 }

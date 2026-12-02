@@ -1,7 +1,7 @@
 <script setup>
 import { ref, reactive, computed, inject } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
-import { formatTanggalIndo } from '../staffHelpers';
+import { formatTanggalIndo, getTstStatusMeta } from '../staffHelpers';
 
 const props = defineProps({
     employee: {
@@ -402,11 +402,24 @@ function deleteJabatanRecord(idxOrItem) {
                                 </td>
                                 <td class="px-4 py-3.5">
                                     <span
-                                        v-if="!pos.tst_jabatan"
+                                        v-if="getTstStatusMeta(pos.tmt_jabatan, pos.tst_jabatan, 'Menjabat').state === 'active'"
                                         class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200"
                                     >
                                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
                                         Menjabat
+                                    </span>
+                                    <span
+                                        v-else-if="getTstStatusMeta(pos.tmt_jabatan, pos.tst_jabatan, 'Menjabat').state === 'expiring'"
+                                        class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-200 whitespace-nowrap"
+                                    >
+                                        <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                                        {{ getTstStatusMeta(pos.tmt_jabatan, pos.tst_jabatan, 'Menjabat').label }}
+                                    </span>
+                                    <span
+                                        v-else-if="getTstStatusMeta(pos.tmt_jabatan, pos.tst_jabatan, 'Menjabat').state === 'upcoming'"
+                                        class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-800 border border-sky-200"
+                                    >
+                                        Belum Berlaku
                                     </span>
                                     <span
                                         v-else
@@ -479,11 +492,24 @@ function deleteJabatanRecord(idxOrItem) {
                                 {{ pos.unit_kerja || 'Unit Kerja -' }}
                             </span>
                             <span
-                                v-if="!pos.tst_jabatan"
+                                v-if="getTstStatusMeta(pos.tmt_jabatan, pos.tst_jabatan, 'Menjabat').state === 'active'"
                                 class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200"
                             >
                                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
                                 Menjabat
+                            </span>
+                            <span
+                                v-else-if="getTstStatusMeta(pos.tmt_jabatan, pos.tst_jabatan, 'Menjabat').state === 'expiring'"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-200 text-right"
+                            >
+                                <span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span>
+                                <span>{{ getTstStatusMeta(pos.tmt_jabatan, pos.tst_jabatan, 'Menjabat').label }}</span>
+                            </span>
+                            <span
+                                v-else-if="getTstStatusMeta(pos.tmt_jabatan, pos.tst_jabatan, 'Menjabat').state === 'upcoming'"
+                                class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-800 border border-sky-200"
+                            >
+                                Belum Berlaku
                             </span>
                             <span
                                 v-else

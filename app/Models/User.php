@@ -180,7 +180,7 @@ class User extends Authenticatable
                 ? $employee->positions
                 : $employee->positions()->get();
 
-            $activePositions = $positions->filter(fn (EmployeePosition $pos): bool => empty($pos->tst_jabatan));
+            $activePositions = $positions->filter(fn (EmployeePosition $pos): bool => $pos->isCurrentlyActive());
             $sourcePositions = $activePositions->isNotEmpty()
                 ? $activePositions
                 : $positions->sortByDesc('tmt_jabatan')->take(1);

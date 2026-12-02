@@ -176,7 +176,7 @@ class Employee extends Model
             : $this->positions()->get();
 
         $active = $positions
-            ->filter(fn (EmployeePosition $pos): bool => empty($pos->tst_jabatan))
+            ->filter(fn (EmployeePosition $pos): bool => $pos->isCurrentlyActive())
             ->sortByDesc('tmt_jabatan')
             ->values();
 

@@ -113,6 +113,91 @@ export function hitungMasaKerja(tmtStr) {
     return parts.join(' ');
 }
 
+function parseLocalDateOnly(dateStr) {
+    if (!dateStr) return null;
+    const str = String(dateStr).trim();
+    const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (isoMatch) {
+        return new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]), 0, 0, 0, 0);
+    }
+    const parsed = new Date(str);
+    if (isNaN(parsed.getTime())) return null;
+    return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate(), 0, 0, 0, 0);
+}
+
+/**
+ * Hitung status masa berlaku berdasarkan TMT & TST terhadap hari ini.
+ * Jika TST kosong -> aktif.
+ * Jika TST diisi dan hari ini masih dalam rentang -> "Berakhir pada X tahun Y bulan Z hari".
+ */
+export function getTstStatusMeta(tmtStr, tstStr, activeLabel = 'Aktif Berlaku') {
+    if (!tstStr) {
+        return {
+            state: 'active',
+            label: activeLabel,
+        };
+    }
+
+    const tstDate = parseLocalDateOnly(tstStr);
+    if (!tstDate) {
+        return {
+            state: 'active',
+            label: activeLabel,
+        };
+    }
+
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+    const tmtDate = parseLocalDateOnly(tmtStr);
+
+    if (tstDate < today) {
+        return {
+            state: 'ended',
+            label: 'Selesai',
+        };
+    }
+
+    if (tmtDate && today < tmtDate) {
+        return {
+            state: 'upcoming',
+            label: 'Belum Berlaku',
+        };
+    }
+
+    let years = tstDate.getFullYear() - today.getFullYear();
+    let months = tstDate.getMonth() - today.getMonth();
+    if (months < 0) {
+        years--;
+        months += 12;
+    }
+
+    const buildTarget = (base, addY, addM) => {
+        const totalMonths = base.getMonth() + addM;
+        const targetY = base.getFullYear() + addY + Math.floor(totalMonths / 12);
+        const targetM = totalMonths % 12;
+        const maxD = new Date(targetY, targetM + 1, 0).getDate();
+        return new Date(targetY, targetM, Math.min(base.getDate(), maxD), 0, 0, 0, 0);
+    };
+
+    let anchor = buildTarget(today, years, months);
+    if (anchor > tstDate) {
+        months--;
+        if (months < 0) {
+            years--;
+            months += 12;
+        }
+        anchor = buildTarget(today, years, months);
+    }
+
+    const msPerDay = 24 * 60 * 60 * 1000;
+    const days = Math.max(0, Math.round((tstDate.getTime() - anchor.getTime()) / msPerDay));
+
+    return {
+        state: 'expiring',
+        label: `Berakhir pada ${years} tahun ${months} bulan ${days} hari`,
+    };
+}
+
 export function getJenjangBadgeClass(jenjang) {
     if (!jenjang) return 'bg-slate-100 text-slate-600 border border-slate-200';
     const j = jenjang.toUpperCase();
