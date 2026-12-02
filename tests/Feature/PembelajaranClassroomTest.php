@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\AcademicYear;
 use App\Models\Classroom;
+use App\Models\Employee;
+use App\Models\EmployeePosition;
 use App\Models\Student;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
@@ -66,6 +68,7 @@ class PembelajaranClassroomTest extends TestCase
             $table->unsignedTinyInteger('grade');
             $table->string('name');
             $table->unsignedSmallInteger('capacity')->nullable();
+            $table->foreignId('homeroom_teacher_id')->nullable();
             $table->timestamps();
         });
 
@@ -139,10 +142,24 @@ class PembelajaranClassroomTest extends TestCase
             $table->id();
             $table->string('nipy')->nullable();
             $table->string('nama')->nullable();
+            $table->string('gelar_depan')->nullable();
+            $table->string('gelar_belakang')->nullable();
             $table->string('email')->nullable();
             $table->string('jk')->nullable();
             $table->string('status_keaktifan')->nullable();
             $table->string('unit_keaktifan_dapodik')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('employee_positions', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('employee_id');
+            $table->string('unit_kerja')->nullable();
+            $table->string('jabatan')->nullable();
+            $table->string('jenis_kepegawaian')->nullable();
+            $table->string('no_sk')->nullable();
+            $table->date('tmt_jabatan')->nullable();
+            $table->date('tst_jabatan')->nullable();
             $table->timestamps();
         });
 
@@ -444,5 +461,125 @@ class PembelajaranClassroomTest extends TestCase
             'student_id' => $student->id,
             'classroom_id' => $formalClass->id,
         ]);
+    }
+
+    public function test_homeroom_teacher_and_halaqah_mentor_filtering_and_assignment(): void
+    {
+        $waliSdit = Employee::create([
+            'nama' => 'Arif Setiawan',
+            'status_keaktifan' => 'Aktif',
+        ]);
+        EmployeePosition::create([
+            'employee_id' => $waliSdit->id,
+            'unit_kerja' => 'SDIT Ulil Albab',
+            'jabatan' => 'Wali Kelas',
+        ]);
+
+        $musyrifPptq = Employee::create([
+            'nama' => 'Abiyyu Rojul Aqli',
+            'status_keaktifan' => 'Aktif',
+        ]);
+        EmployeePosition::create([
+            'employee_id' => $musyrifPptq->id,
+            'unit_kerja' => 'PPTQ Ulil Albab',
+            'jabatan' => 'Musyrif',
+        ]);
+
+        $guruOnly = Employee::create([
+            'nama' => 'Guru Biasa',
+            'status_keaktifan' => 'Aktif',
+        ]);
+        EmployeePosition::create([
+            'employee_id' => $guruOnly->id,
+            'unit_kerja' => 'SDIT Ulil Albab',
+            'jabatan' => 'Guru SD',
+        ]);
+
+        $endedWali = Employee::create([
+            'nama' => 'Mantan Wali',
+            'status_keaktifan' => 'Aktif',
+        ]);
+        EmployeePosition::create([
+            'employee_id' => $endedWali->id,
+            'unit_kerja' => 'SDIT Ulil Albab',
+            'jabatan' => 'Wali Kelas',
+            'tst_jabatan' => '2025-06-30',
+        ]);
+
+        $kelas = Classroom::create([
+            'academic_year_id' => $this->academicYear->id,
+            'unit' => 'SDIT Ulil Albab',
+            'jenjang' => 'SD',
+            'grade' => 5,
+            'name' => '5A',
+        ]);
+
+        $halaqah = Classroom::create([
+            'academic_year_id' => $this->academicYear->id,
+            'unit' => 'PPTQ Ulil Albab',
+            'jenjang' => 'SMP',
+            'grade' => 7,
+            'name' => 'Halaqah Abiyu',
+        ]);
+
+        // Formal classes list only includes Wali Kelas candidates
+        $this->actingAs($this->user)
+            ->get('/pembelajaran/kelas')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('mentorCandidates', 1)
+                ->where('mentorCandidates.0.id', $waliSdit->id)
+                ->where('mentorCandidates.0.assignments.0.unit_kerja', 'SDIT Ulil Albab')
+            );
+
+        // Halaqah list only includes Musyrif / Pembimbing candidates
+        $this->actingAs($this->user)
+            ->get('/pembelajaran/halaqah')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('mentorCandidates', 1)
+                ->where('mentorCandidates.0.id', $musyrifPptq->id)
+                ->where('mentorCandidates.0.assignments.0.unit_kerja', 'PPTQ Ulil Albab')
+            );
+
+        // Edit class assigns homeroom_teacher_id
+        $this->actingAs($this->user)
+            ->put("/pembelajaran/kelas/{$kelas->id}", [
+                'unit' => 'SDIT Ulil Albab',
+                'jenjang' => 'SD',
+                'grade' => 5,
+                'name' => '5A',
+                'homeroom_teacher_id' => $waliSdit->id,
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        // Edit halaqah assigns pembimbing
+        $this->actingAs($this->user)
+            ->put("/pembelajaran/kelas/{$halaqah->id}", [
+                'unit' => 'PPTQ Ulil Albab',
+                'jenjang' => 'SMP',
+                'grade' => 7,
+                'name' => 'Halaqah Abiyu',
+                'homeroom_teacher_id' => $musyrifPptq->id,
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->actingAs($this->user)
+            ->get('/pembelajaran/kelas')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('classrooms.0.homeroom_teacher_id', $waliSdit->id)
+                ->where('classrooms.0.homeroom_teacher_name', 'Arif Setiawan')
+            );
+
+        $this->actingAs($this->user)
+            ->get('/pembelajaran/halaqah')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('classrooms.0.homeroom_teacher_id', $musyrifPptq->id)
+                ->where('classrooms.0.homeroom_teacher_name', 'Abiyyu Rojul Aqli')
+            );
     }
 }

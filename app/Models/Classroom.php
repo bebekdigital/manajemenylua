@@ -19,6 +19,7 @@ class Classroom extends Model
         'grade',
         'name',
         'capacity',
+        'homeroom_teacher_id',
     ];
 
     protected function casts(): array
@@ -26,6 +27,7 @@ class Classroom extends Model
         return [
             'grade' => 'integer',
             'capacity' => 'integer',
+            'homeroom_teacher_id' => 'integer',
         ];
     }
 
@@ -49,6 +51,11 @@ class Classroom extends Model
     public function academicYear(): BelongsTo
     {
         return $this->belongsTo(AcademicYear::class);
+    }
+
+    public function homeroomTeacher(): BelongsTo
+    {
+        return $this->belongsTo(Employee::class, 'homeroom_teacher_id');
     }
 
     public function studentRecords(): HasMany

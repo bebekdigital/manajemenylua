@@ -31,6 +31,10 @@ const props = defineProps({
         type: String,
         default: 'Kelas',
     },
+    mentorCandidates: {
+        type: Array,
+        default: () => [],
+    },
 });
 
 const emit = defineEmits(['close', 'success']);
@@ -42,9 +46,11 @@ const form = useForm({
     grade: 1,
     name: '',
     capacity: '',
+    homeroom_teacher_id: '',
 });
 
 const isEditing = computed(() => Boolean(props.editing));
+const mentorRoleLabel = computed(() => (props.entityLabel === 'Halaqah' ? 'Pembimbing Halaqah' : 'Wali Kelas'));
 
 const availableUnits = computed(() => {
     const names = (props.unitConfigs || []).map((u) => u.name).filter(Boolean);
@@ -77,12 +83,63 @@ function inferJenjangFromUnit(unitName) {
     return 'SMP';
 }
 
+function detectUnitGroup(unitName) {
+    const u = (unitName || '').toLowerCase().trim();
+    if (!u) return '';
+    if (u.includes('sdit') || u.includes('sd it') || /\bsd\b/.test(u)) return 'sdit';
+    if (u.includes('smpit') || u.includes('smp it') || /\bsmp\b/.test(u)) return 'smpit';
+    if (u.includes('smait') || u.includes('sma it') || /\bsma\b/.test(u)) return 'smait';
+    if (u.includes('pptq') || u.includes('pesantren') || u.includes('pondok')) return 'pptq';
+    return '';
+}
+
+function matchesUnitName(assignmentUnit, selectedUnit) {
+    const a = (assignmentUnit || '').toLowerCase().trim();
+    const b = (selectedUnit || '').toLowerCase().trim();
+    if (!a || !b) return false;
+    if (a === b) return true;
+    if (a.length >= 4 && b.length >= 4 && (a.includes(b) || b.includes(a))) return true;
+    const ga = detectUnitGroup(a);
+    const gb = detectUnitGroup(b);
+    return Boolean(ga && gb && ga === gb);
+}
+
+const eligibleMentors = computed(() => {
+    const selectedUnit = form.unit;
+    return (props.mentorCandidates || [])
+        .map((candidate) => {
+            const matched = (candidate.assignments || []).filter((asg) => matchesUnitName(asg.unit_kerja, selectedUnit));
+            if (matched.length === 0) return null;
+            const roleLabels = [...new Set(matched.map((m) => m.jabatan).filter(Boolean))];
+            return {
+                id: Number(candidate.id),
+                name: candidate.name,
+                roleLabel: roleLabels.join(', '),
+            };
+        })
+        .filter(Boolean);
+});
+
+const preservedLegacyMentor = computed(() => {
+    if (!isEditing.value || !props.editing?.homeroom_teacher_id) return null;
+    const currentId = Number(props.editing.homeroom_teacher_id);
+    if (eligibleMentors.value.some((m) => m.id === currentId)) return null;
+    if (Number(form.homeroom_teacher_id) !== currentId) return null;
+    return {
+        id: currentId,
+        name: props.editing.homeroom_teacher_name || `Pegawai #${currentId}`,
+    };
+});
+
 function handleUnitChange() {
     const nextJenjang = inferJenjangFromUnit(form.unit);
     form.jenjang = nextJenjang;
     const validGrades = gradeOptions.value;
     if (!validGrades.includes(Number(form.grade))) {
         form.grade = validGrades[0];
+    }
+    if (form.homeroom_teacher_id && !eligibleMentors.value.some((m) => m.id === Number(form.homeroom_teacher_id))) {
+        form.homeroom_teacher_id = '';
     }
 }
 
@@ -106,6 +163,7 @@ watch(
             form.grade = Number(props.editing.grade || 1);
             form.name = props.editing.name || '';
             form.capacity = props.editing.capacity ?? '';
+            form.homeroom_teacher_id = props.editing.homeroom_teacher_id ? Number(props.editing.homeroom_teacher_id) : '';
         } else {
             const initialUnit = props.defaultUnit && props.defaultUnit !== 'all'
                 ? props.defaultUnit
@@ -117,6 +175,7 @@ watch(
             form.grade = initialJenjang === 'SD' ? 1 : (initialJenjang === 'SMP' ? 7 : 10);
             form.name = '';
             form.capacity = '';
+            form.homeroom_teacher_id = '';
         }
     }
 );
@@ -239,19 +298,43 @@ function submit() {
                         </div>
                     </div>
 
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
-                            Kapasitas Maksimal Siswa <span class="text-slate-400 font-normal normal-case">(Opsional)</span>
-                        </label>
-                        <input
-                            v-model="form.capacity"
-                            type="number"
-                            min="1"
-                            max="500"
-                            placeholder="Misal: 32"
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
-                        />
-                        <p v-if="form.errors.capacity" class="text-[11px] text-rose-600 font-medium mt-1">{{ form.errors.capacity }}</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                                {{ mentorRoleLabel }} <span class="text-slate-400 font-normal normal-case">(Opsional)</span>
+                            </label>
+                            <select
+                                v-model="form.homeroom_teacher_id"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+                            >
+                                <option value="">-- Belum ditentukan --</option>
+                                <option v-if="preservedLegacyMentor" :value="preservedLegacyMentor.id">
+                                    {{ preservedLegacyMentor.name }} (Saat ini)
+                                </option>
+                                <option v-for="m in eligibleMentors" :key="m.id" :value="m.id">
+                                    {{ m.name }}{{ m.roleLabel ? ` (${m.roleLabel})` : '' }}
+                                </option>
+                            </select>
+                            <p v-if="eligibleMentors.length === 0" class="text-[10.5px] text-amber-700 font-medium mt-1 leading-snug">
+                                Belum ada pegawai dengan penugasan {{ entityLabel === 'Halaqah' ? 'Musyrif / Pembimbing Halaqah' : 'Wali Kelas' }} pada unit {{ form.unit }}.
+                            </p>
+                            <p v-if="form.errors.homeroom_teacher_id" class="text-[11px] text-rose-600 font-medium mt-1">{{ form.errors.homeroom_teacher_id }}</p>
+                        </div>
+
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                                Kapasitas Maksimal Siswa <span class="text-slate-400 font-normal normal-case">(Opsional)</span>
+                            </label>
+                            <input
+                                v-model="form.capacity"
+                                type="number"
+                                min="1"
+                                max="500"
+                                placeholder="Misal: 32"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+                            />
+                            <p v-if="form.errors.capacity" class="text-[11px] text-rose-600 font-medium mt-1">{{ form.errors.capacity }}</p>
+                        </div>
                     </div>
 
                     <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">

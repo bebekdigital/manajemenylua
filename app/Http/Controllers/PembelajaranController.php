@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\AcademicYear;
 use App\Models\Classroom;
+use App\Models\Employee;
+use App\Models\EmployeePosition;
 use App\Models\SchoolProgram;
 use App\Models\SchoolUnit;
 use App\Models\Student;
@@ -36,9 +38,29 @@ class PembelajaranController extends Controller
             || str_contains($upper, 'PONDOK');
     }
 
+    private function matchesMentorPosition(bool $isHalaqahScope, ?string $jabatan): bool
+    {
+        $norm = strtolower(trim((string) $jabatan));
+        if ($norm === '') {
+            return false;
+        }
+
+        if ($isHalaqahScope) {
+            return str_contains($norm, 'musyrif')
+                || str_contains($norm, 'pembimbing')
+                || str_contains($norm, 'muhafidz')
+                || str_contains($norm, 'muhaffidz')
+                || str_contains($norm, 'halaqah');
+        }
+
+        return str_contains($norm, 'wali kelas')
+            || str_contains($norm, 'walikelas');
+    }
+
     private function renderClassroomDirectory(Request $request, string $scope): Response
     {
         $isHalaqahScope = $scope === 'halaqah';
+        $hasHomeroomColumn = Schema::hasColumn('classrooms', 'homeroom_teacher_id');
 
         $academicYears = AcademicYear::orderByDesc('name')
             ->orderByRaw("CASE WHEN semester = 'Genap' THEN 1 ELSE 2 END")
@@ -49,8 +71,12 @@ class PembelajaranController extends Controller
                 'semester' => $year->semester,
             ]);
 
-        $classrooms = Classroom::orderBy('grade')
-            ->orderBy('name')
+        $classroomQuery = Classroom::orderBy('grade')->orderBy('name');
+        if ($hasHomeroomColumn && Schema::hasTable('employees')) {
+            $classroomQuery->with('homeroomTeacher');
+        }
+
+        $classrooms = $classroomQuery
             ->get()
             ->filter(fn (Classroom $c) => $isHalaqahScope ? $c->isPesantrenUnit() : ! $c->isPesantrenUnit())
             ->map(fn (Classroom $c) => [
@@ -61,6 +87,10 @@ class PembelajaranController extends Controller
                 'unit' => $c->unit,
                 'capacity' => $c->capacity,
                 'academic_year_id' => $c->academic_year_id,
+                'homeroom_teacher_id' => $hasHomeroomColumn && $c->homeroom_teacher_id ? (int) $c->homeroom_teacher_id : null,
+                'homeroom_teacher_name' => $hasHomeroomColumn && $c->relationLoaded('homeroomTeacher') && $c->homeroomTeacher
+                    ? ($c->homeroomTeacher->nama_lengkap_gelar ?: $c->homeroomTeacher->nama)
+                    : null,
             ])
             ->values();
 
@@ -188,6 +218,35 @@ class PembelajaranController extends Controller
                 ];
         }
 
+        $mentorCandidates = [];
+        if (Schema::hasTable('employees') && Schema::hasTable('employee_positions')) {
+            $mentorCandidates = Employee::with(['positions' => fn ($q) => $q->latest('tmt_jabatan')])
+                ->orderBy('nama')
+                ->get()
+                ->filter(fn (Employee $emp): bool => strtolower(trim((string) ($emp->status_keaktifan ?: 'Aktif'))) === 'aktif')
+                ->map(function (Employee $emp) use ($isHalaqahScope): ?array {
+                    $matchingPositions = $emp->positions
+                        ->filter(fn (EmployeePosition $pos): bool => empty($pos->tst_jabatan) && $this->matchesMentorPosition($isHalaqahScope, $pos->jabatan))
+                        ->values();
+
+                    if ($matchingPositions->isEmpty()) {
+                        return null;
+                    }
+
+                    return [
+                        'id' => (int) $emp->id,
+                        'name' => $emp->nama_lengkap_gelar ?: $emp->nama,
+                        'assignments' => $matchingPositions->map(fn (EmployeePosition $pos): array => [
+                            'unit_kerja' => trim((string) ($pos->unit_kerja ?? '')),
+                            'jabatan' => trim((string) ($pos->jabatan ?? '')),
+                        ])->values()->all(),
+                    ];
+                })
+                ->filter()
+                ->values()
+                ->all();
+        }
+
         return Inertia::render('Pembelajaran/Classrooms', [
             'scope' => $scope,
             'classrooms' => $classrooms,
@@ -196,6 +255,7 @@ class PembelajaranController extends Controller
             'students' => $students,
             'programs' => $programs,
             'unitConfigs' => $unitConfigs,
+            'mentorCandidates' => $mentorCandidates,
         ]);
     }
 
@@ -211,12 +271,14 @@ class PembelajaranController extends Controller
             'grade' => ['required', 'integer', 'min:1', 'max:12'],
             'name' => ['required', 'string', 'max:100'],
             'capacity' => ['nullable', 'integer', 'min:1', 'max:500'],
+            'homeroom_teacher_id' => ['nullable', 'integer', 'exists:employees,id'],
         ], [
             'academic_year_id.required' => 'Tahun ajaran wajib dipilih.',
             'unit.required' => 'Unit wajib dipilih.',
             'jenjang.required' => 'Jenjang wajib dipilih.',
             'grade.required' => 'Tingkat kelas wajib diisi.',
             'name.required' => 'Nama kelas wajib diisi.',
+            'homeroom_teacher_id.exists' => 'Pegawai yang dipilih tidak ditemukan.',
         ]);
 
         $normalizedName = trim($validated['name']);
@@ -234,14 +296,19 @@ class PembelajaranController extends Controller
             ]);
         }
 
-        $classroom = Classroom::create([
+        $payload = [
             'academic_year_id' => (int) $validated['academic_year_id'],
             'unit' => $normalizedUnit,
             'jenjang' => $normalizedJenjang,
             'grade' => (int) $validated['grade'],
             'name' => $normalizedName,
-            'capacity' => $validated['capacity'] !== null && $validated['capacity'] !== '' ? (int) $validated['capacity'] : null,
-        ]);
+            'capacity' => isset($validated['capacity']) && $validated['capacity'] !== '' ? (int) $validated['capacity'] : null,
+        ];
+        if (Schema::hasColumn('classrooms', 'homeroom_teacher_id')) {
+            $payload['homeroom_teacher_id'] = ! empty($validated['homeroom_teacher_id']) ? (int) $validated['homeroom_teacher_id'] : null;
+        }
+
+        $classroom = Classroom::create($payload);
 
         return redirect()->back()->with('success', "Kelas {$classroom->name} berhasil ditambahkan.");
     }
@@ -257,11 +324,13 @@ class PembelajaranController extends Controller
             'grade' => ['required', 'integer', 'min:1', 'max:12'],
             'name' => ['required', 'string', 'max:100'],
             'capacity' => ['nullable', 'integer', 'min:1', 'max:500'],
+            'homeroom_teacher_id' => ['nullable', 'integer', 'exists:employees,id'],
         ], [
             'unit.required' => 'Unit wajib dipilih.',
             'jenjang.required' => 'Jenjang wajib dipilih.',
             'grade.required' => 'Tingkat kelas wajib diisi.',
             'name.required' => 'Nama kelas wajib diisi.',
+            'homeroom_teacher_id.exists' => 'Pegawai yang dipilih tidak ditemukan.',
         ]);
 
         $normalizedName = trim($validated['name']);
@@ -281,13 +350,18 @@ class PembelajaranController extends Controller
         }
 
         DB::transaction(function () use ($classroom, $normalizedUnit, $normalizedJenjang, $normalizedName, $validated): void {
-            $classroom->update([
+            $updateData = [
                 'unit' => $normalizedUnit,
                 'jenjang' => $normalizedJenjang,
                 'grade' => (int) $validated['grade'],
                 'name' => $normalizedName,
-                'capacity' => $validated['capacity'] !== null && $validated['capacity'] !== '' ? (int) $validated['capacity'] : null,
-            ]);
+                'capacity' => isset($validated['capacity']) && $validated['capacity'] !== '' ? (int) $validated['capacity'] : null,
+            ];
+            if (Schema::hasColumn('classrooms', 'homeroom_teacher_id')) {
+                $updateData['homeroom_teacher_id'] = ! empty($validated['homeroom_teacher_id']) ? (int) $validated['homeroom_teacher_id'] : null;
+            }
+
+            $classroom->update($updateData);
 
             StudentAcademicRecord::where('classroom_id', $classroom->id)->update([
                 'unit' => $classroom->unit,

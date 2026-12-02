@@ -149,6 +149,11 @@ class Employee extends Model
         return $this->hasMany(EmployeePosition::class);
     }
 
+    public function homeroomClassrooms(): HasMany
+    {
+        return $this->hasMany(Classroom::class, 'homeroom_teacher_id');
+    }
+
     public function currentRecord(): HasOne
     {
         return $this->hasOne(EmployeeRecord::class)->latestOfMany('tmt_kenaikan_jenjang');

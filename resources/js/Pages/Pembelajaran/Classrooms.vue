@@ -45,6 +45,10 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    mentorCandidates: {
+        type: Array,
+        default: () => [],
+    },
 });
 
 const page = usePage();
@@ -283,6 +287,7 @@ const filteredClasses = computed(() => {
             (c) =>
                 (c.name || '').toLowerCase().includes(q) ||
                 (c.unit || '').toLowerCase().includes(q) ||
+                (c.homeroom_teacher_name || '').toLowerCase().includes(q) ||
                 (c.jenjang || '').toLowerCase().includes(q) ||
                 String(c.grade || '').includes(q)
         );
@@ -293,6 +298,11 @@ const filteredClasses = computed(() => {
         if (classSortBy.value === 'students') {
             const diff = getClassStats(a.id).total - getClassStats(b.id).total;
             if (diff !== 0) return diff * dir;
+        } else if (classSortBy.value === 'homeroom') {
+            const an = a.homeroom_teacher_name || 'zzz';
+            const bn = b.homeroom_teacher_name || 'zzz';
+            const cmp = an.localeCompare(bn, 'id');
+            if (cmp !== 0) return cmp * dir;
         } else if (classSortBy.value === 'grade') {
             const diff = Number(a.grade || 0) - Number(b.grade || 0);
             if (diff !== 0) return diff * dir;
@@ -618,7 +628,7 @@ function statusLabel(status) {
                             <input
                                 v-model="classSearchQuery"
                                 type="text"
-                                placeholder="Cari nama kelas, unit, jenjang, atau tingkat..."
+                                :placeholder="`Cari nama ${entityLabel.toLowerCase()}, unit, atau ${isHalaqah ? 'pembimbing halaqah' : 'wali kelas'}...`"
                                 class="w-full pl-11 pr-10 py-2.5 bg-white hover:bg-slate-50 focus:bg-white border border-slate-300 rounded-xl text-[13px] sm:text-[13.5px] text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all shadow-2xs"
                             />
                             <button
@@ -679,22 +689,22 @@ function statusLabel(status) {
                                         ]"
                                     >
                                         <div class="flex items-center gap-1">
-                                            <span>Unit &amp; Jenjang</span>
+                                            <span>Unit</span>
                                             <span v-if="classSortBy === 'unit'" class="material-symbols-outlined text-[15px]">
                                                 {{ classSortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward' }}
                                             </span>
                                         </div>
                                     </th>
                                     <th
-                                        @click="handleClassSort('grade')"
+                                        @click="handleClassSort('homeroom')"
                                         :class="[
-                                            'py-3.5 px-3 text-center text-[11.5px] font-bold uppercase tracking-wider cursor-pointer transition-colors select-none',
-                                            classSortBy === 'grade' ? 'text-yellow-200' : 'text-white hover:text-yellow-200',
+                                            'py-3.5 px-3 text-[11.5px] font-bold uppercase tracking-wider cursor-pointer transition-colors select-none',
+                                            classSortBy === 'homeroom' ? 'text-yellow-200' : 'text-white hover:text-yellow-200',
                                         ]"
                                     >
-                                        <div class="flex items-center justify-center gap-1">
-                                            <span>Tingkat</span>
-                                            <span v-if="classSortBy === 'grade'" class="material-symbols-outlined text-[15px]">
+                                        <div class="flex items-center gap-1">
+                                            <span>{{ isHalaqah ? 'Pembimbing Halaqah' : 'Wali Kelas' }}</span>
+                                            <span v-if="classSortBy === 'homeroom'" class="material-symbols-outlined text-[15px]">
                                                 {{ classSortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward' }}
                                             </span>
                                         </div>
@@ -739,7 +749,8 @@ function statusLabel(status) {
                                                     getClassAvatarStyle(kelas),
                                                 ]"
                                             >
-                                                {{ kelas.grade || '-' }}
+                                                <span v-if="isHalaqah" class="material-symbols-outlined text-[18px]">mosque</span>
+                                                <template v-else>{{ kelas.grade || '-' }}</template>
                                             </div>
                                             <div>
                                                 <div class="text-[13.5px] font-bold text-slate-900 group-hover/link:text-emerald-800 transition-colors">
@@ -752,18 +763,20 @@ function statusLabel(status) {
                                         </button>
                                     </td>
                                     <td class="py-3.5 px-3">
-                                        <div class="flex items-center gap-1.5 flex-wrap">
-                                            <span :class="['inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border', getUnitBadgeClass('formal')]">
-                                                {{ kelas.unit }}
-                                            </span>
-                                            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                                                {{ kelas.jenjang }}
-                                            </span>
-                                        </div>
+                                        <span :class="['inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border', getUnitBadgeClass('formal')]">
+                                            {{ kelas.unit }}
+                                        </span>
                                     </td>
-                                    <td class="py-3.5 px-3 text-center">
-                                        <span class="inline-flex items-center justify-center px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-200 text-xs font-bold">
-                                            Tk. {{ kelas.grade || '-' }}
+                                    <td class="py-3.5 px-3">
+                                        <span
+                                            v-if="kelas.homeroom_teacher_name"
+                                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-900 border border-emerald-200 text-xs font-semibold"
+                                        >
+                                            <span class="material-symbols-outlined text-[14px] text-emerald-700">person</span>
+                                            <span>{{ kelas.homeroom_teacher_name }}</span>
+                                        </span>
+                                        <span v-else class="text-xs text-slate-400 italic">
+                                            Belum ditentukan
                                         </span>
                                     </td>
                                     <td class="py-3.5 px-3 text-center">
@@ -864,7 +877,8 @@ function statusLabel(status) {
                                             getClassAvatarStyle(kelas),
                                         ]"
                                     >
-                                        {{ kelas.grade || '-' }}
+                                        <span v-if="isHalaqah" class="material-symbols-outlined text-[20px]">mosque</span>
+                                        <template v-else>{{ kelas.grade || '-' }}</template>
                                     </div>
                                     <div class="min-w-0 flex-1">
                                         <div class="flex items-center gap-1.5 flex-wrap">
@@ -876,7 +890,12 @@ function statusLabel(status) {
                                             </span>
                                         </div>
                                         <div class="text-[11.5px] text-slate-500 font-medium mt-0.5 flex items-center gap-2 flex-wrap">
-                                            <span>{{ kelas.jenjang }} • Tk. {{ kelas.grade }}</span>
+                                            <span class="truncate max-w-[200px]">
+                                                {{ isHalaqah ? 'Pembimbing' : 'Wali Kelas' }}:
+                                                <strong :class="kelas.homeroom_teacher_name ? 'text-slate-700 font-semibold' : 'text-slate-400 font-normal italic'">
+                                                    {{ kelas.homeroom_teacher_name || 'Belum ditentukan' }}
+                                                </strong>
+                                            </span>
                                             <span>•</span>
                                             <strong class="text-emerald-800">
                                                 {{ getClassStats(kelas.id).total }}{{ kelas.capacity ? `/${kelas.capacity}` : '' }} Siswa
@@ -967,8 +986,12 @@ function statusLabel(status) {
                                 <span :class="['px-2 py-0.5 rounded-md text-[11px] font-bold border', getUnitBadgeClass('formal')]">
                                     {{ selectedClassroom.unit }}
                                 </span>
-                                <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                                    Tk. {{ selectedClassroom.grade }}
+                                <span
+                                    v-if="selectedClassroom.homeroom_teacher_name"
+                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200"
+                                >
+                                    <span class="material-symbols-outlined text-[13px]">person</span>
+                                    <span>{{ isHalaqah ? 'Pembimbing' : 'Wali Kelas' }}: {{ selectedClassroom.homeroom_teacher_name }}</span>
                                 </span>
                             </div>
                             <p class="text-xs sm:text-[13px] text-slate-500 mt-1 font-medium">
@@ -1199,6 +1222,7 @@ function statusLabel(status) {
             :unit-configs="unitConfigs"
             :default-unit="activeUnitTab"
             :entity-label="entityLabel"
+            :mentor-candidates="mentorCandidates"
             @close="showClassFormModal = false"
         />
 
