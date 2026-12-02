@@ -316,7 +316,7 @@ function submit() {
                                 </option>
                             </select>
                             <p v-if="eligibleMentors.length === 0" class="text-[10.5px] text-amber-700 font-medium mt-1 leading-snug">
-                                Belum ada pegawai dengan penugasan {{ entityLabel === 'Halaqah' ? 'Musyrif / Pembimbing Halaqah' : 'Wali Kelas' }} pada unit {{ form.unit }}.
+                                Belum ada pegawai dengan penugasan {{ mentorRoleLabel }} pada unit {{ form.unit }}.
                             </p>
                             <p v-if="form.errors.homeroom_teacher_id" class="text-[11px] text-rose-600 font-medium mt-1">{{ form.errors.homeroom_teacher_id }}</p>
                         </div>

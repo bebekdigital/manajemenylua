@@ -475,12 +475,22 @@ class PembelajaranClassroomTest extends TestCase
             'jabatan' => 'Wali Kelas',
         ]);
 
-        $musyrifPptq = Employee::create([
+        $pembimbingPptq = Employee::create([
             'nama' => 'Abiyyu Rojul Aqli',
             'status_keaktifan' => 'Aktif',
         ]);
         EmployeePosition::create([
-            'employee_id' => $musyrifPptq->id,
+            'employee_id' => $pembimbingPptq->id,
+            'unit_kerja' => 'PPTQ Ulil Albab',
+            'jabatan' => 'Pembimbing Halaqah',
+        ]);
+
+        $musyrifOnly = Employee::create([
+            'nama' => 'Musyrif Tanpa Halaqah',
+            'status_keaktifan' => 'Aktif',
+        ]);
+        EmployeePosition::create([
+            'employee_id' => $musyrifOnly->id,
             'unit_kerja' => 'PPTQ Ulil Albab',
             'jabatan' => 'Musyrif',
         ]);
@@ -532,13 +542,13 @@ class PembelajaranClassroomTest extends TestCase
                 ->where('mentorCandidates.0.assignments.0.unit_kerja', 'SDIT Ulil Albab')
             );
 
-        // Halaqah list only includes Musyrif / Pembimbing candidates
+        // Halaqah list only includes Pembimbing Halaqah candidates
         $this->actingAs($this->user)
             ->get('/pembelajaran/halaqah')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->has('mentorCandidates', 1)
-                ->where('mentorCandidates.0.id', $musyrifPptq->id)
+                ->where('mentorCandidates.0.id', $pembimbingPptq->id)
                 ->where('mentorCandidates.0.assignments.0.unit_kerja', 'PPTQ Ulil Albab')
             );
 
@@ -561,7 +571,7 @@ class PembelajaranClassroomTest extends TestCase
                 'jenjang' => 'SMP',
                 'grade' => 7,
                 'name' => 'Halaqah Abiyu',
-                'homeroom_teacher_id' => $musyrifPptq->id,
+                'homeroom_teacher_id' => $pembimbingPptq->id,
             ])
             ->assertRedirect()
             ->assertSessionHas('success');
@@ -578,7 +588,7 @@ class PembelajaranClassroomTest extends TestCase
             ->get('/pembelajaran/halaqah')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->where('classrooms.0.homeroom_teacher_id', $musyrifPptq->id)
+                ->where('classrooms.0.homeroom_teacher_id', $pembimbingPptq->id)
                 ->where('classrooms.0.homeroom_teacher_name', 'Abiyyu Rojul Aqli')
             );
     }

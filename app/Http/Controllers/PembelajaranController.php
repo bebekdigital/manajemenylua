@@ -40,17 +40,13 @@ class PembelajaranController extends Controller
 
     private function matchesMentorPosition(bool $isHalaqahScope, ?string $jabatan): bool
     {
-        $norm = strtolower(trim((string) $jabatan));
+        $norm = preg_replace('/\s+/', ' ', strtolower(trim((string) $jabatan))) ?: '';
         if ($norm === '') {
             return false;
         }
 
         if ($isHalaqahScope) {
-            return str_contains($norm, 'musyrif')
-                || str_contains($norm, 'pembimbing')
-                || str_contains($norm, 'muhafidz')
-                || str_contains($norm, 'muhaffidz')
-                || str_contains($norm, 'halaqah');
+            return str_contains($norm, 'pembimbing halaqah');
         }
 
         return str_contains($norm, 'wali kelas')
