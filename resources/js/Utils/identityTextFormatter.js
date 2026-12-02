@@ -182,3 +182,100 @@ export function formatIdentityTitleCase(value) {
         })
         .join('');
 }
+
+const PERSON_UPPERCASE_TITLES = new Set([
+    // Gelar Depan / Kehormatan / Profesi
+    'H', 'HJ', 'KH', 'K.H', 'DR', 'DRS', 'DRA', 'PROF', 'IR', 'DRG', 'APT', 'NS', 'BD',
+    'UST', 'TGH', 'LC', 'RM', 'R.M',
+    'BRIGJEN', 'MAYJEN', 'LETJEN', 'JEND', 'KOL', 'LETKOL', 'MAYOR', 'KAPTEN',
+    'AKBP', 'KOMBES', 'IPTU', 'AKP', 'AIPTU', 'AIPDA', 'BRIPKA', 'BRIGPOL',
+    'SERMA', 'SERKA', 'SERTU', 'SERDA', 'PELTU', 'PELDA', 'KOPKA', 'KOPTU', 'KOPDA',
+    // Gelar Akademik Belakang (tanpa titik maupun umum)
+    'SE', 'SH', 'ST', 'SP', 'MM', 'MT', 'MH', 'ME', 'MP', 'MS',
+    'SPD', 'SPDI', 'MPD', 'MPDI', 'SKOM', 'MKOM', 'SSOS', 'MSOS',
+    'SAG', 'MAG', 'SSI', 'MSI', 'SPSI', 'MPSI', 'SKEP', 'SKM', 'MKM',
+    'SIP', 'SHUM', 'MHUM', 'AMD', 'STP', 'SPT', 'SFARM', 'SKED', 'SSY',
+    'AK', 'PHD', 'MSC', 'MBA',
+]);
+
+const DOTTED_DEGREE_REGEX = /^(?:[SMA]|PH|DR|A\.MD|D[1-4])\.[A-Z0-9]{1,4}(?:\.[A-Z0-9]{1,4})*\.?$/i;
+
+function isHonorificPosthumous(core) {
+    const lower = (core || '').toLowerCase();
+    return lower === 'alm' || lower === 'almh';
+}
+
+function formatPersonWord(rawWord, forceDegreeUppercase = false) {
+    if (!rawWord) return rawWord;
+
+    const match = rawWord.match(/^([^A-Za-z0-9]*)(.*?)([^A-Za-z0-9]*)$/);
+    if (!match) return rawWord;
+
+    const [, prefix, core, suffix] = match;
+    if (!core) return rawWord;
+
+    if (isHonorificPosthumous(core)) {
+        return prefix + core.charAt(0).toUpperCase() + core.slice(1).toLowerCase() + suffix;
+    }
+
+    const upperCore = core.toUpperCase();
+    const hasTrailingDot = suffix.startsWith('.');
+
+    if (forceDegreeUppercase) {
+        return prefix + upperCore + suffix;
+    }
+
+    // Gelar depan 1 huruf "H." harus bertitik; gelar lain cocokkan dari tabel atau pola bertitik
+    if (upperCore === 'H' && hasTrailingDot) {
+        return prefix + upperCore + suffix;
+    }
+
+    if (upperCore !== 'H' && PERSON_UPPERCASE_TITLES.has(upperCore)) {
+        return prefix + upperCore + suffix;
+    }
+
+    if (DOTTED_DEGREE_REGEX.test(core)) {
+        return prefix + upperCore + suffix;
+    }
+
+    return formatSlashAndHyphenToken(rawWord);
+}
+
+/**
+ * Format nama orang tua / wali menjadi Title Case untuk nama,
+ * sementara seluruh gelar (depan & belakang) tetap dibuat KAPITAL SEMUA.
+ *
+ * @param {string|number|null|undefined} value
+ * @returns {string}
+ */
+export function formatIdentityPersonName(value) {
+    if (value === null || value === undefined) return '-';
+    const str = String(value).trim();
+    if (!str || str === '-') return str || '-';
+
+    const commaIndex = str.indexOf(',');
+    const mainPart = commaIndex >= 0 ? str.slice(0, commaIndex) : str;
+    const suffixPart = commaIndex >= 0 ? str.slice(commaIndex) : '';
+
+    const formattedMain = mainPart
+        .split(/(\s+)/)
+        .map((segment) => {
+            if (/^\s+$/.test(segment)) return segment;
+            return formatPersonWord(segment, false);
+        })
+        .join('');
+
+    if (!suffixPart) {
+        return formattedMain;
+    }
+
+    const formattedSuffix = suffixPart
+        .split(/(\s+)/)
+        .map((segment) => {
+            if (/^\s+$/.test(segment)) return segment;
+            return formatPersonWord(segment, true);
+        })
+        .join('');
+
+    return formattedMain + formattedSuffix;
+}

@@ -299,8 +299,8 @@ class StudentIdentityPdfService
         }
         if ($isVisible('nama_orang_tua')) {
             $drawHeaderRow('Nama Orang Tua');
-            $drawRow(null, 'a. Ayah', $this->formatIdentityTitleCase((string) ($student['ayah_nama'] ?? '-')), 'F1', true);
-            $drawRow(null, 'b. Ibu', $this->formatIdentityTitleCase((string) ($student['ibu_nama'] ?? '-')), 'F1', true);
+            $drawRow(null, 'a. Ayah', $this->formatIdentityPersonName((string) ($student['ayah_nama'] ?? '-')), 'F1', true);
+            $drawRow(null, 'b. Ibu', $this->formatIdentityPersonName((string) ($student['ibu_nama'] ?? '-')), 'F1', true);
         }
         if ($isVisible('alamat_orang_tua')) {
             $drawRow($rowNumber++.'.', 'Alamat Orang Tua', $this->formatIdentityTitleCase((string) ($student['alamat'] ?? '-')));
@@ -314,7 +314,7 @@ class StudentIdentityPdfService
             $drawRow(null, 'b. Ibu', $this->formatIdentityTitleCase((string) ($student['ibu_pekerjaan'] ?? '-')), 'F1', true);
         }
         if ($isVisible('nama_wali')) {
-            $drawRow($rowNumber++.'.', 'Nama Wali', $this->formatIdentityTitleCase((string) ($student['wali_nama'] ?? '-')));
+            $drawRow($rowNumber++.'.', 'Nama Wali', $this->formatIdentityPersonName((string) ($student['wali_nama'] ?? '-')));
         }
         if ($isVisible('alamat_wali')) {
             $drawRow($rowNumber++.'.', 'Alamat Wali', $this->formatIdentityTitleCase((string) ($student['wali_alamat'] ?? '-')));
@@ -462,9 +462,27 @@ class StudentIdentityPdfService
     ];
 
     /**
+     * Daftar gelar akademik, keagamaan, dan kehormatan yang ditulis kapital semua pada nama orang tua/wali.
+     *
+     * @var list<string>
+     */
+    private const PERSON_UPPERCASE_TITLES = [
+        'H', 'HJ', 'KH', 'K.H', 'DR', 'DRS', 'DRA', 'PROF', 'IR', 'DRG', 'APT', 'NS', 'BD',
+        'UST', 'TGH', 'LC', 'RM', 'R.M',
+        'BRIGJEN', 'MAYJEN', 'LETJEN', 'JEND', 'KOL', 'LETKOL', 'MAYOR', 'KAPTEN',
+        'AKBP', 'KOMBES', 'IPTU', 'AKP', 'AIPTU', 'AIPDA', 'BRIPKA', 'BRIGPOL',
+        'SERMA', 'SERKA', 'SERTU', 'SERDA', 'PELTU', 'PELDA', 'KOPKA', 'KOPTU', 'KOPDA',
+        'SE', 'SH', 'ST', 'SP', 'MM', 'MT', 'MH', 'ME', 'MP', 'MS',
+        'SPD', 'SPDI', 'MPD', 'MPDI', 'SKOM', 'MKOM', 'SSOS', 'MSOS',
+        'SAG', 'MAG', 'SSI', 'MSI', 'SPSI', 'MPSI', 'SKEP', 'SKM', 'MKM',
+        'SIP', 'SHUM', 'MHUM', 'AMD', 'STP', 'SPT', 'SFARM', 'SKED', 'SSY',
+        'AK', 'PHD', 'MSC', 'MBA',
+    ];
+
+    /**
      * Format teks data Identitas Siswa menjadi Title Case dengan mempertahankan singkatan resmi.
      */
-    private function formatIdentityTitleCase(?string $value): string
+    public function formatIdentityTitleCase(?string $value): string
     {
         $text = trim((string) ($value ?? ''));
         if ($text === '' || $text === '-') {
@@ -480,6 +498,7 @@ class StudentIdentityPdfService
         foreach ($tokens as $token) {
             if ($token === '' || preg_match('/^\s+$/u', $token) === 1) {
                 $result .= $token;
+
                 continue;
             }
 
@@ -487,6 +506,111 @@ class StudentIdentityPdfService
         }
 
         return $result;
+    }
+
+    /**
+     * Format nama orang tua/wali menjadi Title Case untuk nama,
+     * sementara seluruh gelar (depan & belakang) tetap kapital semua.
+     */
+    public function formatIdentityPersonName(?string $value): string
+    {
+        $text = trim((string) ($value ?? ''));
+        if ($text === '' || $text === '-') {
+            return '-';
+        }
+
+        $commaPos = strpos($text, ',');
+        $mainPart = $commaPos !== false ? substr($text, 0, $commaPos) : $text;
+        $suffixPart = $commaPos !== false ? substr($text, $commaPos) : '';
+
+        $mainTokens = preg_split('/(\s+)/u', $mainPart, -1, PREG_SPLIT_DELIM_CAPTURE);
+        $formattedMain = '';
+        if (is_array($mainTokens)) {
+            foreach ($mainTokens as $token) {
+                if ($token === '' || preg_match('/^\s+$/u', $token) === 1) {
+                    $formattedMain .= $token;
+
+                    continue;
+                }
+
+                $formattedMain .= $this->formatPersonWord($token, false);
+            }
+        } else {
+            $formattedMain = $this->formatIdentityTitleCase($mainPart);
+        }
+
+        if ($suffixPart === '') {
+            return $formattedMain;
+        }
+
+        $suffixTokens = preg_split('/(\s+)/u', $suffixPart, -1, PREG_SPLIT_DELIM_CAPTURE);
+        $formattedSuffix = '';
+        if (is_array($suffixTokens)) {
+            foreach ($suffixTokens as $token) {
+                if ($token === '' || preg_match('/^\s+$/u', $token) === 1) {
+                    $formattedSuffix .= $token;
+
+                    continue;
+                }
+
+                $formattedSuffix .= $this->formatPersonWord($token, true);
+            }
+        } else {
+            $formattedSuffix = mb_strtoupper($suffixPart, 'UTF-8');
+        }
+
+        return $formattedMain.$formattedSuffix;
+    }
+
+    /**
+     * Format satu kata pada nama orang tua/wali dengan mempertahankan kapitalisasi penuh pada gelar.
+     */
+    private function formatPersonWord(string $rawWord, bool $forceDegreeUppercase): string
+    {
+        if ($rawWord === '') {
+            return $rawWord;
+        }
+
+        if (preg_match('/^([^A-Za-z0-9À-ÖØ-öø-ÿ]*)(.*?)([^A-Za-z0-9À-ÖØ-öø-ÿ]*)$/u', $rawWord, $matches) !== 1) {
+            return $rawWord;
+        }
+
+        $prefix = $matches[1];
+        $core = $matches[2];
+        $suffix = $matches[3];
+
+        if ($core === '') {
+            return $rawWord;
+        }
+
+        $lowerCore = mb_strtolower($core, 'UTF-8');
+        if ($lowerCore === 'alm' || $lowerCore === 'almh') {
+            $firstChar = mb_strtoupper(mb_substr($lowerCore, 0, 1, 'UTF-8'), 'UTF-8');
+            $restChars = mb_substr($lowerCore, 1, null, 'UTF-8');
+
+            return $prefix.$firstChar.$restChars.$suffix;
+        }
+
+        $upperCore = mb_strtoupper($core, 'UTF-8');
+        $hasTrailingDot = str_starts_with($suffix, '.');
+
+        if ($forceDegreeUppercase) {
+            return $prefix.$upperCore.$suffix;
+        }
+
+        if ($upperCore === 'H' && $hasTrailingDot) {
+            return $prefix.$upperCore.$suffix;
+        }
+
+        if ($upperCore !== 'H' && in_array($upperCore, self::PERSON_UPPERCASE_TITLES, true)) {
+            return $prefix.$upperCore.$suffix;
+        }
+
+        if (preg_match('/^(?:[SMA]|PH|DR|A\.MD|D[1-4])\.[A-Z0-9]{1,4}(?:\.[A-Z0-9]{1,4})*\.?$/i', $core) === 1) {
+            return $prefix.$upperCore.$suffix;
+        }
+
+        return $this->formatSlashAndHyphenToken($rawWord);
     }
 
     /**
@@ -508,6 +632,7 @@ class StudentIdentityPdfService
                         $currLower = mb_strtolower($part, 'UTF-8');
                         if ($prevLower === $currLower) {
                             $formattedHyphenParts[] = $currLower;
+
                             continue;
                         }
                     }
@@ -515,6 +640,7 @@ class StudentIdentityPdfService
                 }
 
                 $formattedSlashParts[] = implode('-', $formattedHyphenParts);
+
                 continue;
             }
 
@@ -570,4 +696,3 @@ class StudentIdentityPdfService
         return $prefix.$firstChar.$restChars.$suffix;
     }
 }
-

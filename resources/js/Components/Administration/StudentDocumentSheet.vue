@@ -1,8 +1,9 @@
 <script setup>
 import { computed } from 'vue';
-import { formatIdentityTitleCase } from '@/Utils/identityTextFormatter';
+import { formatIdentityPersonName, formatIdentityTitleCase } from '@/Utils/identityTextFormatter';
 
 const fmtId = formatIdentityTitleCase;
+const fmtPerson = formatIdentityPersonName;
 
 const props = defineProps({
     student: {
@@ -277,13 +278,13 @@ const signatoryDate = computed(() => {
                             <td></td>
                             <td class="pl-4 py-0.5">a. Ayah</td>
                             <td class="text-center">:</td>
-                            <td class="py-0.5">{{ fmtId(student?.ayah_nama) }}</td>
+                            <td class="py-0.5">{{ fmtPerson(student?.ayah_nama) }}</td>
                         </tr>
                         <tr v-if="template?.options?.identity_visibility?.nama_orang_tua ?? true">
                             <td></td>
                             <td class="pl-4 py-0.5">b. Ibu</td>
                             <td class="text-center">:</td>
-                            <td class="py-0.5">{{ fmtId(student?.ibu_nama) }}</td>
+                            <td class="py-0.5">{{ fmtPerson(student?.ibu_nama) }}</td>
                         </tr>
                         
                         <tr class="numbered-row" v-if="template?.options?.identity_visibility?.alamat_orang_tua ?? true">
@@ -320,7 +321,7 @@ const signatoryDate = computed(() => {
                             <td class="py-1 row-number"></td>
                             <td class="w-56">Nama Wali</td>
                             <td class="w-4 text-center">:</td>
-                            <td class="py-1">{{ fmtId(student?.wali_nama) }}</td>
+                            <td class="py-1">{{ fmtPerson(student?.wali_nama) }}</td>
                         </tr>
                         <tr class="numbered-row" v-if="template?.options?.identity_visibility?.alamat_wali ?? true">
                             <td class="py-1 row-number"></td>
