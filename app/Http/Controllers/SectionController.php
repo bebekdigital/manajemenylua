@@ -127,8 +127,8 @@ class SectionController extends Controller
                     'external' => false,
                 ],
                 [
-                    'title' => 'Jurnal KBM',
-                    'subtitle' => 'Catatan capaian harian hafalan Al-Qur\'an PPTQ dan kegiatan belajar.',
+                    'title' => 'Jurnal Halaqah',
+                    'subtitle' => 'Catatan capaian harian hafalan Al-Qur\'an santri PPTQ.',
                     'icon' => 'auto_stories',
                     'href' => '/pembelajaran/jurnal-kbm',
                     'badge' => 'PPTQ Aktif',

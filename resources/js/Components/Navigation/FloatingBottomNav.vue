@@ -185,7 +185,7 @@ const navItems = computed(() => {
                 external: false,
             },
             {
-                label: 'Jurnal KBM',
+                label: 'Jurnal Halaqah',
                 href: '/pembelajaran/jurnal-kbm',
                 icon: 'auto_stories',
                 active: path.startsWith('/pembelajaran/jurnal-kbm'),

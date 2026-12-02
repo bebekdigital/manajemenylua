@@ -129,12 +129,20 @@ watch(
     }
 );
 
-const activeUnitTab = ref('PPTQ'); // 'PPTQ' (saat ini aktif; siap dikembangkan untuk Unit lain)
+const activeUnitTab = ref('PPTQ');
 const activeTab = ref('harian'); // 'harian' | 'rekap'
 const searchQuery = ref('');
 const classFilter = ref('');
 const jenisFilter = ref('');
 const statusSetorFilter = ref(''); // '' | 'sudah' | 'belum'
+const showMobileFilters = ref(false);
+
+const activeExtraFilterCount = computed(() => {
+    let cnt = 0;
+    if (statusSetorFilter.value) cnt++;
+    if (jenisFilter.value) cnt++;
+    return cnt;
+});
 
 watch(activeUnitTab, () => {
     classFilter.value = '';
@@ -294,22 +302,25 @@ const classFilteredStudents = computed(() => {
     return unitStudents.value.filter((s) => getStudentClassroomIds(s).includes(selectedClassroomId));
 });
 
-// KPI metrics for selectedDate (sesuai Unit & Kelas terpilih)
+// KPI metrics for selectedDate (sesuai Kelas terpilih)
 const dailyKpi = computed(() => {
     const scopeStudents = classFilteredStudents.value;
     const scopeIds = new Set(scopeStudents.map((s) => Number(s.id)));
     const totalStudents = scopeStudents.length;
     const submittedIds = new Set();
-    let ziyadahCount = 0;
-    let murojaahTasmiCount = 0;
+    const ziyadahIds = new Set();
+    const murojaahIds = new Set();
+    const tasmiIds = new Set();
     let tidakSetorCount = 0;
 
     props.dailyJournals.forEach((j) => {
-        if (!scopeIds.has(Number(j.student_id))) return;
+        const sid = Number(j.student_id);
+        if (!scopeIds.has(sid)) return;
         if (j.hadir) {
-            submittedIds.add(Number(j.student_id));
-            if (j.jenis === 'Ziyadah') ziyadahCount++;
-            else murojaahTasmiCount++;
+            submittedIds.add(sid);
+            if (j.jenis === 'Ziyadah') ziyadahIds.add(sid);
+            else if (j.jenis === 'Murojaah') murojaahIds.add(sid);
+            else if (j.jenis === "Tasmi'") tasmiIds.add(sid);
         } else {
             tidakSetorCount++;
         }
@@ -322,8 +333,9 @@ const dailyKpi = computed(() => {
         totalStudents,
         submittedStudents,
         pendingStudents,
-        ziyadahCount,
-        murojaahTasmiCount,
+        ziyadahStudents: ziyadahIds.size,
+        murojaahStudents: murojaahIds.size,
+        tasmiStudents: tasmiIds.size,
         tidakSetorCount,
     };
 });
@@ -490,7 +502,7 @@ onUnmounted(() => {
 
 <template>
     <div class="flex-1 overflow-y-auto p-4 md:p-margin-desktop bg-white min-h-screen">
-        <Head title="Jurnal KBM PPTQ - Capaian Hafalan Al-Qur'an" />
+        <Head title="Jurnal Halaqah - Capaian Hafalan Al-Qur'an" />
 
         <div class="max-w-[1440px] mx-auto space-y-5">
             <!-- Toast -->
@@ -540,125 +552,20 @@ onUnmounted(() => {
                 v-if="isScrolledPastTitle"
                 class="md:hidden fixed top-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md px-4 py-3 flex items-center justify-center pt-[max(0.85rem,env(safe-area-inset-top))] shadow-2xs border-b border-slate-100"
             >
-                <h2 class="text-base font-bold text-slate-900 tracking-tight truncate">Jurnal KBM — PPTQ</h2>
+                <h2 class="text-base font-bold text-slate-900 tracking-tight truncate">Jurnal Halaqah</h2>
             </div>
 
             <!-- Page Header -->
-            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-2 md:pt-0">
-                <div class="min-w-0">
-                    <h1 ref="mainTitleRef" class="text-2xl md:text-[26px] font-extrabold md:font-bold text-slate-900 tracking-tight leading-tight">
-                        Jurnal KBM
-                    </h1>
-                    <p class="text-xs sm:text-[13.5px] text-slate-500 mt-1 font-medium">
-                        Catat dan pantau capaian hafalan Al-Qur'an harian santri
-                        <template v-if="activeAcademicYear">
-                            • <strong class="text-slate-700">{{ activeAcademicYear.name }} ({{ activeAcademicYear.semester }})</strong>
-                        </template>
-                    </p>
-                </div>
-
-                <!-- Soft Embossed Pill Date Switcher + Primary Action -->
-                <div class="flex flex-wrap items-center gap-2.5 shrink-0">
-                    <div class="inline-flex items-center gap-2">
-                        <button
-                            type="button"
-                            @click="shiftDate(-1)"
-                            class="w-10 h-10 rounded-full bg-gradient-to-b from-white via-white to-slate-100/90 hover:to-emerald-50/90 border border-slate-200/90 hover:border-emerald-300 text-slate-700 hover:text-emerald-900 flex items-center justify-center shadow-[0_4px_12px_-2px_rgba(15,23,42,0.12),inset_0_2px_2px_rgba(255,255,255,1),inset_0_-2px_4px_rgba(15,23,42,0.06)] transition-all cursor-pointer active:scale-95"
-                            title="Hari sebelumnya"
-                        >
-                            <span class="material-symbols-outlined text-[21px] block">chevron_left</span>
-                        </button>
-
-                        <div
-                            @click="openDatePicker"
-                            class="relative px-4 py-1.5 rounded-full bg-gradient-to-b from-white via-white to-emerald-50/75 hover:to-emerald-100/60 border border-emerald-200/90 shadow-[0_6px_18px_-4px_rgba(6,78,59,0.14),0_2px_6px_-1px_rgba(15,23,42,0.08),inset_0_2px_2px_rgba(255,255,255,1),inset_0_-2px_5px_rgba(6,78,59,0.07)] flex items-center gap-2.5 cursor-pointer transition-all active:scale-[0.98]"
-                            title="Klik untuk memilih tanggal lain"
-                        >
-                            <span class="w-7 h-7 rounded-full bg-emerald-900 text-yellow-200 flex items-center justify-center shrink-0 shadow-[inset_0_1px_1px_rgba(255,255,255,0.25),0_2px_4px_rgba(6,78,59,0.2)]">
-                                <span class="material-symbols-outlined text-[16px] block">calendar_month</span>
-                            </span>
-                            <div class="leading-tight pr-1">
-                                <span class="block text-[9.5px] font-extrabold uppercase tracking-wider text-emerald-700">Tanggal Setoran</span>
-                                <span class="block text-xs sm:text-[13.5px] font-extrabold text-slate-900 whitespace-nowrap">
-                                    {{ formattedSelectedDate }}
-                                </span>
-                            </div>
-                            <input
-                                ref="dateInputRef"
-                                v-model="currentDate"
-                                type="date"
-                                @change="navigateDate(currentDate)"
-                                class="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
-                                aria-label="Pilih tanggal jurnal"
-                            />
-                        </div>
-
-                        <button
-                            type="button"
-                            @click="shiftDate(1)"
-                            class="w-10 h-10 rounded-full bg-gradient-to-b from-white via-white to-slate-100/90 hover:to-emerald-50/90 border border-slate-200/90 hover:border-emerald-300 text-slate-700 hover:text-emerald-900 flex items-center justify-center shadow-[0_4px_12px_-2px_rgba(15,23,42,0.12),inset_0_2px_2px_rgba(255,255,255,1),inset_0_-2px_4px_rgba(15,23,42,0.06)] transition-all cursor-pointer active:scale-95"
-                            title="Hari berikutnya"
-                        >
-                            <span class="material-symbols-outlined text-[21px] block">chevron_right</span>
-                        </button>
-                    </div>
-
-                    <button
-                        v-if="currentDate !== todayDate"
-                        type="button"
-                        @click="navigateDate(todayDate)"
-                        class="px-4 py-2 rounded-full bg-gradient-to-b from-white to-emerald-50/90 hover:to-emerald-100/80 border border-emerald-200 text-xs font-extrabold text-emerald-900 shadow-[0_4px_12px_-2px_rgba(6,78,59,0.12),inset_0_2px_2px_rgba(255,255,255,1),inset_0_-2px_4px_rgba(6,78,59,0.06)] cursor-pointer active:scale-95 transition-all"
-                    >
-                        Hari Ini
-                    </button>
-
-                    <button
-                        type="button"
-                        @click="openCreateForStudent(null)"
-                        :disabled="!tableReady"
-                        class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-yellow-200 font-bold text-xs sm:text-[13px] shadow-sm border border-emerald-950/30 transition-all cursor-pointer active:scale-95 disabled:opacity-50"
-                    >
-                        <span class="material-symbols-outlined text-[18px]">add</span>
-                        <span>Input Capaian</span>
-                    </button>
-                </div>
-            </div>
-
-            <!-- Unit Filter Tabs -->
-            <div class="flex flex-wrap items-center gap-2">
-                <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 overflow-x-auto max-w-full border border-slate-200/90">
-                    <button
-                        v-for="tab in unitTabs"
-                        :key="tab.id"
-                        type="button"
-                        @click="activeUnitTab = tab.id"
-                        :class="[
-                            'inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs sm:text-[13px] transition-all cursor-pointer shrink-0',
-                            activeUnitTab === tab.id
-                                ? 'bg-emerald-100 text-emerald-950 font-bold border border-emerald-300 shadow-2xs'
-                                : 'text-slate-600 hover:text-slate-900 font-medium border border-transparent',
-                        ]"
-                    >
-                        <span class="material-symbols-outlined text-[16px]">{{ tab.icon }}</span>
-                        <span>{{ tab.label }}</span>
-                        <span
-                            :class="[
-                                'px-2 py-0.5 rounded-full text-[10.5px] leading-none font-bold',
-                                activeUnitTab === tab.id ? 'bg-emerald-900 text-yellow-200' : 'bg-slate-200 text-slate-600',
-                            ]"
-                        >
-                            {{ tab.count }}
-                        </span>
-                    </button>
-
-                    <span
-                        class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-semibold text-slate-400 shrink-0 select-none"
-                        title="Jurnal unit formal (SDIT / SMPIT / SMAIT) akan ditambahkan pada tahap berikutnya"
-                    >
-                        <span class="material-symbols-outlined text-[14px]">schedule</span>
-                        <span>Unit Lain: Segera Hadir</span>
-                    </span>
-                </div>
+            <div class="pt-2 md:pt-0">
+                <h1 ref="mainTitleRef" class="text-2xl md:text-[26px] font-extrabold md:font-bold text-slate-900 tracking-tight leading-tight">
+                    Jurnal Halaqah
+                </h1>
+                <p class="text-xs sm:text-[13.5px] text-slate-500 mt-1 font-medium">
+                    Catat dan pantau capaian hafalan Al-Qur'an harian santri
+                    <template v-if="activeAcademicYear">
+                        • <strong class="text-slate-700">{{ activeAcademicYear.name }} ({{ activeAcademicYear.semester }})</strong>
+                    </template>
+                </p>
             </div>
 
             <!-- View Mode Tabs (Capaian Harian / Rekap & Riwayat) -->
@@ -670,7 +577,7 @@ onUnmounted(() => {
                         :class="[
                             'inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs sm:text-[13px] transition-all cursor-pointer shrink-0',
                             activeTab === 'harian'
-                                ? 'bg-white text-slate-900 font-bold border border-slate-300 shadow-2xs'
+                                ? 'bg-emerald-100 text-emerald-950 font-bold border border-emerald-300'
                                 : 'text-slate-600 hover:text-slate-900 font-medium border border-transparent',
                         ]"
                     >
@@ -692,7 +599,7 @@ onUnmounted(() => {
                         :class="[
                             'inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs sm:text-[13px] transition-all cursor-pointer shrink-0',
                             activeTab === 'rekap'
-                                ? 'bg-white text-slate-900 font-bold border border-slate-300 shadow-2xs'
+                                ? 'bg-emerald-100 text-emerald-950 font-bold border border-emerald-300'
                                 : 'text-slate-600 hover:text-slate-900 font-medium border border-transparent',
                         ]"
                     >
@@ -709,87 +616,117 @@ onUnmounted(() => {
             </div>
 
             <template v-else>
-                <!-- 4 KPI Ringkas -->
-                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                    <div class="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 shadow-2xs flex items-center gap-3">
-                        <div class="w-11 h-11 rounded-2xl bg-emerald-900 text-yellow-200 flex items-center justify-center shrink-0">
-                            <span class="material-symbols-outlined text-[22px]">task_alt</span>
-                        </div>
-                        <div class="min-w-0">
-                            <p class="text-[10.5px] font-bold text-emerald-800 uppercase tracking-wider">Sudah Setor</p>
-                            <p class="text-xl sm:text-2xl font-extrabold text-emerald-950 leading-tight mt-0.5">
-                                {{ dailyKpi.submittedStudents }}
-                                <span class="text-xs font-semibold text-emerald-700">/ {{ dailyKpi.totalStudents }}</span>
-                            </p>
-                        </div>
-                    </div>
-
-                    <div class="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex items-center gap-3">
-                        <div class="w-11 h-11 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 flex items-center justify-center shrink-0">
-                            <span class="material-symbols-outlined text-[22px]">hourglass_top</span>
-                        </div>
-                        <div class="min-w-0">
-                            <p class="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Belum Setor</p>
-                            <p class="text-xl sm:text-2xl font-extrabold text-slate-900 leading-tight mt-0.5">{{ dailyKpi.pendingStudents }}</p>
-                        </div>
-                    </div>
-
-                    <div class="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex items-center gap-3">
-                        <div class="w-11 h-11 rounded-2xl bg-teal-50 border border-teal-200 text-teal-800 flex items-center justify-center shrink-0">
-                            <span class="material-symbols-outlined text-[22px]">menu_book</span>
-                        </div>
-                        <div class="min-w-0">
-                            <p class="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Setoran Ziyadah</p>
-                            <p class="text-xl sm:text-2xl font-extrabold text-slate-900 leading-tight mt-0.5">{{ dailyKpi.ziyadahCount }}</p>
-                        </div>
-                    </div>
-
-                    <div class="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex items-center gap-3">
-                        <div class="w-11 h-11 rounded-2xl bg-sky-50 border border-sky-200 text-sky-800 flex items-center justify-center shrink-0">
-                            <span class="material-symbols-outlined text-[22px]">replay</span>
-                        </div>
-                        <div class="min-w-0">
-                            <p class="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Murojaah / Tasmi'</p>
-                            <p class="text-xl sm:text-2xl font-extrabold text-slate-900 leading-tight mt-0.5">{{ dailyKpi.murojaahTasmiCount }}</p>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Toolbar Filter -->
-                <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
-                    <div class="relative flex-1 min-w-0">
-                        <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-[19px] pointer-events-none">
-                            search
-                        </span>
-                        <input
-                            v-model="searchQuery"
-                            type="text"
-                            placeholder="Cari nama santri, NISN, kelas, atau surah..."
-                            class="w-full pl-11 pr-9 py-2.5 bg-white border border-slate-300 rounded-xl text-xs sm:text-[13.5px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 shadow-2xs"
-                        />
+                <!-- Toggle Tanggal Sederhana (Kuning tanpa shadow, di atas Search) -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="inline-flex items-center gap-1.5">
                         <button
-                            v-if="searchQuery"
                             type="button"
-                            @click="searchQuery = ''"
-                            class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                            @click="shiftDate(-1)"
+                            class="w-9 h-9 rounded-full bg-yellow-100 hover:bg-yellow-200 border border-yellow-300 text-amber-950 flex items-center justify-center transition-colors cursor-pointer"
+                            title="Hari sebelumnya"
                         >
-                            <span class="material-symbols-outlined text-[16px]">close</span>
+                            <span class="material-symbols-outlined text-[20px] block">chevron_left</span>
+                        </button>
+
+                        <div
+                            @click="openDatePicker"
+                            class="relative px-4 py-2 rounded-full bg-yellow-100 hover:bg-yellow-200/80 border border-yellow-300 text-amber-950 flex items-center gap-2 cursor-pointer transition-colors"
+                            title="Klik untuk memilih tanggal lain"
+                        >
+                            <span class="material-symbols-outlined text-[18px] text-amber-800 block">calendar_month</span>
+                            <span class="text-xs sm:text-[13px] font-bold whitespace-nowrap">
+                                {{ formattedSelectedDate }}
+                            </span>
+                            <input
+                                ref="dateInputRef"
+                                v-model="currentDate"
+                                type="date"
+                                @change="navigateDate(currentDate)"
+                                class="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+                                aria-label="Pilih tanggal jurnal"
+                            />
+                        </div>
+
+                        <button
+                            type="button"
+                            @click="shiftDate(1)"
+                            class="w-9 h-9 rounded-full bg-yellow-100 hover:bg-yellow-200 border border-yellow-300 text-amber-950 flex items-center justify-center transition-colors cursor-pointer"
+                            title="Hari berikutnya"
+                        >
+                            <span class="material-symbols-outlined text-[20px] block">chevron_right</span>
                         </button>
                     </div>
 
-                    <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                        v-if="currentDate !== todayDate"
+                        type="button"
+                        @click="navigateDate(todayDate)"
+                        class="px-3.5 py-2 rounded-full bg-yellow-50 hover:bg-yellow-100 border border-yellow-300 text-xs font-bold text-amber-950 cursor-pointer transition-colors"
+                    >
+                        Hari Ini
+                    </button>
+                </div>
+
+                <!-- Toolbar Filter -->
+                <div class="space-y-2">
+                    <div class="flex items-center gap-2">
+                        <div class="relative flex-1 min-w-0">
+                            <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[18px] pointer-events-none">
+                                search
+                            </span>
+                            <input
+                                v-model="searchQuery"
+                                type="text"
+                                placeholder="Cari santri, NISN, atau surah..."
+                                class="w-full pl-9 pr-8 py-2.5 bg-white border border-slate-300 rounded-xl text-xs sm:text-[13.5px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+                            />
+                            <button
+                                v-if="searchQuery"
+                                type="button"
+                                @click="searchQuery = ''"
+                                class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                            >
+                                <span class="material-symbols-outlined text-[16px]">close</span>
+                            </button>
+                        </div>
+
+                        <!-- Dropdown Kelas (selalu tampil di samping Search) -->
                         <select
                             v-model="classFilter"
                             aria-label="Filter Kelas"
-                            class="py-2.5 pl-3 pr-8 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-600"
+                            class="py-2.5 pl-2.5 pr-7 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-600 shrink-0 max-w-[140px] sm:max-w-none"
                         >
-                            <option value="">Semua Kelas ({{ activeUnitTab }})</option>
+                            <option value="">Semua Kelas</option>
                             <option v-for="c in availableClassrooms" :key="c.id" :value="String(c.id)">
                                 {{ c.name }} ({{ classroomStudentCount(c.id) }})
                             </option>
                         </select>
 
-                        <template v-if="activeTab === 'harian'">
+                        <!-- Tombol Icon Saringan Khusus Mobile (md:hidden) -->
+                        <button
+                            v-if="activeTab === 'harian'"
+                            type="button"
+                            @click="showMobileFilters = !showMobileFilters"
+                            :class="[
+                                'md:hidden relative w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 cursor-pointer transition-colors',
+                                showMobileFilters || activeExtraFilterCount > 0
+                                    ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
+                                    : 'bg-white border-slate-300 text-slate-700',
+                            ]"
+                            title="Filter lainnya"
+                            aria-label="Filter lainnya"
+                        >
+                            <span class="material-symbols-outlined text-[20px] block">tune</span>
+                            <span
+                                v-if="activeExtraFilterCount > 0"
+                                class="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-emerald-800 text-yellow-200 text-[9.5px] font-bold flex items-center justify-center"
+                            >
+                                {{ activeExtraFilterCount }}
+                            </span>
+                        </button>
+
+                        <!-- Filter Tambahan Desktop (hidden md:flex) -->
+                        <div v-if="activeTab === 'harian'" class="hidden md:flex items-center gap-2 shrink-0">
                             <select
                                 v-model="statusSetorFilter"
                                 class="py-2.5 pl-3 pr-8 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-600"
@@ -808,8 +745,59 @@ onUnmounted(() => {
                                 <option value="Murojaah">Murojaah</option>
                                 <option value="Tasmi'">Tasmi'</option>
                             </select>
-                        </template>
+                        </div>
                     </div>
+
+                    <!-- Panel Filter Lainnya untuk Mobile -->
+                    <div
+                        v-if="showMobileFilters && activeTab === 'harian'"
+                        class="md:hidden p-3 rounded-2xl bg-slate-50 border border-slate-200 grid grid-cols-2 gap-2"
+                    >
+                        <div>
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                                Status Hari Ini
+                            </label>
+                            <select
+                                v-model="statusSetorFilter"
+                                class="w-full py-2 pl-2.5 pr-6 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-600"
+                            >
+                                <option value="">Semua Status</option>
+                                <option value="sudah">Sudah Setor</option>
+                                <option value="belum">Belum Setor</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                                Jenis Setoran
+                            </label>
+                            <select
+                                v-model="jenisFilter"
+                                class="w-full py-2 pl-2.5 pr-6 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-600"
+                            >
+                                <option value="">Semua Jenis</option>
+                                <option value="Ziyadah">Ziyadah</option>
+                                <option value="Murojaah">Murojaah</option>
+                                <option value="Tasmi'">Tasmi'</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Ringkasan Setoran (Tab Panjang di atas Tabel / Kumpulan Card Siswa) -->
+                <div class="w-full rounded-2xl bg-emerald-50/80 border border-emerald-200 px-4 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-[13px]">
+                    <span class="inline-flex items-center gap-1.5 font-extrabold text-emerald-950">
+                        <span class="material-symbols-outlined text-[16px] text-emerald-700">task_alt</span>
+                        <span>{{ dailyKpi.submittedStudents }}/{{ dailyKpi.totalStudents }} sudah setor</span>
+                    </span>
+                    <span class="text-emerald-300 font-bold">•</span>
+                    <span class="font-bold text-slate-700">{{ dailyKpi.ziyadahStudents }} santri ziyadah</span>
+                    <span class="text-emerald-300 font-bold">•</span>
+                    <span class="font-bold text-slate-700">{{ dailyKpi.murojaahStudents }} santri murojaah</span>
+                    <template v-if="dailyKpi.tasmiStudents > 0">
+                        <span class="text-emerald-300 font-bold">•</span>
+                        <span class="font-bold text-slate-700">{{ dailyKpi.tasmiStudents }} santri tasmi'</span>
+                    </template>
                 </div>
 
                 <!-- ============================================================ -->

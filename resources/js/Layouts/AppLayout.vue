@@ -45,7 +45,7 @@ const activeRouteLabel = computed(() => {
     if (route === 'staff') return 'Data Pegawai';
     if (route === 'portal') return 'Pengaturan';
     if (route === 'activity-logs') return 'Log Aktivitas User';
-    if (route === 'pembelajaran-jurnal') return 'Jurnal KBM';
+    if (route === 'pembelajaran-jurnal') return 'Jurnal Halaqah';
     if (route === 'pembelajaran-halaqah') return 'Daftar Halaqah';
     if (route === 'pembelajaran-kelas') return 'Daftar Kelas';
     if (route === 'kesiswaan') return 'Kesiswaan';

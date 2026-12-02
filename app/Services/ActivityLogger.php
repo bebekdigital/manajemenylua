@@ -30,7 +30,7 @@ class ActivityLogger
             'staff' => ['label' => 'Data Pegawai', 'category' => 'Database Pegawai'],
             'administration' => ['label' => 'Administrasi', 'category' => 'Administrasi & Aset'],
             'pembelajaran' => ['label' => 'Daftar Kelas', 'category' => 'Akademik'],
-            'jurnal_kbm' => ['label' => 'Jurnal KBM', 'category' => 'Akademik'],
+            'jurnal_kbm' => ['label' => 'Jurnal Halaqah', 'category' => 'Akademik'],
             'agenda' => ['label' => 'Agenda', 'category' => 'Utama'],
             'info' => ['label' => 'Info', 'category' => 'Utama'],
             'persetujuan' => ['label' => 'Persetujuan', 'category' => 'Utama'],
@@ -91,7 +91,7 @@ class ActivityLogger
             return ['module' => 'administration', 'label' => 'Administrasi'];
         }
         if (str_starts_with($path, '/pembelajaran/jurnal-kbm')) {
-            return ['module' => 'jurnal_kbm', 'label' => 'Jurnal KBM'];
+            return ['module' => 'jurnal_kbm', 'label' => 'Jurnal Halaqah'];
         }
         if (str_starts_with($path, '/pembelajaran/halaqah')) {
             return ['module' => 'pembelajaran_halaqah', 'label' => 'Daftar Halaqah'];

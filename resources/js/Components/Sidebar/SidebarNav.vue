@@ -173,7 +173,7 @@ const canViewEmployee = computed(() => {
                     <SidebarMenuItem
                         href="/pembelajaran/jurnal-kbm"
                         icon="auto_stories"
-                        label="Jurnal KBM"
+                        label="Jurnal Halaqah"
                         :active="currentRoute === 'pembelajaran-jurnal'"
                     />
                     <SidebarMenuItem
