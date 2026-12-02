@@ -251,7 +251,7 @@ onUnmounted(() => {
         <!-- ROW 1: Segmented Status Tabs (Left) + Per Page Selector (Right) -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <!-- Segmented Status Tabs (Default: Aktif) -->
-            <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 overflow-x-auto custom-tab-scrollbar max-w-full border border-slate-200/90 shrink-0">
+            <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 overflow-x-auto no-scrollbar max-w-full border border-slate-200/90 shrink-0">
                 <button
                     v-for="tab in statusTabs"
                     :key="tab.key"
@@ -639,34 +639,3 @@ onUnmounted(() => {
         </div>
     </div>
 </template>
-
-<style scoped>
-/* Custom Tab Scrollbar without arrows and minimal height */
-.custom-tab-scrollbar {
-    scrollbar-width: thin;
-    scrollbar-color: #cbd5e1 transparent;
-}
-
-.custom-tab-scrollbar::-webkit-scrollbar {
-    height: 4px;
-}
-
-.custom-tab-scrollbar::-webkit-scrollbar-button {
-    display: none;
-    width: 0;
-    height: 0;
-}
-
-.custom-tab-scrollbar::-webkit-scrollbar-track {
-    background: transparent;
-}
-
-.custom-tab-scrollbar::-webkit-scrollbar-thumb {
-    background-color: #cbd5e1;
-    border-radius: 9999px;
-}
-
-.custom-tab-scrollbar::-webkit-scrollbar-thumb:hover {
-    background-color: #047857;
-}
-</style>

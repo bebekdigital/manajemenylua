@@ -888,7 +888,7 @@ function exportExcel() {
             </div>
 
             <!-- Page Header -->
-            <div ref="mainTitleRef" class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 sm:pt-4 md:pt-0 mb-5">
+            <div ref="mainTitleRef" class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-6 sm:pt-7 md:pt-0 mb-5">
                 <div>
                     <h1 class="text-2xl sm:text-2xl font-extrabold text-slate-900 tracking-tight leading-tight">
                         Pemetaan Potensi PSB
@@ -930,7 +930,7 @@ function exportExcel() {
                     <!-- Unit Tabs (Pil Aktif Hijau Muda, Container Netral) -->
                     <div class="flex items-center gap-2 flex-wrap">
                         <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-1">Unit Tujuan:</span>
-                        <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 border border-slate-200/90 overflow-x-auto max-w-full">
+                        <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 border border-slate-200/90 overflow-x-auto no-scrollbar max-w-full">
                             <button
                                 v-for="u in unitOptions"
                                 :key="u.id"
@@ -1397,7 +1397,7 @@ function exportExcel() {
                 <div ref="tableSectionRef" class="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-6 shadow-xs scroll-mt-16">
                     <!-- Header Tab Tiering -->
                     <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-100">
-                        <div v-if="isWelfareMode" class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 overflow-x-auto max-w-full border border-slate-200/90">
+                        <div v-if="isWelfareMode" class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 overflow-x-auto no-scrollbar max-w-full border border-slate-200/90">
                             <button
                                 v-for="tab in [
                                     { key: 'all', label: 'Semua Desa', count: welfareKpiStats.total, activeClass: 'bg-emerald-900 text-yellow-200 shadow-2xs' },
@@ -1419,7 +1419,7 @@ function exportExcel() {
                                 <span class="text-[10.5px] opacity-80">({{ tab.count.toLocaleString('id-ID') }})</span>
                             </button>
                         </div>
-                        <div v-else class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 overflow-x-auto max-w-full border border-slate-200/90">
+                        <div v-else class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 overflow-x-auto no-scrollbar max-w-full border border-slate-200/90">
                             <button
                                 v-for="tab in [
                                     { key: 'all', label: 'Semua', count: kpiStats.total, activeClass: 'bg-emerald-900 text-yellow-200 shadow-2xs' },

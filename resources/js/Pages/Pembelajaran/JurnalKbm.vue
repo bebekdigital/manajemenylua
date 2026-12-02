@@ -556,7 +556,7 @@ onUnmounted(() => {
             </div>
 
             <!-- Page Header -->
-            <div class="pt-2 md:pt-0">
+            <div class="pt-6 sm:pt-7 md:pt-0">
                 <h1 ref="mainTitleRef" class="text-2xl md:text-[26px] font-extrabold md:font-bold text-slate-900 tracking-tight leading-tight">
                     Jurnal Halaqah
                 </h1>
@@ -570,7 +570,7 @@ onUnmounted(() => {
 
             <!-- View Mode Tabs (Capaian Harian / Rekap & Riwayat) -->
             <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 overflow-x-auto max-w-full border border-slate-200/90">
+                <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 overflow-x-auto no-scrollbar max-w-full border border-slate-200/90">
                     <button
                         type="button"
                         @click="activeTab = 'harian'"

@@ -465,7 +465,7 @@ function onPageChange(p) {
             <!-- ============================================================ -->
             <div class="md:hidden pb-16">
                 <!-- 1. Header: Judul Database Pegawai + Tombol Kelola Samping Judul -->
-                <div class="flex items-center justify-between gap-3 pt-3 sm:pt-4 mb-6">
+                <div class="flex items-center justify-between gap-3 pt-6 sm:pt-7 mb-6">
                     <div class="min-w-0">
                         <h1 ref="mainTitleRef" class="text-2xl font-extrabold text-slate-900 tracking-tight leading-tight">
                             Database Pegawai

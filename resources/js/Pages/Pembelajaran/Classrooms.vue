@@ -556,7 +556,7 @@ function statusLabel(status) {
             <!-- ============================================================ -->
             <template v-if="viewMode === 'classes'">
                 <!-- Page Header (Responsive Mobile + Desktop) -->
-                <div class="mb-5 sm:mb-6 flex items-center justify-between gap-3 pt-2 md:pt-0">
+                <div class="mb-5 sm:mb-6 flex items-center justify-between gap-3 pt-6 sm:pt-7 md:pt-0">
                     <div class="min-w-0">
                         <h1 ref="mainTitleRef" class="text-2xl md:text-[26px] font-extrabold md:font-bold text-slate-900 tracking-tight leading-tight">
                             {{ pageHeading }}
@@ -581,7 +581,7 @@ function statusLabel(status) {
                 <div class="mb-4 space-y-3">
                     <div>
                         <!-- Segmented Unit Tabs -->
-                        <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 overflow-x-auto custom-tab-scrollbar max-w-full border border-slate-200/90">
+                        <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 overflow-x-auto no-scrollbar max-w-full border border-slate-200/90">
                             <button
                                 v-for="tab in unitTabs"
                                 :key="tab.id"
@@ -949,7 +949,7 @@ function statusLabel(status) {
             <!-- VIEW 2: DETAIL ANGGOTA KELAS (STYLE DATA SISWA)              -->
             <!-- ============================================================ -->
             <template v-else-if="viewMode === 'students' && selectedClassroom">
-                <div class="mb-5 sm:mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 md:pt-0">
+                <div class="mb-5 sm:mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-6 sm:pt-7 md:pt-0">
                     <div class="flex items-start gap-3 min-w-0">
                         <button
                             type="button"
@@ -1299,20 +1299,3 @@ function statusLabel(status) {
         </Teleport>
     </div>
 </template>
-
-<style scoped>
-.custom-tab-scrollbar {
-    scrollbar-width: thin;
-    scrollbar-color: #cbd5e1 transparent;
-}
-.custom-tab-scrollbar::-webkit-scrollbar {
-    height: 4px;
-}
-.custom-tab-scrollbar::-webkit-scrollbar-track {
-    background: transparent;
-}
-.custom-tab-scrollbar::-webkit-scrollbar-thumb {
-    background-color: #cbd5e1;
-    border-radius: 9999px;
-}
-</style>

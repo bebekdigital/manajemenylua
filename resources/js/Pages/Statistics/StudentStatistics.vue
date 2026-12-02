@@ -1093,7 +1093,7 @@ const displayedNewStudents = computed(() => {
             <!-- ============================================================ -->
             <!-- HEADER MOBILE (md:hidden)                                    -->
             <!-- ============================================================ -->
-            <div class="md:hidden flex items-center justify-between gap-3 pt-3 sm:pt-4 mb-5">
+            <div class="md:hidden flex items-center justify-between gap-3 pt-6 sm:pt-7 mb-5">
                 <div class="min-w-0">
                     <h1 ref="mainTitleRef" class="text-2xl font-extrabold text-slate-900 tracking-tight leading-tight">
                         Statistik Siswa
@@ -1474,14 +1474,14 @@ const displayedNewStudents = computed(() => {
                         </div>
 
                         <!-- Sub-tabs: Tipe & Gender Filter -->
-                        <div class="flex flex-wrap items-center gap-2">
+                        <div class="flex flex-wrap items-center gap-2 max-w-full">
                             <!-- Filter Tipe: Semua / Siswa Baru / Mutasi Masuk -->
-                            <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 border border-slate-200/90">
+                            <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 border border-slate-200/90 overflow-x-auto no-scrollbar max-w-full">
                                 <button
                                     type="button"
                                     @click="studentTypeTab = 'all'"
                                     :class="[
-                                        'px-2.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer',
+                                        'px-2.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap',
                                         studentTypeTab === 'all'
                                             ? 'bg-emerald-900 text-yellow-200 shadow-2xs'
                                             : 'text-slate-600 hover:text-slate-900'
@@ -1493,7 +1493,7 @@ const displayedNewStudents = computed(() => {
                                     type="button"
                                     @click="studentTypeTab = 'baru'"
                                     :class="[
-                                        'px-2.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer',
+                                        'px-2.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap',
                                         studentTypeTab === 'baru'
                                             ? 'bg-emerald-700 text-white shadow-2xs'
                                             : 'text-slate-600 hover:text-slate-900'
@@ -1505,7 +1505,7 @@ const displayedNewStudents = computed(() => {
                                     type="button"
                                     @click="studentTypeTab = 'mutasi'"
                                     :class="[
-                                        'px-2.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer',
+                                        'px-2.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap',
                                         studentTypeTab === 'mutasi'
                                             ? 'bg-amber-600 text-white shadow-2xs'
                                             : 'text-slate-600 hover:text-slate-900'
@@ -1516,12 +1516,12 @@ const displayedNewStudents = computed(() => {
                             </div>
 
                             <!-- Sub-tabs Gender: Semua, Laki-laki, Perempuan -->
-                            <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 border border-slate-200/90">
+                            <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 border border-slate-200/90 overflow-x-auto no-scrollbar max-w-full">
                                 <button
                                     type="button"
                                     @click="studentGenderTab = 'all'"
                                     :class="[
-                                        'px-2.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer',
+                                        'px-2.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap',
                                         studentGenderTab === 'all'
                                             ? 'bg-emerald-900 text-yellow-200 shadow-2xs'
                                             : 'text-slate-600 hover:text-slate-900'
@@ -1533,7 +1533,7 @@ const displayedNewStudents = computed(() => {
                                     type="button"
                                     @click="studentGenderTab = 'L'"
                                     :class="[
-                                        'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer',
+                                        'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap',
                                         studentGenderTab === 'L'
                                             ? BADGE_COLORS.gender.L.pillActiveClass
                                             : 'text-slate-600 hover:text-slate-900'
@@ -1546,7 +1546,7 @@ const displayedNewStudents = computed(() => {
                                     type="button"
                                     @click="studentGenderTab = 'P'"
                                     :class="[
-                                        'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer',
+                                        'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap',
                                         studentGenderTab === 'P'
                                             ? BADGE_COLORS.gender.P.pillActiveClass
                                             : 'text-slate-600 hover:text-slate-900'

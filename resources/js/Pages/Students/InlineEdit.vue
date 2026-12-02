@@ -808,13 +808,13 @@ function groupSpan(groupKey) {
                     </p>
 
                     <!-- Pilihan Mode: Data Statis vs Data Dinamis (Riwayat) -->
-                    <div class="mt-3.5 flex items-center gap-2.5 flex-wrap">
-                        <div class="inline-flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200/90 shadow-2xs">
+                    <div class="mt-3.5 flex items-center gap-2.5 flex-wrap max-w-full">
+                        <div class="inline-flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200/90 shadow-2xs overflow-x-auto no-scrollbar max-w-full">
                             <button
                                 type="button"
                                 @click="setMode('statis')"
                                 :class="[
-                                    'px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5',
+                                    'px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 whitespace-nowrap',
                                     dataMode === 'statis'
                                         ? 'bg-emerald-900 text-yellow-200 shadow-2xs'
                                         : 'text-slate-600 hover:text-slate-900 font-semibold'
@@ -827,7 +827,7 @@ function groupSpan(groupKey) {
                                 type="button"
                                 @click="setMode('dinamis')"
                                 :class="[
-                                    'px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5',
+                                    'px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 whitespace-nowrap',
                                     dataMode === 'dinamis'
                                         ? 'bg-emerald-900 text-yellow-200 shadow-2xs'
                                         : 'text-slate-600 hover:text-slate-900 font-semibold'

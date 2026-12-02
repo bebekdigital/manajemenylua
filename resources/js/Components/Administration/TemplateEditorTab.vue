@@ -223,7 +223,7 @@ const resetTemplate = () => {
             <!-- Left Column: Form Editor (5 cols) -->
             <div class="lg:col-span-5 space-y-6">
                 <!-- Section Nav Tabs -->
-                <div class="flex bg-surface-container-high p-1 rounded-xl text-xs font-semibold text-on-surface-variant overflow-x-auto">
+                <div class="flex bg-surface-container-high p-1 rounded-xl text-xs font-semibold text-on-surface-variant overflow-x-auto no-scrollbar">
                     <button 
                         @click="activeEditorSection = 'school'"
                         :class="[

@@ -352,7 +352,7 @@ const modalFilteredStudents = computed(() => {
 
         <!-- Baris Filter Status Siswa -->
         <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div class="inline-flex items-center p-1 bg-slate-100 rounded-full border border-slate-200/90 overflow-x-auto max-w-full">
+            <div class="inline-flex items-center p-1 bg-slate-100 rounded-full border border-slate-200/90 overflow-x-auto no-scrollbar max-w-full">
                 <button
                     v-for="tab in [
                         { key: 'all', label: 'Semua', count: statusCounts.all },
