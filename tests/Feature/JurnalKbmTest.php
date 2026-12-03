@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AcademicYear;
 use App\Models\Classroom;
+use App\Models\Employee;
 use App\Models\PptqHafalanJournal;
 use App\Models\Student;
 use App\Models\StudentAcademicRecord;
@@ -69,6 +70,7 @@ class JurnalKbmTest extends TestCase
             $table->unsignedTinyInteger('grade');
             $table->string('name');
             $table->unsignedSmallInteger('capacity')->nullable();
+            $table->foreignId('homeroom_teacher_id')->nullable();
             $table->timestamps();
         });
 
@@ -137,6 +139,8 @@ class JurnalKbmTest extends TestCase
             $table->id();
             $table->string('nipy')->nullable();
             $table->string('nama')->nullable();
+            $table->string('gelar_depan')->nullable();
+            $table->string('gelar_belakang')->nullable();
             $table->string('email')->nullable();
             $table->string('jk')->nullable();
             $table->string('status_keaktifan')->nullable();
@@ -195,12 +199,21 @@ class JurnalKbmTest extends TestCase
             'name' => '7A',
         ]);
 
+        $pembimbing = Employee::create([
+            'nipy' => 'EMP-001',
+            'nama' => 'Ahmad',
+            'gelar_depan' => 'Ustadz',
+            'gelar_belakang' => 'Lc.',
+            'status_keaktifan' => 'Aktif',
+        ]);
+
         $pptqClassroom = Classroom::create([
             'academic_year_id' => $this->academicYear->id,
             'unit' => 'PPTQ Ulil Albab',
             'jenjang' => 'SMP',
             'grade' => 7,
             'name' => 'Halaqah Abiyu',
+            'homeroom_teacher_id' => $pembimbing->id,
         ]);
 
         $activePptq = Student::create([
@@ -281,17 +294,20 @@ class JurnalKbmTest extends TestCase
                 ->where('students.0.classroom_id', $pptqClassroom->id)
                 ->where('students.0.classroom_ids', [$pptqClassroom->id])
                 ->where('students.0.classroom_unit', 'PPTQ Ulil Albab')
+                ->where('students.0.pembimbing_name', 'Ustadz Ahmad, Lc.')
                 ->where('students.1.nama', 'Budi Santri Belum Dipetakan')
                 ->where('students.1.kelas', null)
                 ->where('students.1.classroom_id', null)
                 ->where('students.1.classroom_ids', [])
                 ->where('students.1.classroom_unit', null)
+                ->where('students.1.pembimbing_name', null)
                 ->has('classrooms', 1)
                 ->where('classrooms.0.unit', 'PPTQ Ulil Albab')
                 ->where('classrooms.0.name', 'Halaqah Abiyu')
+                ->where('classrooms.0.homeroom_teacher_name', 'Ustadz Ahmad, Lc.')
             );
 
-        // Pastikan jurnal santri yang belum dipetakan menyimpan classroom_id null (bukan kelas formal)
+        // Pastikan jurnal santri yang belum dipetakan menyimpan classroom_id & musyrif_name null saat kosong
         $this->actingAs($this->user)
             ->post('/pembelajaran/jurnal-kbm', [
                 'student_id' => $unmappedPptq->id,
@@ -305,6 +321,7 @@ class JurnalKbmTest extends TestCase
                 'ayat_selesai' => 10,
                 'juz' => 29,
                 'predikat' => 'Lancar',
+                'musyrif_name' => '',
             ])
             ->assertRedirect()
             ->assertSessionHas('success');
@@ -312,9 +329,34 @@ class JurnalKbmTest extends TestCase
         $this->assertDatabaseHas('pptq_hafalan_journals', [
             'student_id' => $unmappedPptq->id,
             'classroom_id' => null,
+            'musyrif_name' => null,
             'surah_mulai' => 'Al-Mulk',
         ]);
         PptqHafalanJournal::where('student_id', $unmappedPptq->id)->delete();
+
+        // Tahsin tanpa rincian surah & halaman, pembimbing otomatis mengikuti Daftar Halaqah
+        $this->actingAs($this->user)
+            ->post('/pembelajaran/jurnal-kbm', [
+                'student_id' => $activePptq->id,
+                'tanggal' => $today,
+                'sesi' => 'Pagi',
+                'jenis' => 'Tahsin',
+                'hadir' => true,
+                'predikat' => 'Lancar',
+                'catatan' => 'Latihan makhraj huruf',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('pptq_hafalan_journals', [
+            'student_id' => $activePptq->id,
+            'classroom_id' => $pptqClassroom->id,
+            'jenis' => 'Tahsin',
+            'surah_mulai' => null,
+            'jumlah_halaman' => null,
+            'musyrif_name' => 'Ustadz Ahmad, Lc.',
+        ]);
+        PptqHafalanJournal::where('student_id', $activePptq->id)->where('jenis', 'Tahsin')->delete();
 
         // Create
         $this->actingAs($this->user)

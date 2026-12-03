@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
-import { useForm, usePage } from '@inertiajs/vue3';
+import { useForm } from '@inertiajs/vue3';
 import {
     QURAN_SURAHS,
     buildCompletedSurahSet,
@@ -46,8 +46,6 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'success']);
 
-const page = usePage();
-
 const form = useForm({
     student_id: '',
     tanggal: props.selectedDate,
@@ -62,12 +60,30 @@ const form = useForm({
     jumlah_baris: '',
     jumlah_halaman: '',
     predikat: 'Lancar',
-    musyrif_name: page.props.auth?.user?.name || '',
+    musyrif_name: '',
     catatan: '',
 });
 
 const isEditing = computed(() => Boolean(props.editing));
+const isTahsin = computed(() => form.jenis === 'Tahsin');
 const localAyatError = ref('');
+
+function resolveStudentPembimbing(studentId) {
+    if (!studentId) return '';
+    if (props.presetStudent && Number(props.presetStudent.id) === Number(studentId)) {
+        return props.presetStudent.pembimbing_name || '';
+    }
+    const found = props.students.find((s) => Number(s.id) === Number(studentId));
+    return found?.pembimbing_name || '';
+}
+
+function resolveHafalanLatest(studentId) {
+    if (!studentId) return null;
+    const latest = props.latestByStudent?.[studentId];
+    if (latest?.surah_mulai) return latest;
+    const history = Array.isArray(props.setoranByStudent?.[studentId]) ? props.setoranByStudent[studentId] : [];
+    return history.find((e) => Boolean(e?.surah_mulai)) || null;
+}
 
 const startSurahObj = computed(() => getSurahByName(form.surah_mulai) || QURAN_SURAHS[77]);
 const endSurahObj = computed(
@@ -109,6 +125,9 @@ const coveredSurahsPreview = computed(() => {
 
 function formatLatestSummary(latest) {
     if (!latest) return '';
+    if (latest.jenis === 'Tahsin' && !latest.surah_mulai) {
+        return latest.predikat || 'Tahsin';
+    }
     const s1 = latest.surah_mulai || '-';
     const s2 = latest.surah_selesai && latest.surah_selesai !== s1 ? ` – ${latest.surah_selesai}` : '';
     const a1 = latest.ayat_mulai;
@@ -182,14 +201,14 @@ watch(
             form.jumlah_baris = props.editing.jumlah_baris ?? '';
             form.jumlah_halaman = props.editing.jumlah_halaman ?? '';
             form.predikat = props.editing.predikat || 'Lancar';
-            form.musyrif_name = props.editing.musyrif_name || page.props.auth?.user?.name || '';
+            form.musyrif_name = props.editing.musyrif_name || '';
             form.catatan = props.editing.catatan || '';
             return;
         }
 
         const presetSid = props.presetStudent?.id || '';
-        const latest = presetSid ? props.latestByStudent?.[presetSid] : null;
-        const nextStart = getNextSurahStart(latest);
+        const latestHafalan = resolveHafalanLatest(presetSid);
+        const nextStart = getNextSurahStart(latestHafalan);
 
         form.student_id = presetSid;
         form.tanggal = props.selectedDate;
@@ -204,7 +223,7 @@ watch(
         form.jumlah_baris = '';
         form.jumlah_halaman = '';
         form.predikat = 'Lancar';
-        form.musyrif_name = page.props.auth?.user?.name || '';
+        form.musyrif_name = resolveStudentPembimbing(presetSid);
         form.catatan = '';
     }
 );
@@ -212,10 +231,13 @@ watch(
 watch(
     () => form.student_id,
     (newSid) => {
-        if (isEditing.value || !props.show || !newSid) return;
-        const latest = props.latestByStudent?.[newSid];
-        if (latest) {
-            const nextStart = getNextSurahStart(latest);
+        if (isEditing.value || !props.show) return;
+        form.musyrif_name = resolveStudentPembimbing(newSid);
+        if (!newSid) return;
+
+        const latestHafalan = resolveHafalanLatest(newSid);
+        if (latestHafalan) {
+            const nextStart = getNextSurahStart(latestHafalan);
             form.surah_mulai = nextStart.surah;
             form.surah_selesai = nextStart.surah;
             form.ayat_mulai = nextStart.ayat;
@@ -228,17 +250,35 @@ function submit() {
     if (form.processing) return;
     localAyatError.value = '';
 
-    if (ayatMulaiExceeded.value) {
-        localAyatError.value = `Ayat Mulai tidak boleh melebihi batas maksimal ${form.surah_mulai} (${startMaxAyat.value} ayat).`;
-        return;
-    }
-    if (ayatSelesaiExceeded.value) {
-        localAyatError.value = `Ayat Akhir tidak boleh melebihi batas maksimal ${endSurahObj.value.name} (${endMaxAyat.value} ayat).`;
-        return;
+    if (form.hadir && !isTahsin.value) {
+        if (ayatMulaiExceeded.value) {
+            localAyatError.value = `Ayat Mulai tidak boleh melebihi batas maksimal ${form.surah_mulai} (${startMaxAyat.value} ayat).`;
+            return;
+        }
+        if (ayatSelesaiExceeded.value) {
+            localAyatError.value = `Ayat Akhir tidak boleh melebihi batas maksimal ${endSurahObj.value.name} (${endMaxAyat.value} ayat).`;
+            return;
+        }
     }
 
+    const submitForm = form.transform((data) => {
+        if (!data.hadir || data.jenis === 'Tahsin') {
+            return {
+                ...data,
+                surah_mulai: null,
+                ayat_mulai: null,
+                surah_selesai: null,
+                ayat_selesai: null,
+                juz: null,
+                jumlah_baris: null,
+                jumlah_halaman: null,
+            };
+        }
+        return data;
+    });
+
     if (isEditing.value) {
-        form.put(`/pembelajaran/jurnal-kbm/${props.editing.id}`, {
+        submitForm.put(`/pembelajaran/jurnal-kbm/${props.editing.id}`, {
             preserveScroll: true,
             onSuccess: () => {
                 emit('success');
@@ -246,7 +286,7 @@ function submit() {
             },
         });
     } else {
-        form.post('/pembelajaran/jurnal-kbm', {
+        submitForm.post('/pembelajaran/jurnal-kbm', {
             preserveScroll: true,
             onSuccess: () => {
                 emit('success');
@@ -336,8 +376,27 @@ function submit() {
                         </span>
                     </div>
 
-                    <!-- Kehadiran Setoran + Sesi + Jenis -->
+                    <!-- Jenis Capaian + Status Setoran + Sesi Halaqah -->
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                                Jenis Capaian
+                            </label>
+                            <select
+                                v-model="form.jenis"
+                                class="w-full pl-3 pr-8 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                            >
+                                <option value="Tahsin">Tahsin</option>
+                                <option value="Ziyadah">Ziyadah</option>
+                                <option
+                                    v-if="isEditing && form.jenis && !['Tahsin', 'Ziyadah'].includes(form.jenis)"
+                                    :value="form.jenis"
+                                >
+                                    {{ form.jenis }}
+                                </option>
+                            </select>
+                        </div>
+
                         <div>
                             <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
                                 Status Setoran
@@ -385,24 +444,10 @@ function submit() {
                                 <option value="Harian">Harian</option>
                             </select>
                         </div>
-
-                        <div v-if="form.hadir">
-                            <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
-                                Jenis Capaian
-                            </label>
-                            <select
-                                v-model="form.jenis"
-                                class="w-full pl-3 pr-8 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
-                            >
-                                <option value="Ziyadah">Ziyadah (Hafalan Baru)</option>
-                                <option value="Murojaah">Murojaah (Mengulang)</option>
-                                <option value="Tasmi'">Tasmi' (Simakan)</option>
-                            </select>
-                        </div>
                     </div>
 
-                    <!-- Detail Surah, Ayat, Juz, Halaman/Baris (Hanya jika Setor) -->
-                    <template v-if="form.hadir">
+                    <!-- Detail Surah, Ayat, Juz, Halaman/Baris (Hanya jika Setor dan bukan Tahsin) -->
+                    <template v-if="form.hadir && !isTahsin">
                         <div class="p-4 rounded-2xl bg-slate-50/90 border border-slate-200 space-y-3.5">
                             <!-- Baris 1: Mulai Dari -->
                             <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
@@ -577,34 +622,52 @@ function submit() {
                         </div>
                     </template>
 
-                    <!-- Muhafidz & Catatan -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                        <div>
-                            <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
-                                Muhafidz / Pembimbing
-                            </label>
-                            <input
-                                v-model="form.musyrif_name"
-                                list="musyrif-list"
-                                type="text"
-                                placeholder="Nama pembimbing..."
-                                class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-emerald-600"
-                            />
-                            <datalist id="musyrif-list">
-                                <option v-for="m in musyrifSuggestions" :key="m" :value="m" />
-                            </datalist>
+                    <!-- Muhafidz / Pembimbing (+ Predikat jika Tahsin) & Catatan -->
+                    <div class="space-y-3.5">
+                        <div :class="form.hadir && isTahsin ? 'grid grid-cols-1 sm:grid-cols-2 gap-3.5' : ''">
+                            <div v-if="form.hadir && isTahsin">
+                                <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                                    Predikat
+                                </label>
+                                <select
+                                    v-model="form.predikat"
+                                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                >
+                                    <option value="Mumtaz">Mumtaz</option>
+                                    <option value="Lancar">Lancar</option>
+                                    <option value="Kurang Lancar">Kurang Lancar</option>
+                                    <option value="Mengulang">Mengulang</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                                    Muhafidz / Pembimbing
+                                </label>
+                                <input
+                                    v-model="form.musyrif_name"
+                                    list="musyrif-list"
+                                    type="text"
+                                    placeholder="Kosongkan jika belum dipetakan atau isi manual..."
+                                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-emerald-600"
+                                />
+                                <datalist id="musyrif-list">
+                                    <option v-for="m in musyrifSuggestions" :key="m" :value="m" />
+                                </datalist>
+                            </div>
                         </div>
 
                         <div>
                             <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
                                 Catatan {{ !form.hadir ? '(Alasan Izin / Sakit)' : '(Opsional)' }}
                             </label>
-                            <input
+                            <textarea
                                 v-model="form.catatan"
-                                type="text"
-                                :placeholder="form.hadir ? 'Misal: Perbaiki tajwid idgham...' : 'Misal: Sakit di asrama / izin pulang'"
-                                class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-emerald-600"
-                            />
+                                rows="3"
+                                maxlength="255"
+                                :placeholder="form.hadir ? 'Misal: Perbaiki makhraj / tajwid idgham, atau catatan bimbingan lainnya...' : 'Misal: Sakit di asrama / izin pulang'"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 resize-y min-h-[96px]"
+                            ></textarea>
                         </div>
                     </div>
 

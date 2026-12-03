@@ -320,6 +320,7 @@ const dailyKpi = computed(() => {
     const totalStudents = scopeStudents.length;
     const submittedIds = new Set();
     const ziyadahIds = new Set();
+    const tahsinIds = new Set();
     const murojaahIds = new Set();
     const tasmiIds = new Set();
     let tidakSetorCount = 0;
@@ -329,7 +330,8 @@ const dailyKpi = computed(() => {
         if (!scopeIds.has(sid)) return;
         if (j.hadir) {
             submittedIds.add(sid);
-            if (j.jenis === 'Ziyadah') ziyadahIds.add(sid);
+            if (j.jenis === 'Tahsin') tahsinIds.add(sid);
+            else if (j.jenis === 'Ziyadah') ziyadahIds.add(sid);
             else if (j.jenis === 'Murojaah') murojaahIds.add(sid);
             else if (j.jenis === "Tasmi'") tasmiIds.add(sid);
         } else {
@@ -344,6 +346,7 @@ const dailyKpi = computed(() => {
         totalStudents,
         submittedStudents,
         pendingStudents,
+        tahsinStudents: tahsinIds.size,
         ziyadahStudents: ziyadahIds.size,
         murojaahStudents: murojaahIds.size,
         tasmiStudents: tasmiIds.size,
@@ -463,6 +466,7 @@ async function openStudentHistory(student) {
 
 function formatSurahRange(entry) {
     if (!entry?.hadir) return 'Tidak Setor';
+    if (entry.jenis === 'Tahsin' && !entry.surah_mulai) return '';
     const s1 = entry.surah_mulai || '-';
     const s2 = entry.surah_selesai && entry.surah_selesai !== s1 ? ` – ${entry.surah_selesai}` : '';
     let ayat = '';
@@ -478,6 +482,7 @@ function formatSurahRange(entry) {
 
 function formatLatestText(latest) {
     if (!latest) return '';
+    if (latest.jenis === 'Tahsin' && !latest.surah_mulai) return 'Tahsin';
     return formatSurahRange({ ...latest, hadir: true });
 }
 
@@ -490,6 +495,7 @@ function getPredikatBadgeClass(predikat) {
 }
 
 function getJenisBadgeClass(jenis) {
+    if (jenis === 'Tahsin') return 'bg-indigo-50 text-indigo-800 border-indigo-200';
     if (jenis === 'Ziyadah') return 'bg-emerald-900 text-yellow-200 border-emerald-950';
     if (jenis === 'Murojaah') return 'bg-sky-50 text-sky-800 border-sky-200';
     return 'bg-purple-50 text-purple-800 border-purple-200';
@@ -755,6 +761,7 @@ onUnmounted(() => {
                                 class="py-2.5 pl-3 pr-8 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-600"
                             >
                                 <option value="">Semua Jenis</option>
+                                <option value="Tahsin">Tahsin</option>
                                 <option value="Ziyadah">Ziyadah</option>
                                 <option value="Murojaah">Murojaah</option>
                                 <option value="Tasmi'">Tasmi'</option>
@@ -790,6 +797,7 @@ onUnmounted(() => {
                                 class="w-full py-2 pl-2.5 pr-6 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-600"
                             >
                                 <option value="">Semua Jenis</option>
+                                <option value="Tahsin">Tahsin</option>
                                 <option value="Ziyadah">Ziyadah</option>
                                 <option value="Murojaah">Murojaah</option>
                                 <option value="Tasmi'">Tasmi'</option>
@@ -806,6 +814,10 @@ onUnmounted(() => {
                     </span>
                     <span class="text-emerald-300 font-bold">•</span>
                     <span class="font-bold text-slate-700">{{ dailyKpi.ziyadahStudents }} santri ziyadah</span>
+                    <template v-if="dailyKpi.tahsinStudents > 0">
+                        <span class="text-emerald-300 font-bold">•</span>
+                        <span class="font-bold text-slate-700">{{ dailyKpi.tahsinStudents }} santri tahsin</span>
+                    </template>
                     <span class="text-emerald-300 font-bold">•</span>
                     <span class="font-bold text-slate-700">{{ dailyKpi.murojaahStudents }} santri murojaah</span>
                     <template v-if="dailyKpi.tasmiStudents > 0">
@@ -825,9 +837,9 @@ onUnmounted(() => {
                                 <thead>
                                     <tr class="bg-emerald-800 text-white border-b border-emerald-900 text-[11.5px] font-bold uppercase tracking-wider">
                                         <th class="py-3.5 px-3 w-12 text-center">No</th>
-                                        <th class="py-3.5 px-4 min-w-[210px]">Santri</th>
+                                        <th class="py-3.5 px-4 w-px whitespace-nowrap">Santri</th>
                                         <th class="py-3.5 px-3 w-24 text-center">Kelas</th>
-                                        <th class="py-3.5 px-4">Capaian Hafalan ({{ currentDate }})</th>
+                                        <th class="py-3.5 px-4">Tahsin / Setoran Hafalan ({{ currentDate }})</th>
                                         <th class="py-3.5 px-3 w-48">Terakhir Tercatat</th>
                                         <th class="py-3.5 px-4 w-36 text-center">Aksi</th>
                                     </tr>
@@ -839,8 +851,8 @@ onUnmounted(() => {
                                         class="hover:bg-slate-50/90 transition-colors"
                                     >
                                         <td class="py-3.5 px-3 text-center font-medium text-slate-500">{{ idx + 1 }}</td>
-                                        <td class="py-3.5 px-4">
-                                            <div class="flex items-center gap-2 flex-wrap">
+                                        <td class="py-3.5 px-4 w-px whitespace-nowrap">
+                                            <div class="flex items-center gap-2">
                                                 <button
                                                     type="button"
                                                     @click="openStudentHistory(student)"
@@ -850,7 +862,7 @@ onUnmounted(() => {
                                                 </button>
                                                 <span
                                                     v-if="student.jk"
-                                                    :class="['px-1.5 py-0.2 rounded text-[10px] font-bold border', getGenderBadgeClass(student.jk)]"
+                                                    :class="['px-1.5 py-0.2 rounded text-[10px] font-bold border shrink-0', getGenderBadgeClass(student.jk)]"
                                                 >
                                                     {{ student.jk }}
                                                 </span>
@@ -890,7 +902,7 @@ onUnmounted(() => {
                                                             >
                                                                 {{ entry.jenis }}
                                                             </span>
-                                                            <span class="font-bold text-slate-900">{{ formatSurahRange(entry) }}</span>
+                                                            <span v-if="formatSurahRange(entry)" class="font-bold text-slate-900">{{ formatSurahRange(entry) }}</span>
                                                             <span v-if="entry.hadir && entry.juz" class="text-[11px] font-semibold text-emerald-800">
                                                                 (Juz {{ entry.juz }})
                                                             </span>
@@ -1046,7 +1058,7 @@ onUnmounted(() => {
                                                     {{ entry.predikat }}
                                                 </span>
                                             </div>
-                                            <p class="font-bold text-slate-900 mt-1">
+                                            <p v-if="formatSurahRange(entry)" class="font-bold text-slate-900 mt-1">
                                                 {{ formatSurahRange(entry) }}
                                                 <span v-if="entry.hadir && entry.juz" class="font-semibold text-emerald-800"> (Juz {{ entry.juz }})</span>
                                             </p>

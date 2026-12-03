@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -29,10 +30,23 @@ class JurnalKbmController extends Controller
         $activeYear = AcademicYear::current();
         $tableReady = Schema::hasTable('pptq_hafalan_journals');
         $hasPivotTable = Schema::hasTable('classroom_student');
+        $hasHomeroomColumn = Schema::hasColumn('classrooms', 'homeroom_teacher_id') && Schema::hasTable('employees');
 
-        $eagerLoads = ['currentRecord.classroom:id,name,grade,unit'];
+        $eagerLoads = [
+            $hasHomeroomColumn
+                ? 'currentRecord.classroom:id,name,grade,unit,homeroom_teacher_id'
+                : 'currentRecord.classroom:id,name,grade,unit',
+        ];
+        if ($hasHomeroomColumn) {
+            $eagerLoads[] = 'currentRecord.classroom.homeroomTeacher:id,nama,gelar_depan,gelar_belakang';
+        }
         if ($hasPivotTable) {
-            $eagerLoads['classrooms'] = fn ($q) => $q->wherePivot('academic_year_id', $activeYear?->id);
+            $eagerLoads['classrooms'] = function ($q) use ($activeYear, $hasHomeroomColumn) {
+                $q->wherePivot('academic_year_id', $activeYear?->id);
+                if ($hasHomeroomColumn) {
+                    $q->with('homeroomTeacher:id,nama,gelar_depan,gelar_belakang');
+                }
+            };
         }
 
         // Ambil siswa aktif unit PPTQ (unit/unit_pesantren PPTQ, kelas PPTQ, atau program Boarding/Tahfidz)
@@ -58,7 +72,7 @@ class JurnalKbmController extends Controller
             })
             ->orderBy('nama')
             ->get()
-            ->map(function (Student $s) use ($hasPivotTable) {
+            ->map(function (Student $s) use ($hasPivotTable, $hasHomeroomColumn) {
                 $record = $s->currentRecord;
                 $classroom = $record?->classroom;
 
@@ -74,6 +88,16 @@ class JurnalKbmController extends Controller
                     ->filter(fn (Classroom $c) => $c->isPesantrenUnit())
                     ->values();
                 $preferredHalaqah = $halaqahClassrooms->first();
+
+                $pembimbingNames = $hasHomeroomColumn
+                    ? $halaqahClassrooms
+                        ->map(fn (Classroom $c) => $c->relationLoaded('homeroomTeacher') && $c->homeroomTeacher
+                            ? ($c->homeroomTeacher->nama_lengkap_gelar ?: $c->homeroomTeacher->nama)
+                            : null)
+                        ->filter()
+                        ->unique()
+                        ->values()
+                    : collect();
 
                 return [
                     'id' => $s->id,
@@ -91,15 +115,23 @@ class JurnalKbmController extends Controller
                         ? $halaqahClassrooms->pluck('name')->join(', ')
                         : null,
                     'tingkat' => $preferredHalaqah?->grade,
+                    'pembimbing_name' => $pembimbingNames->isNotEmpty() ? $pembimbingNames->join(', ') : null,
                 ];
             })
             ->values();
 
-        $classrooms = $activeYear
+        $classroomQuery = $activeYear
             ? Classroom::where('academic_year_id', $activeYear->id)
                 ->orderBy('unit')
                 ->orderBy('grade')
                 ->orderBy('name')
+            : null;
+        if ($classroomQuery && $hasHomeroomColumn) {
+            $classroomQuery->with('homeroomTeacher:id,nama,gelar_depan,gelar_belakang');
+        }
+
+        $classrooms = $classroomQuery
+            ? $classroomQuery
                 ->get()
                 ->filter(fn (Classroom $c) => $c->isPesantrenUnit())
                 ->map(fn (Classroom $c) => [
@@ -108,6 +140,9 @@ class JurnalKbmController extends Controller
                     'unit' => $c->unit,
                     'jenjang' => $c->jenjang,
                     'grade' => $c->grade,
+                    'homeroom_teacher_name' => $hasHomeroomColumn && $c->relationLoaded('homeroomTeacher') && $c->homeroomTeacher
+                        ? ($c->homeroomTeacher->nama_lengkap_gelar ?: $c->homeroomTeacher->nama)
+                        : null,
                 ])
                 ->values()
                 ->all()
@@ -169,6 +204,7 @@ class JurnalKbmController extends Controller
                     'ayat_mulai' => $j->ayat_mulai,
                     'surah_selesai' => $j->surah_selesai,
                     'ayat_selesai' => $j->ayat_selesai,
+                    'juz' => $j->juz,
                     'hadir' => true,
                 ])->values()->all();
             }
@@ -224,23 +260,40 @@ class JurnalKbmController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $this->validateJournalPayload($request);
-        $student = Student::with('currentRecord.classroom')->findOrFail($validated['student_id']);
+        $hasHomeroomColumn = Schema::hasColumn('classrooms', 'homeroom_teacher_id') && Schema::hasTable('employees');
+        $studentLoads = $hasHomeroomColumn
+            ? ['currentRecord.classroom.homeroomTeacher:id,nama,gelar_depan,gelar_belakang']
+            : ['currentRecord.classroom'];
+
+        $student = Student::with($studentLoads)->findOrFail($validated['student_id']);
         $activeYear = AcademicYear::current();
 
-        $pptqClassroomId = $student->currentRecord?->classroom?->isPesantrenUnit()
-            ? $student->currentRecord->classroom_id
+        $pptqClassroom = $student->currentRecord?->classroom?->isPesantrenUnit()
+            ? $student->currentRecord->classroom
             : null;
         if (Schema::hasTable('classroom_student')) {
-            $pivotClassrooms = $student->classrooms()
-                ->wherePivot('academic_year_id', $activeYear?->id)
-                ->get();
-            $pptqMatch = $pivotClassrooms->first(fn (Classroom $c) => $c->isPesantrenUnit());
+            $pivotQuery = $student->classrooms()
+                ->wherePivot('academic_year_id', $activeYear?->id);
+            if ($hasHomeroomColumn) {
+                $pivotQuery->with('homeroomTeacher:id,nama,gelar_depan,gelar_belakang');
+            }
+            $pptqMatch = $pivotQuery->get()->first(fn (Classroom $c) => $c->isPesantrenUnit());
             if ($pptqMatch) {
-                $pptqClassroomId = $pptqMatch->id;
+                $pptqClassroom = $pptqMatch;
             }
         }
 
+        $pptqClassroomId = $pptqClassroom?->id;
+        $pptqClassroomPembimbing = $hasHomeroomColumn && $pptqClassroom?->relationLoaded('homeroomTeacher') && $pptqClassroom->homeroomTeacher
+            ? ($pptqClassroom->homeroomTeacher->nama_lengkap_gelar ?: $pptqClassroom->homeroomTeacher->nama)
+            : null;
+
         $hadir = (bool) $validated['hadir'];
+        $isTahsin = $validated['jenis'] === 'Tahsin';
+        $hasSurahDetail = $hadir && ! $isTahsin;
+        $musyrifName = array_key_exists('musyrif_name', $validated)
+            ? (trim((string) ($validated['musyrif_name'] ?? '')) ?: null)
+            : $pptqClassroomPembimbing;
 
         PptqHafalanJournal::create([
             'academic_year_id' => $activeYear?->id,
@@ -248,47 +301,52 @@ class JurnalKbmController extends Controller
             'classroom_id' => $pptqClassroomId,
             'tanggal' => $validated['tanggal'],
             'sesi' => $validated['sesi'],
-            'jenis' => $hadir ? $validated['jenis'] : 'Ziyadah',
-            'surah_mulai' => $hadir ? ($validated['surah_mulai'] ?? null) : null,
-            'ayat_mulai' => $hadir ? ($validated['ayat_mulai'] ?? null) : null,
-            'surah_selesai' => $hadir ? (($validated['surah_selesai'] ?? null) ?: ($validated['surah_mulai'] ?? null)) : null,
-            'ayat_selesai' => $hadir ? ($validated['ayat_selesai'] ?? null) : null,
-            'juz' => $hadir ? ($validated['juz'] ?? null) : null,
-            'jumlah_baris' => $hadir ? ($validated['jumlah_baris'] ?? null) : null,
-            'jumlah_halaman' => $hadir ? ($validated['jumlah_halaman'] ?? null) : null,
+            'jenis' => $validated['jenis'],
+            'surah_mulai' => $hasSurahDetail ? ($validated['surah_mulai'] ?? null) : null,
+            'ayat_mulai' => $hasSurahDetail ? ($validated['ayat_mulai'] ?? null) : null,
+            'surah_selesai' => $hasSurahDetail ? (($validated['surah_selesai'] ?? null) ?: ($validated['surah_mulai'] ?? null)) : null,
+            'ayat_selesai' => $hasSurahDetail ? ($validated['ayat_selesai'] ?? null) : null,
+            'juz' => $hasSurahDetail ? ($validated['juz'] ?? null) : null,
+            'jumlah_baris' => $hasSurahDetail ? ($validated['jumlah_baris'] ?? null) : null,
+            'jumlah_halaman' => $hasSurahDetail ? ($validated['jumlah_halaman'] ?? null) : null,
             'predikat' => $hadir ? (($validated['predikat'] ?? null) ?: 'Lancar') : 'Tidak Setor',
             'hadir' => $hadir,
-            'musyrif_name' => ($validated['musyrif_name'] ?? null) ?: $request->user()?->name,
+            'musyrif_name' => $musyrifName,
             'catatan' => $validated['catatan'] ?? null,
             'recorded_by' => $request->user()?->id,
         ]);
 
-        return redirect()->back()->with('success', "Capaian hafalan {$student->nama} berhasil dicatat.");
+        return redirect()->back()->with('success', "Capaian {$student->nama} berhasil dicatat.");
     }
 
     public function update(Request $request, PptqHafalanJournal $journal): RedirectResponse
     {
         $validated = $this->validateJournalPayload($request, isUpdate: true);
         $hadir = (bool) $validated['hadir'];
+        $isTahsin = $validated['jenis'] === 'Tahsin';
+        $hasSurahDetail = $hadir && ! $isTahsin;
+        $musyrifName = array_key_exists('musyrif_name', $validated)
+            ? (trim((string) ($validated['musyrif_name'] ?? '')) ?: null)
+            : $journal->musyrif_name;
 
         $journal->update([
             'tanggal' => $validated['tanggal'],
             'sesi' => $validated['sesi'],
-            'jenis' => $hadir ? $validated['jenis'] : 'Ziyadah',
-            'surah_mulai' => $hadir ? ($validated['surah_mulai'] ?? null) : null,
-            'ayat_mulai' => $hadir ? ($validated['ayat_mulai'] ?? null) : null,
-            'surah_selesai' => $hadir ? (($validated['surah_selesai'] ?? null) ?: ($validated['surah_mulai'] ?? null)) : null,
-            'ayat_selesai' => $hadir ? ($validated['ayat_selesai'] ?? null) : null,
-            'juz' => $hadir ? ($validated['juz'] ?? null) : null,
-            'jumlah_baris' => $hadir ? ($validated['jumlah_baris'] ?? null) : null,
-            'jumlah_halaman' => $hadir ? ($validated['jumlah_halaman'] ?? null) : null,
+            'jenis' => $validated['jenis'],
+            'surah_mulai' => $hasSurahDetail ? ($validated['surah_mulai'] ?? null) : null,
+            'ayat_mulai' => $hasSurahDetail ? ($validated['ayat_mulai'] ?? null) : null,
+            'surah_selesai' => $hasSurahDetail ? (($validated['surah_selesai'] ?? null) ?: ($validated['surah_mulai'] ?? null)) : null,
+            'ayat_selesai' => $hasSurahDetail ? ($validated['ayat_selesai'] ?? null) : null,
+            'juz' => $hasSurahDetail ? ($validated['juz'] ?? null) : null,
+            'jumlah_baris' => $hasSurahDetail ? ($validated['jumlah_baris'] ?? null) : null,
+            'jumlah_halaman' => $hasSurahDetail ? ($validated['jumlah_halaman'] ?? null) : null,
             'predikat' => $hadir ? (($validated['predikat'] ?? null) ?: 'Lancar') : 'Tidak Setor',
             'hadir' => $hadir,
-            'musyrif_name' => ($validated['musyrif_name'] ?? null) ?: $journal->musyrif_name,
+            'musyrif_name' => $musyrifName,
             'catatan' => $validated['catatan'] ?? null,
         ]);
 
-        return redirect()->back()->with('success', 'Capaian hafalan berhasil diperbarui.');
+        return redirect()->back()->with('success', 'Capaian berhasil diperbarui.');
     }
 
     public function destroy(PptqHafalanJournal $journal): RedirectResponse
@@ -347,9 +405,14 @@ class JurnalKbmController extends Controller
         $rules = [
             'tanggal' => ['required', 'date'],
             'sesi' => ['required', 'string', 'in:Pagi,Siang,Sore,Malam,Harian'],
-            'jenis' => ['required', 'string', 'in:Ziyadah,Murojaah,Tasmi\''],
+            'jenis' => ['required', 'string', "in:Tahsin,Ziyadah,Murojaah,Tasmi'"],
             'hadir' => ['required', 'boolean'],
-            'surah_mulai' => ['required_if:hadir,true', 'nullable', 'string', 'max:80'],
+            'surah_mulai' => [
+                Rule::requiredIf(fn () => $request->boolean('hadir') && $request->input('jenis') !== 'Tahsin'),
+                'nullable',
+                'string',
+                'max:80',
+            ],
             'ayat_mulai' => ['nullable', 'integer', 'min:1', 'max:300'],
             'surah_selesai' => ['nullable', 'string', 'max:80'],
             'ayat_selesai' => ['nullable', 'integer', 'min:1', 'max:300'],
@@ -368,6 +431,7 @@ class JurnalKbmController extends Controller
         return $request->validate($rules, [
             'student_id.required' => 'Santri wajib dipilih.',
             'tanggal.required' => 'Tanggal capaian wajib diisi.',
+            'surah_mulai.required' => 'Surah wajib dipilih jika santri setor hafalan.',
             'surah_mulai.required_if' => 'Surah wajib dipilih jika santri setor hafalan.',
         ]);
     }
