@@ -468,16 +468,26 @@ function formatSurahRange(entry) {
     if (!entry?.hadir) return 'Tidak Setor';
     if (entry.jenis === 'Tahsin' && !entry.surah_mulai) return '';
     const s1 = entry.surah_mulai || '-';
-    const s2 = entry.surah_selesai && entry.surah_selesai !== s1 ? ` – ${entry.surah_selesai}` : '';
-    let ayat = '';
-    if (entry.ayat_mulai && entry.ayat_selesai) {
-        ayat = ` : ${entry.ayat_mulai}–${entry.ayat_selesai}`;
-    } else if (entry.ayat_mulai) {
-        ayat = ` (mulai ayat ${entry.ayat_mulai})`;
-    } else if (entry.ayat_selesai) {
-        ayat = ` (s.d. ayat ${entry.ayat_selesai})`;
+    const s2 = entry.surah_selesai && entry.surah_selesai !== s1 ? entry.surah_selesai : '';
+    const a1 = entry.ayat_mulai;
+    const a2 = entry.ayat_selesai;
+
+    if (s2) {
+        const left = a1 ? `${s1} : ${a1}` : s1;
+        const right = a2 ? `${s2} : ${a2}` : s2;
+        return `${left} s.d. ${right}`;
     }
-    return `${s1}${s2}${ayat}`;
+
+    if (a1 && a2) {
+        return a1 === a2 ? `${s1} : ${a1}` : `${s1} : ${a1}–${a2}`;
+    }
+    if (a1) {
+        return `${s1} (mulai ayat ${a1})`;
+    }
+    if (a2) {
+        return `${s1} (s.d. ayat ${a2})`;
+    }
+    return s1;
 }
 
 function formatLatestText(latest) {
@@ -888,34 +898,50 @@ onUnmounted(() => {
                                                 <div
                                                     v-for="entry in getStudentDailyEntries(student.id)"
                                                     :key="entry.id"
-                                                    class="p-2 rounded-xl border flex items-center justify-between gap-2"
+                                                    class="p-2.5 rounded-xl border flex items-start justify-between gap-2"
                                                     :class="entry.hadir ? 'bg-emerald-50/50 border-emerald-200' : 'bg-rose-50/50 border-rose-200'"
                                                 >
-                                                    <div class="min-w-0">
+                                                    <div class="min-w-0 space-y-1">
+                                                        <!-- Baris 1: Jenis Sesi -->
                                                         <div class="flex items-center gap-1.5 flex-wrap">
-                                                            <span class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-700">
-                                                                {{ entry.sesi }}
-                                                            </span>
                                                             <span
                                                                 v-if="entry.hadir"
                                                                 :class="['px-1.5 py-0.5 rounded border text-[10px] font-bold', getJenisBadgeClass(entry.jenis)]"
                                                             >
                                                                 {{ entry.jenis }}
                                                             </span>
-                                                            <span v-if="formatSurahRange(entry)" class="font-bold text-slate-900">{{ formatSurahRange(entry) }}</span>
-                                                            <span v-if="entry.hadir && entry.juz" class="text-[11px] font-semibold text-emerald-800">
-                                                                (Juz {{ entry.juz }})
+                                                            <span class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-700">
+                                                                {{ entry.sesi }}
                                                             </span>
                                                         </div>
-                                                        <div class="text-[11px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-2">
+
+                                                        <!-- Baris 2: Surah & Ayat -->
+                                                        <p v-if="formatSurahRange(entry)" class="font-bold text-slate-900 text-[12.5px] leading-snug">
+                                                            {{ formatSurahRange(entry) }}
+                                                        </p>
+
+                                                        <!-- Baris 3: Halaman • Juz -->
+                                                        <div
+                                                            v-if="entry.hadir && (entry.jumlah_halaman || entry.jumlah_baris || entry.juz)"
+                                                            class="text-[11px] font-semibold text-emerald-800 flex flex-wrap items-center gap-x-1.5"
+                                                        >
+                                                            <span v-if="entry.jumlah_halaman">{{ entry.jumlah_halaman }} halaman</span>
+                                                            <span v-if="entry.jumlah_halaman && (entry.jumlah_baris || entry.juz)" class="text-slate-400">•</span>
+                                                            <span v-if="entry.jumlah_baris">{{ entry.jumlah_baris }} baris</span>
+                                                            <span v-if="entry.jumlah_baris && entry.juz" class="text-slate-400">•</span>
+                                                            <span v-if="entry.juz">Juz {{ entry.juz }}</span>
+                                                        </div>
+
+                                                        <!-- Baris 4: Predikat • Pembimbing -->
+                                                        <div class="text-[11px] text-slate-600 flex flex-wrap items-center gap-x-1.5">
                                                             <span :class="['px-1.5 py-0.2 rounded border text-[10px] font-bold', getPredikatBadgeClass(entry.predikat)]">
                                                                 {{ entry.predikat }}
                                                             </span>
-                                                            <span v-if="entry.jumlah_halaman">{{ entry.jumlah_halaman }} hal</span>
-                                                            <span v-if="entry.jumlah_baris">{{ entry.jumlah_baris }} baris</span>
-                                                            <span v-if="entry.musyrif_name">• {{ entry.musyrif_name }}</span>
-                                                            <span v-if="entry.catatan" class="italic text-slate-400">"{{ entry.catatan }}"</span>
+                                                            <span v-if="entry.musyrif_name" class="text-slate-400">•</span>
+                                                            <span v-if="entry.musyrif_name" class="font-medium text-slate-600">{{ entry.musyrif_name }}</span>
                                                         </div>
+
+                                                        <p v-if="entry.catatan" class="text-[11px] italic text-slate-500 leading-snug">"{{ entry.catatan }}"</p>
                                                     </div>
 
                                                     <div class="flex items-center gap-1 shrink-0">
@@ -1043,26 +1069,47 @@ onUnmounted(() => {
                                         class="p-2.5 rounded-xl border flex items-start justify-between gap-2 text-xs"
                                         :class="entry.hadir ? 'bg-emerald-50/50 border-emerald-200' : 'bg-rose-50/50 border-rose-200'"
                                     >
-                                        <div class="min-w-0">
+                                        <div class="min-w-0 space-y-1">
+                                            <!-- Baris 1: Jenis Sesi -->
                                             <div class="flex items-center gap-1.5 flex-wrap">
-                                                <span class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-700">
-                                                    {{ entry.sesi }}
-                                                </span>
                                                 <span
                                                     v-if="entry.hadir"
                                                     :class="['px-1.5 py-0.5 rounded border text-[10px] font-bold', getJenisBadgeClass(entry.jenis)]"
                                                 >
                                                     {{ entry.jenis }}
                                                 </span>
-                                                <span :class="['px-1.5 py-0.5 rounded border text-[10px] font-bold', getPredikatBadgeClass(entry.predikat)]">
-                                                    {{ entry.predikat }}
+                                                <span class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-700">
+                                                    {{ entry.sesi }}
                                                 </span>
                                             </div>
-                                            <p v-if="formatSurahRange(entry)" class="font-bold text-slate-900 mt-1">
+
+                                            <!-- Baris 2: Surah & Ayat -->
+                                            <p v-if="formatSurahRange(entry)" class="font-bold text-slate-900 leading-snug">
                                                 {{ formatSurahRange(entry) }}
-                                                <span v-if="entry.hadir && entry.juz" class="font-semibold text-emerald-800"> (Juz {{ entry.juz }})</span>
                                             </p>
-                                            <p v-if="entry.catatan" class="text-[11px] text-slate-500 italic mt-0.5">"{{ entry.catatan }}"</p>
+
+                                            <!-- Baris 3: Halaman • Juz -->
+                                            <div
+                                                v-if="entry.hadir && (entry.jumlah_halaman || entry.jumlah_baris || entry.juz)"
+                                                class="text-[11px] font-semibold text-emerald-800 flex flex-wrap items-center gap-x-1.5"
+                                            >
+                                                <span v-if="entry.jumlah_halaman">{{ entry.jumlah_halaman }} halaman</span>
+                                                <span v-if="entry.jumlah_halaman && (entry.jumlah_baris || entry.juz)" class="text-slate-400">•</span>
+                                                <span v-if="entry.jumlah_baris">{{ entry.jumlah_baris }} baris</span>
+                                                <span v-if="entry.jumlah_baris && entry.juz" class="text-slate-400">•</span>
+                                                <span v-if="entry.juz">Juz {{ entry.juz }}</span>
+                                            </div>
+
+                                            <!-- Baris 4: Predikat • Pembimbing -->
+                                            <div class="text-[11px] text-slate-600 flex flex-wrap items-center gap-x-1.5">
+                                                <span :class="['px-1.5 py-0.2 rounded border text-[10px] font-bold', getPredikatBadgeClass(entry.predikat)]">
+                                                    {{ entry.predikat }}
+                                                </span>
+                                                <span v-if="entry.musyrif_name" class="text-slate-400">•</span>
+                                                <span v-if="entry.musyrif_name" class="font-medium text-slate-600">{{ entry.musyrif_name }}</span>
+                                            </div>
+
+                                            <p v-if="entry.catatan" class="text-[11px] text-slate-500 italic">"{{ entry.catatan }}"</p>
                                         </div>
 
                                         <div class="flex items-center gap-1 shrink-0">

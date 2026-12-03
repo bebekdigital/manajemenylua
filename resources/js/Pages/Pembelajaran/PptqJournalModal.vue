@@ -129,18 +129,25 @@ function formatLatestSummary(latest) {
         return latest.predikat || 'Tahsin';
     }
     const s1 = latest.surah_mulai || '-';
-    const s2 = latest.surah_selesai && latest.surah_selesai !== s1 ? ` – ${latest.surah_selesai}` : '';
+    const s2 = latest.surah_selesai && latest.surah_selesai !== s1 ? latest.surah_selesai : '';
     const a1 = latest.ayat_mulai;
     const a2 = latest.ayat_selesai;
+
+    if (s2) {
+        const left = a1 ? `${s1} : ${a1}` : s1;
+        const right = a2 ? `${s2} : ${a2}` : s2;
+        return `${left} s.d. ${right}`;
+    }
+
     let ayat = '';
     if (a1 && a2) {
-        ayat = ` ayat ${a1}–${a2}`;
+        ayat = a1 === a2 ? ` ayat ${a1}` : ` ayat ${a1}–${a2}`;
     } else if (a1) {
         ayat = ` mulai ayat ${a1}`;
     } else if (a2) {
         ayat = ` s.d. ayat ${a2}`;
     }
-    return `${s1}${s2}${ayat}`;
+    return `${s1}${ayat}`;
 }
 
 const selectedStudentLatest = computed(() => {
