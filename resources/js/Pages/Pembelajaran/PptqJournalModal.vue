@@ -304,7 +304,7 @@ function submit() {
                             >
                                 <option value="">-- Pilih Santri --</option>
                                 <option v-for="s in students" :key="s.id" :value="s.id">
-                                    {{ s.nama }}{{ s.kelas ? ` (${s.kelas})` : '' }}
+                                    {{ s.nama }} ({{ s.kelas || 'Belum Dipetakan' }})
                                 </option>
                             </select>
                             <p v-if="form.errors.student_id" class="text-[11px] text-rose-600 font-medium mt-1">{{ form.errors.student_id }}</p>

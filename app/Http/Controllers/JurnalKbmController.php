@@ -70,9 +70,10 @@ class JurnalKbmController extends Controller
                     $studentClassrooms->prepend($classroom);
                 }
 
-                $preferredClassroom = $studentClassrooms->first(fn (Classroom $c) => $c->isPesantrenUnit())
-                    ?? $classroom
-                    ?? $studentClassrooms->first();
+                $halaqahClassrooms = $studentClassrooms
+                    ->filter(fn (Classroom $c) => $c->isPesantrenUnit())
+                    ->values();
+                $preferredHalaqah = $halaqahClassrooms->first();
 
                 return [
                     'id' => $s->id,
@@ -83,11 +84,13 @@ class JurnalKbmController extends Controller
                     'unit' => $s->unit,
                     'unit_pesantren' => $s->unit_pesantren,
                     'program' => $record?->program ?? $s->program,
-                    'classroom_id' => $preferredClassroom?->id,
-                    'classroom_ids' => $studentClassrooms->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
-                    'classroom_unit' => $preferredClassroom?->unit,
-                    'kelas' => $preferredClassroom?->name,
-                    'tingkat' => $preferredClassroom?->grade,
+                    'classroom_id' => $preferredHalaqah?->id,
+                    'classroom_ids' => $halaqahClassrooms->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
+                    'classroom_unit' => $preferredHalaqah?->unit,
+                    'kelas' => $halaqahClassrooms->isNotEmpty()
+                        ? $halaqahClassrooms->pluck('name')->join(', ')
+                        : null,
+                    'tingkat' => $preferredHalaqah?->grade,
                 ];
             })
             ->values();
@@ -98,6 +101,7 @@ class JurnalKbmController extends Controller
                 ->orderBy('grade')
                 ->orderBy('name')
                 ->get()
+                ->filter(fn (Classroom $c) => $c->isPesantrenUnit())
                 ->map(fn (Classroom $c) => [
                     'id' => $c->id,
                     'name' => $c->name,
@@ -220,10 +224,12 @@ class JurnalKbmController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $this->validateJournalPayload($request);
-        $student = Student::with('currentRecord')->findOrFail($validated['student_id']);
+        $student = Student::with('currentRecord.classroom')->findOrFail($validated['student_id']);
         $activeYear = AcademicYear::current();
 
-        $pptqClassroomId = $student->currentRecord?->classroom_id;
+        $pptqClassroomId = $student->currentRecord?->classroom?->isPesantrenUnit()
+            ? $student->currentRecord->classroom_id
+            : null;
         if (Schema::hasTable('classroom_student')) {
             $pivotClassrooms = $student->classrooms()
                 ->wherePivot('academic_year_id', $activeYear?->id)

@@ -233,6 +233,24 @@ class JurnalKbmTest extends TestCase
             ],
         ]);
 
+        // Siswa boarding aktif yang hanya masuk kelas formal (belum dipetakan ke halaqah)
+        $unmappedPptq = Student::create([
+            'nisn' => '0011223355',
+            'nama' => 'Budi Santri Belum Dipetakan',
+            'jk' => 'L',
+            'unit' => 'SMP IT Tahfidzul Quran Ulil Albab Karanganyar',
+            'unit_pesantren' => 'PPTQ Ulil Albab',
+            'program' => 'Boarding SMP',
+            'status_keaktifan' => 'Aktif',
+        ]);
+
+        StudentAcademicRecord::create([
+            'student_id' => $unmappedPptq->id,
+            'academic_year_id' => $this->academicYear->id,
+            'classroom_id' => $classroom->id,
+            'student_status' => 'aktif',
+        ]);
+
         // Siswa tidak aktif & non-PPTQ tidak boleh muncul
         Student::create([
             'nisn' => '0011223399',
@@ -257,15 +275,46 @@ class JurnalKbmTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Pembelajaran/JurnalKbm')
                 ->where('tableReady', true)
-                ->has('students', 1)
+                ->has('students', 2)
                 ->where('students.0.nama', 'Abdullah Santri PPTQ')
                 ->where('students.0.kelas', 'Halaqah Abiyu')
                 ->where('students.0.classroom_id', $pptqClassroom->id)
+                ->where('students.0.classroom_ids', [$pptqClassroom->id])
                 ->where('students.0.classroom_unit', 'PPTQ Ulil Albab')
-                ->has('classrooms', 2)
+                ->where('students.1.nama', 'Budi Santri Belum Dipetakan')
+                ->where('students.1.kelas', null)
+                ->where('students.1.classroom_id', null)
+                ->where('students.1.classroom_ids', [])
+                ->where('students.1.classroom_unit', null)
+                ->has('classrooms', 1)
                 ->where('classrooms.0.unit', 'PPTQ Ulil Albab')
                 ->where('classrooms.0.name', 'Halaqah Abiyu')
             );
+
+        // Pastikan jurnal santri yang belum dipetakan menyimpan classroom_id null (bukan kelas formal)
+        $this->actingAs($this->user)
+            ->post('/pembelajaran/jurnal-kbm', [
+                'student_id' => $unmappedPptq->id,
+                'tanggal' => $today,
+                'sesi' => 'Pagi',
+                'jenis' => 'Ziyadah',
+                'hadir' => true,
+                'surah_mulai' => 'Al-Mulk',
+                'ayat_mulai' => 1,
+                'surah_selesai' => 'Al-Mulk',
+                'ayat_selesai' => 10,
+                'juz' => 29,
+                'predikat' => 'Lancar',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('pptq_hafalan_journals', [
+            'student_id' => $unmappedPptq->id,
+            'classroom_id' => null,
+            'surah_mulai' => 'Al-Mulk',
+        ]);
+        PptqHafalanJournal::where('student_id', $unmappedPptq->id)->delete();
 
         // Create
         $this->actingAs($this->user)

@@ -279,8 +279,8 @@ const unitStudents = computed(() => {
 });
 
 const availableClassrooms = computed(() => {
-    return props.classrooms
-        .filter((c) => matchesUnitName(c.unit, activeUnitTab.value))
+    return [...props.classrooms]
+        .filter((c) => activeUnitTab.value === 'PPTQ' || matchesUnitName(c.unit, activeUnitTab.value))
         .sort((a, b) => (a.grade - b.grade) || a.name.localeCompare(b.name, 'id', { numeric: true }));
 });
 
@@ -291,13 +291,24 @@ function getStudentClassroomIds(student) {
     return student?.classroom_id ? [Number(student.classroom_id)] : [];
 }
 
+function isStudentUnmapped(student) {
+    return !student?.kelas && getStudentClassroomIds(student).length === 0;
+}
+
 function classroomStudentCount(classroomId) {
     const cid = Number(classroomId);
     return unitStudents.value.filter((s) => getStudentClassroomIds(s).includes(cid)).length;
 }
 
+const unmappedStudentCount = computed(() => {
+    return unitStudents.value.filter((s) => isStudentUnmapped(s)).length;
+});
+
 const classFilteredStudents = computed(() => {
     if (!classFilter.value) return unitStudents.value;
+    if (classFilter.value === 'unmapped') {
+        return unitStudents.value.filter((s) => isStudentUnmapped(s));
+    }
     const selectedClassroomId = Number(classFilter.value);
     return unitStudents.value.filter((s) => getStudentClassroomIds(s).includes(selectedClassroomId));
 });
@@ -700,6 +711,9 @@ onUnmounted(() => {
                             <option v-for="c in availableClassrooms" :key="c.id" :value="String(c.id)">
                                 {{ c.name }} ({{ classroomStudentCount(c.id) }})
                             </option>
+                            <option v-if="unmappedStudentCount > 0" value="unmapped">
+                                Belum Dipetakan ({{ unmappedStudentCount }})
+                            </option>
                         </select>
 
                         <!-- Tombol Icon Saringan Khusus Mobile (md:hidden) -->
@@ -850,7 +864,12 @@ onUnmounted(() => {
                                             >
                                                 {{ student.kelas }}
                                             </span>
-                                            <span v-else class="text-slate-400">-</span>
+                                            <span
+                                                v-else
+                                                class="inline-flex px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[10.5px] whitespace-nowrap"
+                                            >
+                                                Belum Dipetakan
+                                            </span>
                                         </td>
                                         <td class="py-3.5 px-4">
                                             <div v-if="getStudentDailyEntries(student.id).length > 0" class="space-y-1.5">
@@ -976,6 +995,9 @@ onUnmounted(() => {
                                             <span v-if="student.kelas" class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-700">
                                                 {{ student.kelas }}
                                             </span>
+                                            <span v-else class="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[10px] font-semibold text-amber-800">
+                                                Belum Dipetakan
+                                            </span>
                                         </div>
                                         <p v-if="latestByStudent[student.id]" class="text-[11px] text-slate-400 mt-0.5">
                                             Terakhir: {{ formatLatestText(latestByStudent[student.id]) }} ({{ latestByStudent[student.id].tanggal_human }})
@@ -1081,7 +1103,9 @@ onUnmounted(() => {
                                             <span v-if="student.kelas" class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 font-bold text-slate-700">
                                                 {{ student.kelas }}
                                             </span>
-                                            <span v-else class="text-slate-400">-</span>
+                                            <span v-else class="inline-flex px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[10.5px] whitespace-nowrap">
+                                                Belum Dipetakan
+                                            </span>
                                         </td>
                                         <td class="py-3.5 px-3 text-center font-bold text-slate-800">
                                             {{ stats30dByStudent[student.id]?.hari_setor || 0 }} hari
