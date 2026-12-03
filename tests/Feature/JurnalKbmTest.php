@@ -418,6 +418,72 @@ class JurnalKbmTest extends TestCase
             ->assertJsonPath('progress_entries.0.surah_mulai', 'An-Naba')
             ->assertJsonPath('progress_entries.0.ayat_selesai', 40);
 
+        // Monthly Rekap endpoint: checks combined hafalan range, tahsin count, & total halaman for selected month
+        $monthStr = now()->format('Y-m');
+        $firstDay = now()->startOfMonth()->toDateString();
+        $lastDay = now()->endOfMonth()->toDateString();
+        $prevMonthDay = now()->subMonth()->toDateString();
+
+        PptqHafalanJournal::create([
+            'academic_year_id' => $this->academicYear->id,
+            'student_id' => $activePptq->id,
+            'classroom_id' => $pptqClassroom->id,
+            'tanggal' => $prevMonthDay,
+            'sesi' => 'Pagi',
+            'jenis' => 'Ziyadah',
+            'surah_mulai' => 'Al-Mursalat',
+            'ayat_mulai' => 1,
+            'surah_selesai' => 'Al-Mursalat',
+            'ayat_selesai' => 50,
+            'juz' => 29,
+            'jumlah_halaman' => 3.0,
+            'predikat' => 'Lancar',
+            'hadir' => true,
+        ]);
+
+        PptqHafalanJournal::create([
+            'academic_year_id' => $this->academicYear->id,
+            'student_id' => $activePptq->id,
+            'classroom_id' => $pptqClassroom->id,
+            'tanggal' => $firstDay,
+            'sesi' => 'Pagi',
+            'jenis' => 'Tahsin',
+            'predikat' => 'Lancar',
+            'hadir' => true,
+        ]);
+
+        PptqHafalanJournal::create([
+            'academic_year_id' => $this->academicYear->id,
+            'student_id' => $activePptq->id,
+            'classroom_id' => $pptqClassroom->id,
+            'tanggal' => $lastDay,
+            'sesi' => 'Sore',
+            'jenis' => 'Ziyadah',
+            'surah_mulai' => 'An-Nazi\'at',
+            'ayat_mulai' => 1,
+            'surah_selesai' => 'An-Nazi\'at',
+            'ayat_selesai' => 20,
+            'juz' => 30,
+            'jumlah_halaman' => 2.5,
+            'predikat' => 'Lancar',
+            'hadir' => true,
+        ]);
+
+        $this->actingAs($this->user)
+            ->get("/pembelajaran/jurnal-kbm?tanggal={$today}&bulan={$monthStr}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('selectedMonth', $monthStr)
+                ->where("monthlyRekapByStudent.{$activePptq->id}.tahsin_count", 1)
+                ->where("monthlyRekapByStudent.{$activePptq->id}.hafalan_count", 2)
+                ->where("monthlyRekapByStudent.{$activePptq->id}.jumlah_halaman", 4)
+                ->where("monthlyRekapByStudent.{$activePptq->id}.hafalan_summary.surah_mulai", 'An-Naba')
+                ->where("monthlyRekapByStudent.{$activePptq->id}.hafalan_summary.surah_selesai", 'An-Nazi\'at')
+                ->where("monthlyRekapByStudent.{$activePptq->id}.hafalan_summary.ayat_selesai", 20)
+            );
+
+        PptqHafalanJournal::where('student_id', $activePptq->id)->where('id', '!=', $journal->id)->delete();
+
         // Delete
         $this->actingAs($this->user)
             ->delete("/pembelajaran/jurnal-kbm/{$journal->id}")

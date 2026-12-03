@@ -27,6 +27,18 @@ class JurnalKbmController extends Controller
             $selectedDate = now()->toDateString();
         }
 
+        $rawMonth = $request->query('bulan');
+        try {
+            $selectedMonthCarbon = $rawMonth && preg_match('/^\d{4}-\d{2}$/', $rawMonth)
+                ? Carbon::createFromFormat('Y-m', $rawMonth)->startOfMonth()
+                : Carbon::parse($selectedDate)->startOfMonth();
+        } catch (\Throwable) {
+            $selectedMonthCarbon = Carbon::parse($selectedDate)->startOfMonth();
+        }
+        $selectedMonth = $selectedMonthCarbon->format('Y-m');
+        $monthStart = $selectedMonthCarbon->copy()->startOfMonth()->toDateString();
+        $monthEnd = $selectedMonthCarbon->copy()->endOfMonth()->toDateString();
+
         $activeYear = AcademicYear::current();
         $tableReady = Schema::hasTable('pptq_hafalan_journals');
         $hasPivotTable = Schema::hasTable('classroom_student');
@@ -154,6 +166,7 @@ class JurnalKbmController extends Controller
         $latestByStudent = [];
         $setoranByStudent = [];
         $stats30dByStudent = [];
+        $monthlyRekapByStudent = [];
 
         if ($tableReady && count($studentIds) > 0) {
             $dailyJournals = PptqHafalanJournal::with(['student:id,nama,nisn,jk', 'classroom:id,name,grade'])
@@ -172,6 +185,7 @@ class JurnalKbmController extends Controller
                 ->orderByDesc('tanggal')
                 ->orderByDesc('id')
                 ->get([
+                    'id',
                     'student_id',
                     'tanggal',
                     'jenis',
@@ -180,6 +194,8 @@ class JurnalKbmController extends Controller
                     'surah_selesai',
                     'ayat_selesai',
                     'juz',
+                    'jumlah_halaman',
+                    'jumlah_baris',
                     'predikat',
                 ]);
 
@@ -199,6 +215,7 @@ class JurnalKbmController extends Controller
 
             foreach ($allHadir->groupBy('student_id') as $sid => $grp) {
                 $setoranByStudent[$sid] = $grp->map(fn (PptqHafalanJournal $j) => [
+                    'tanggal' => $j->tanggal?->format('Y-m-d'),
                     'jenis' => $j->jenis,
                     'surah_mulai' => $j->surah_mulai,
                     'ayat_mulai' => $j->ayat_mulai,
@@ -207,6 +224,36 @@ class JurnalKbmController extends Controller
                     'juz' => $j->juz,
                     'hadir' => true,
                 ])->values()->all();
+
+                $monthRows = $grp
+                    ->filter(function (PptqHafalanJournal $j) use ($monthStart, $monthEnd) {
+                        $tgl = $j->tanggal?->format('Y-m-d');
+
+                        return $tgl !== null && $tgl >= $monthStart && $tgl <= $monthEnd;
+                    })
+                    ->reverse()
+                    ->values();
+
+                $tahsinCount = $monthRows->where('jenis', 'Tahsin')->count();
+                $hafalanRows = $monthRows
+                    ->filter(fn (PptqHafalanJournal $j) => $j->jenis !== 'Tahsin' && ! empty($j->surah_mulai))
+                    ->values();
+                $hafalanCount = $hafalanRows->count();
+                $firstHafalan = $hafalanRows->first();
+                $lastHafalan = $hafalanRows->last();
+
+                $monthlyRekapByStudent[$sid] = [
+                    'tahsin_count' => $tahsinCount,
+                    'hafalan_count' => $hafalanCount,
+                    'hafalan_summary' => $firstHafalan && $lastHafalan ? [
+                        'surah_mulai' => $firstHafalan->surah_mulai,
+                        'ayat_mulai' => $firstHafalan->ayat_mulai,
+                        'surah_selesai' => $lastHafalan->surah_selesai ?: $lastHafalan->surah_mulai,
+                        'ayat_selesai' => $lastHafalan->ayat_selesai,
+                    ] : null,
+                    'jumlah_halaman' => round((float) $monthRows->sum('jumlah_halaman'), 1),
+                    'jumlah_baris' => (int) $monthRows->sum('jumlah_baris'),
+                ];
             }
 
             // Rekap 30 hari terakhir tiap santri
@@ -242,6 +289,8 @@ class JurnalKbmController extends Controller
             'tableReady' => $tableReady,
             'selectedDate' => $selectedDate,
             'todayDate' => now()->toDateString(),
+            'selectedMonth' => $selectedMonth,
+            'todayMonth' => now()->format('Y-m'),
             'activeAcademicYear' => $activeYear ? [
                 'id' => $activeYear->id,
                 'name' => $activeYear->name,
@@ -253,6 +302,7 @@ class JurnalKbmController extends Controller
             'latestByStudent' => $latestByStudent,
             'setoranByStudent' => $setoranByStudent,
             'stats30dByStudent' => $stats30dByStudent,
+            'monthlyRekapByStudent' => $monthlyRekapByStudent,
             'musyrifSuggestions' => $musyrifSuggestions,
         ]);
     }

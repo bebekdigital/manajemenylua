@@ -23,6 +23,14 @@ const props = defineProps({
         type: String,
         required: true,
     },
+    selectedMonth: {
+        type: String,
+        default: '',
+    },
+    todayMonth: {
+        type: String,
+        default: '',
+    },
     activeAcademicYear: {
         type: Object,
         default: null,
@@ -48,6 +56,10 @@ const props = defineProps({
         default: () => ({}),
     },
     stats30dByStudent: {
+        type: Object,
+        default: () => ({}),
+    },
+    monthlyRekapByStudent: {
         type: Object,
         default: () => ({}),
     },
@@ -114,6 +126,8 @@ onUnmounted(() => {
 // UI State
 const currentDate = ref(props.selectedDate);
 const dateInputRef = ref(null);
+const currentMonth = ref(props.selectedMonth || props.selectedDate.slice(0, 7));
+const monthInputRef = ref(null);
 
 function openDatePicker() {
     try {
@@ -122,10 +136,26 @@ function openDatePicker() {
         dateInputRef.value?.focus?.();
     }
 }
+
+function openMonthPicker() {
+    try {
+        monthInputRef.value?.showPicker?.();
+    } catch {
+        monthInputRef.value?.focus?.();
+    }
+}
+
 watch(
     () => props.selectedDate,
     (val) => {
         currentDate.value = val;
+    }
+);
+
+watch(
+    () => props.selectedMonth,
+    (val) => {
+        if (val) currentMonth.value = val;
     }
 );
 
@@ -195,7 +225,7 @@ function navigateDate(dateStr) {
     currentDate.value = dateStr;
     router.get(
         '/pembelajaran/jurnal-kbm',
-        { tanggal: dateStr },
+        { tanggal: dateStr, bulan: currentMonth.value },
         { preserveState: true, preserveScroll: true }
     );
 }
@@ -207,6 +237,24 @@ function shiftDate(days) {
     const mm = String(base.getMonth() + 1).padStart(2, '0');
     const dd = String(base.getDate()).padStart(2, '0');
     navigateDate(`${yyyy}-${mm}-${dd}`);
+}
+
+function navigateMonth(monthStr) {
+    if (!monthStr) return;
+    currentMonth.value = monthStr;
+    router.get(
+        '/pembelajaran/jurnal-kbm',
+        { tanggal: currentDate.value, bulan: monthStr },
+        { preserveState: true, preserveScroll: true }
+    );
+}
+
+function shiftMonth(months) {
+    const [y, m] = (currentMonth.value || props.selectedDate.slice(0, 7)).split('-').map(Number);
+    const base = new Date(y, (m || 1) - 1 + months, 1);
+    const yyyy = base.getFullYear();
+    const mm = String(base.getMonth() + 1).padStart(2, '0');
+    navigateMonth(`${yyyy}-${mm}`);
 }
 
 const formattedSelectedDate = computed(() => {
@@ -221,6 +269,61 @@ const formattedSelectedDate = computed(() => {
         return currentDate.value;
     }
 });
+
+const formattedSelectedMonth = computed(() => {
+    try {
+        return new Date(`${currentMonth.value}-01T00:00:00`).toLocaleDateString('id-ID', {
+            month: 'long',
+            year: 'numeric',
+        });
+    } catch {
+        return currentMonth.value;
+    }
+});
+
+const selectedMonthEndDate = computed(() => {
+    const parts = (currentMonth.value || '').split('-').map(Number);
+    if (parts.length !== 2 || !parts[0] || !parts[1]) return '';
+    const lastDay = new Date(parts[0], parts[1], 0).getDate();
+    return `${parts[0]}-${String(parts[1]).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+});
+
+const rekapTotalJuzByStudent = computed(() => {
+    const endDate = selectedMonthEndDate.value;
+    const result = {};
+
+    Object.entries(props.setoranByStudent || {}).forEach(([sid, entries]) => {
+        const scoped = (Array.isArray(entries) ? entries : []).filter(
+            (e) => !endDate || !e.tanggal || e.tanggal <= endDate
+        );
+        if (scoped.length === 0) return;
+
+        const checklist = buildJuzChecklist(scoped);
+        const totalJuz = checklist.juzList.reduce((sum, juzItem) => {
+            if (!juzItem.totalItems) return sum;
+            if (juzItem.isJuzCompleted) return sum + 1;
+            return sum + juzItem.completedCount / juzItem.totalItems;
+        }, 0);
+
+        const partialSurahs = checklist.juzList.reduce((sum, j) => sum + j.partialCount, 0);
+
+        result[sid] = {
+            totalJuz,
+            completedSurahs: checklist.totalCompletedSurahs,
+            completedJuzCount: checklist.completedJuzCount,
+            partialSurahs,
+        };
+    });
+
+    return result;
+});
+
+function formatTotalJuzLabel(stat) {
+    if (!stat || (stat.totalJuz <= 0 && stat.partialSurahs <= 0)) return '-';
+    if (stat.totalJuz <= 0) return '0 Juz';
+    const rounded = Number(stat.totalJuz.toFixed(2));
+    return `${rounded.toLocaleString('id-ID', { maximumFractionDigits: 2 })} Juz`;
+}
 
 // Map daily journals per student
 const journalsByStudentId = computed(() => {
@@ -631,7 +734,7 @@ onUnmounted(() => {
                         ]"
                     >
                         <span class="material-symbols-outlined text-[16px]">leaderboard</span>
-                        <span>Rekap &amp; Riwayat Santri</span>
+                        <span>Rekap</span>
                     </button>
                 </div>
             </div>
@@ -643,8 +746,8 @@ onUnmounted(() => {
             </div>
 
             <template v-else>
-                <!-- Toggle Tanggal Sederhana (Kuning tanpa shadow, di atas Search) -->
-                <div class="flex flex-wrap items-center gap-2">
+                <!-- Toggle Tanggal (Capaian Harian) atau Nama Bulan (Rekap) -->
+                <div v-if="activeTab === 'harian'" class="flex flex-wrap items-center gap-2">
                     <div class="inline-flex items-center gap-1.5">
                         <button
                             type="button"
@@ -691,6 +794,56 @@ onUnmounted(() => {
                         class="px-3.5 py-2 rounded-full bg-yellow-50 hover:bg-yellow-100 border border-yellow-300 text-xs font-bold text-amber-950 cursor-pointer transition-colors"
                     >
                         Hari Ini
+                    </button>
+                </div>
+
+                <div v-else class="flex flex-wrap items-center gap-2">
+                    <div class="inline-flex items-center gap-1.5">
+                        <button
+                            type="button"
+                            @click="shiftMonth(-1)"
+                            class="w-9 h-9 rounded-full bg-yellow-100 hover:bg-yellow-200 border border-yellow-300 text-amber-950 flex items-center justify-center transition-colors cursor-pointer"
+                            title="Bulan sebelumnya"
+                        >
+                            <span class="material-symbols-outlined text-[20px] block">chevron_left</span>
+                        </button>
+
+                        <div
+                            @click="openMonthPicker"
+                            class="relative px-4 py-2 rounded-full bg-yellow-100 hover:bg-yellow-200/80 border border-yellow-300 text-amber-950 flex items-center gap-2 cursor-pointer transition-colors"
+                            title="Klik untuk memilih bulan lain"
+                        >
+                            <span class="material-symbols-outlined text-[18px] text-amber-800 block">calendar_month</span>
+                            <span class="text-xs sm:text-[13px] font-bold whitespace-nowrap capitalize">
+                                {{ formattedSelectedMonth }}
+                            </span>
+                            <input
+                                ref="monthInputRef"
+                                v-model="currentMonth"
+                                type="month"
+                                @change="navigateMonth(currentMonth)"
+                                class="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+                                aria-label="Pilih bulan rekap"
+                            />
+                        </div>
+
+                        <button
+                            type="button"
+                            @click="shiftMonth(1)"
+                            class="w-9 h-9 rounded-full bg-yellow-100 hover:bg-yellow-200 border border-yellow-300 text-amber-950 flex items-center justify-center transition-colors cursor-pointer"
+                            title="Bulan berikutnya"
+                        >
+                            <span class="material-symbols-outlined text-[20px] block">chevron_right</span>
+                        </button>
+                    </div>
+
+                    <button
+                        v-if="todayMonth && currentMonth !== todayMonth"
+                        type="button"
+                        @click="navigateMonth(todayMonth)"
+                        class="px-3.5 py-2 rounded-full bg-yellow-50 hover:bg-yellow-100 border border-yellow-300 text-xs font-bold text-amber-950 cursor-pointer transition-colors"
+                    >
+                        Bulan Ini
                     </button>
                 </div>
 
@@ -816,8 +969,11 @@ onUnmounted(() => {
                     </div>
                 </div>
 
-                <!-- Ringkasan Setoran (Tab Panjang di atas Tabel / Kumpulan Card Siswa) -->
-                <div class="w-full rounded-2xl bg-emerald-50/80 border border-emerald-200 px-4 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-[13px]">
+                <!-- Ringkasan Setoran Harian (Tab Panjang di atas Tabel / Kumpulan Card Siswa) -->
+                <div
+                    v-if="activeTab === 'harian'"
+                    class="w-full rounded-2xl bg-emerald-50/80 border border-emerald-200 px-4 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-[13px]"
+                >
                     <span class="inline-flex items-center gap-1.5 font-extrabold text-emerald-950">
                         <span class="material-symbols-outlined text-[16px] text-emerald-700">task_alt</span>
                         <span>{{ dailyKpi.submittedStudents }}/{{ dailyKpi.totalStudents }} sudah setor</span>
@@ -1134,7 +1290,7 @@ onUnmounted(() => {
                 </template>
 
                 <!-- ============================================================ -->
-                <!-- TAB 2: REKAP & RIWAYAT SANTRI (30 HARI TERAKHIR)             -->
+                <!-- TAB 2: REKAP BULANAN                                         -->
                 <!-- ============================================================ -->
                 <template v-else>
                     <div class="bg-white rounded-xl border border-emerald-800 shadow-[0_4px_25px_rgba(0,40,20,0.08)] overflow-hidden">
@@ -1143,72 +1299,97 @@ onUnmounted(() => {
                                 <thead>
                                     <tr class="bg-emerald-800 text-white border-b border-emerald-900 text-[11.5px] font-bold uppercase tracking-wider">
                                         <th class="py-3.5 px-3 w-12 text-center">No</th>
-                                        <th class="py-3.5 px-4">Santri</th>
-                                        <th class="py-3.5 px-3 text-center">Kelas</th>
-                                        <th class="py-3.5 px-3 text-center">Hari Setor (30h)</th>
-                                        <th class="py-3.5 px-3 text-center">Ziyadah (30h)</th>
-                                        <th class="py-3.5 px-4">Capaian Terakhir</th>
-                                        <th class="py-3.5 px-4 text-center w-32">Riwayat</th>
+                                        <th class="py-3.5 px-4 w-px whitespace-nowrap">Santri</th>
+                                        <th class="py-3.5 px-3 w-24 text-center">Kelas</th>
+                                        <th class="py-3.5 px-4">Tahsin / Setoran Hafalan</th>
+                                        <th class="py-3.5 px-3 text-center">Jumlah Halaman</th>
+                                        <th class="py-3.5 px-3 text-center">Total Juz</th>
+                                        <th class="py-3.5 px-3 text-center">Juziyah</th>
+                                        <th class="py-3.5 px-4">Keterangan</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-200 text-xs">
                                     <tr v-for="(student, idx) in filteredRekapRoster" :key="student.id" class="hover:bg-slate-50/90">
                                         <td class="py-3.5 px-3 text-center text-slate-500">{{ idx + 1 }}</td>
-                                        <td class="py-3.5 px-4 font-bold text-slate-900">
-                                            {{ student.nama }}
+                                        <td class="py-3.5 px-4 w-px whitespace-nowrap">
+                                            <div class="flex items-center gap-2">
+                                                <button
+                                                    type="button"
+                                                    @click="openStudentHistory(student)"
+                                                    class="text-[13px] font-bold text-slate-900 hover:text-emerald-800 hover:underline text-left cursor-pointer"
+                                                >
+                                                    {{ student.nama }}
+                                                </button>
+                                                <span
+                                                    v-if="student.jk"
+                                                    :class="['px-1.5 py-0.2 rounded text-[10px] font-bold border shrink-0', getGenderBadgeClass(student.jk)]"
+                                                >
+                                                    {{ student.jk }}
+                                                </span>
+                                            </div>
                                             <div class="text-[11px] text-slate-400 font-mono font-normal">{{ student.nisn || '-' }}</div>
                                         </td>
                                         <td class="py-3.5 px-3 text-center">
-                                            <span v-if="student.kelas" class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 font-bold text-slate-700">
+                                            <span v-if="student.kelas" class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 font-bold text-slate-700 whitespace-nowrap">
                                                 {{ student.kelas }}
                                             </span>
                                             <span v-else class="inline-flex px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[10.5px] whitespace-nowrap">
                                                 Belum Dipetakan
                                             </span>
                                         </td>
-                                        <td class="py-3.5 px-3 text-center font-bold text-slate-800">
-                                            {{ stats30dByStudent[student.id]?.hari_setor || 0 }} hari
-                                            <span class="text-[10.5px] font-normal text-slate-400">
-                                                ({{ stats30dByStudent[student.id]?.total_setoran || 0 }}x)
-                                            </span>
+                                        <td class="py-3.5 px-4">
+                                            <div
+                                                v-if="monthlyRekapByStudent[student.id]?.hafalan_summary || (monthlyRekapByStudent[student.id]?.tahsin_count || 0) > 0"
+                                                class="space-y-1"
+                                            >
+                                                <div v-if="monthlyRekapByStudent[student.id]?.hafalan_summary" class="space-y-0.5">
+                                                    <div class="font-bold text-slate-900">
+                                                        {{ formatSurahRange({ hadir: true, ...monthlyRekapByStudent[student.id].hafalan_summary }) }}
+                                                    </div>
+                                                    <div class="text-[10.5px] font-semibold text-emerald-700">
+                                                        {{ monthlyRekapByStudent[student.id].hafalan_count }}x setoran hafalan
+                                                    </div>
+                                                </div>
+                                                <div v-if="(monthlyRekapByStudent[student.id]?.tahsin_count || 0) > 0" class="flex items-center gap-1.5">
+                                                    <span class="px-1.5 py-0.5 rounded border text-[10px] font-bold bg-indigo-50 text-indigo-800 border-indigo-200">
+                                                        Tahsin ({{ monthlyRekapByStudent[student.id].tahsin_count }}x)
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <span v-else class="text-slate-400">-</span>
                                         </td>
-                                        <td class="py-3.5 px-3 text-center font-bold text-emerald-800">
-                                            <template v-if="(stats30dByStudent[student.id]?.ziyadah_halaman || 0) > 0">
-                                                {{ stats30dByStudent[student.id].ziyadah_halaman }} hal
+                                        <td class="py-3.5 px-3 text-center font-bold text-emerald-800 whitespace-nowrap">
+                                            <template v-if="(monthlyRekapByStudent[student.id]?.jumlah_halaman || 0) > 0">
+                                                {{ Number(monthlyRekapByStudent[student.id].jumlah_halaman).toLocaleString('id-ID', { maximumFractionDigits: 1 }) }} halaman
                                             </template>
-                                            <template v-else-if="(stats30dByStudent[student.id]?.ziyadah_baris || 0) > 0">
-                                                {{ stats30dByStudent[student.id].ziyadah_baris }} baris
+                                            <template v-else-if="(monthlyRekapByStudent[student.id]?.jumlah_baris || 0) > 0">
+                                                {{ monthlyRekapByStudent[student.id].jumlah_baris }} baris
                                             </template>
                                             <span v-else class="text-slate-400 font-normal">-</span>
                                         </td>
-                                        <td class="py-3.5 px-4">
-                                            <div v-if="latestByStudent[student.id]">
-                                                <span class="font-bold text-slate-900">
-                                                    {{ formatLatestText(latestByStudent[student.id]) }}
-                                                </span>
-                                                <span v-if="latestByStudent[student.id].juz" class="text-emerald-800 font-semibold">
-                                                    (Juz {{ latestByStudent[student.id].juz }})
-                                                </span>
-                                                <div class="text-[11px] text-slate-400">
-                                                    {{ latestByStudent[student.id].tanggal_human }} • {{ latestByStudent[student.id].jenis }}
-                                                </div>
+                                        <td class="py-3.5 px-3 text-center whitespace-nowrap">
+                                            <div class="font-bold text-slate-900">
+                                                {{ formatTotalJuzLabel(rekapTotalJuzByStudent[student.id]) }}
                                             </div>
-                                            <span v-else class="text-slate-400 italic">Belum ada catatan</span>
-                                        </td>
-                                        <td class="py-3.5 px-4 text-center">
-                                            <button
-                                                type="button"
-                                                @click="openStudentHistory(student)"
-                                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold cursor-pointer"
+                                            <div
+                                                v-if="rekapTotalJuzByStudent[student.id]?.completedSurahs > 0"
+                                                class="text-[10.5px] text-slate-500 font-normal"
                                             >
-                                                <span class="material-symbols-outlined text-[15px]">history</span>
-                                                <span>Riwayat</span>
-                                            </button>
+                                                {{ rekapTotalJuzByStudent[student.id].completedSurahs }} surat selesai
+                                            </div>
+                                            <div
+                                                v-else-if="rekapTotalJuzByStudent[student.id]?.partialSurahs > 0"
+                                                class="text-[10.5px] text-amber-700 font-normal"
+                                            >
+                                                {{ rekapTotalJuzByStudent[student.id].partialSurahs }} surat berjalan
+                                            </div>
                                         </td>
+                                        <td class="py-3.5 px-3 text-center text-slate-400"></td>
+                                        <td class="py-3.5 px-4 text-slate-500"></td>
                                     </tr>
 
                                     <tr v-if="filteredRekapRoster.length === 0">
-                                        <td colspan="7" class="py-12 text-center text-slate-500">
+                                        <td colspan="8" class="py-12 text-center text-slate-500">
                                             <span class="material-symbols-outlined text-4xl text-slate-300 mb-2 block">search_off</span>
                                             <p class="text-sm font-bold text-slate-700">Tidak ada data santri pada kelas atau pencarian ini</p>
                                         </td>
