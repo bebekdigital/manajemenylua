@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AcademicYear;
+use App\Models\Employee;
 use App\Models\Student;
 use App\Models\StudentCompetition;
 use App\Models\StudentCompetitionParticipant;
@@ -59,13 +60,22 @@ class StudentCompetitionTest extends TestCase
             'status_keaktifan' => 'Aktif',
         ]);
 
+        $pembina = Employee::create([
+            'nipy' => 'EMP-PEMBINA-01',
+            'nama' => 'Budi Pembina',
+            'gelar_belakang' => 'S.Pd',
+            'status_keaktifan' => 'Aktif',
+        ]);
+
         // Create competition
         $this->actingAs($this->user)
             ->post('/kesiswaan/prestasi-siswa', [
                 'academic_year_id' => $this->academicYear->id,
                 'unit' => 'SDIT Ulil Albab',
-                'nama_lomba' => 'OSN Matematika SD',
-                'penyelenggara' => 'Dinas Pendidikan',
+                'nama_lomba' => 'OSN',
+                'mata_lomba' => 'Matematika',
+                'penyelenggara' => 'Pemerintah',
+                'pembina_id' => $pembina->id,
                 'tanggal_mulai' => '2026-11-10',
                 'tanggal_selesai' => '2026-11-12',
                 'is_berjenjang' => true,
@@ -79,6 +89,8 @@ class StudentCompetitionTest extends TestCase
         $competition = StudentCompetition::firstOrFail();
         $this->assertTrue($competition->is_berjenjang);
         $this->assertSame('Akademik', $competition->kategori);
+        $this->assertSame('Matematika', $competition->mata_lomba);
+        $this->assertSame($pembina->id, $competition->pembina_id);
 
         // Add winner & regular participant
         $this->actingAs($this->user)
@@ -107,8 +119,12 @@ class StudentCompetitionTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Kesiswaan/PrestasiSiswa')
                 ->where('tableReady', true)
+                ->has('employees', 1)
                 ->has('competitions', 1)
-                ->where('competitions.0.nama_lomba', 'OSN Matematika SD')
+                ->where('competitions.0.nama_lomba', 'OSN')
+                ->where('competitions.0.mata_lomba', 'Matematika')
+                ->where('competitions.0.pembina_id', $pembina->id)
+                ->where('competitions.0.pembina_name', 'Budi Pembina, S.Pd')
                 ->where('competitions.0.is_berjenjang', true)
                 ->where('competitions.0.tingkat', 'Kabupaten/Kota')
                 ->where('competitions.0.kategori', 'Akademik')

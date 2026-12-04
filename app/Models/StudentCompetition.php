@@ -38,7 +38,9 @@ class StudentCompetition extends Model
         'academic_year_id',
         'unit',
         'nama_lomba',
+        'mata_lomba',
         'penyelenggara',
+        'pembina_id',
         'tanggal_mulai',
         'tanggal_selesai',
         'is_berjenjang',
@@ -52,6 +54,7 @@ class StudentCompetition extends Model
     protected function casts(): array
     {
         return [
+            'pembina_id' => 'integer',
             'tanggal_mulai' => 'date',
             'tanggal_selesai' => 'date',
             'is_berjenjang' => 'boolean',
@@ -61,6 +64,11 @@ class StudentCompetition extends Model
     public function academicYear(): BelongsTo
     {
         return $this->belongsTo(AcademicYear::class);
+    }
+
+    public function pembina(): BelongsTo
+    {
+        return $this->belongsTo(Employee::class, 'pembina_id');
     }
 
     public function participants(): HasMany

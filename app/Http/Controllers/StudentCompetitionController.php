@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AcademicYear;
+use App\Models\Employee;
 use App\Models\SchoolUnit;
 use App\Models\Student;
 use App\Models\StudentCompetition;
@@ -35,13 +36,19 @@ class StudentCompetitionController extends Controller
             : ($requestedYearId ? (int) $requestedYearId : ($currentYear?->id ?? 'all'));
 
         $competitions = [];
+        $hasPembinaColumn = $tableReady && Schema::hasColumn('student_competitions', 'pembina_id');
         if ($tableReady) {
-            $query = StudentCompetition::with([
+            $eagerLoads = [
                 'academicYear:id,name,semester',
                 'participants' => fn ($q) => $q->orderByDesc('is_winner')->orderBy('id'),
                 'participants.student:id,nama,nisn,jk,unit,unit_pesantren',
                 'participants.student.currentRecord.classroom:id,name,unit',
-            ])
+            ];
+            if ($hasPembinaColumn && Schema::hasTable('employees')) {
+                $eagerLoads[] = 'pembina:id,nama,gelar_depan,gelar_belakang';
+            }
+
+            $query = StudentCompetition::with($eagerLoads)
                 ->orderByDesc('tanggal_mulai')
                 ->orderByDesc('id');
 
@@ -84,10 +91,27 @@ class StudentCompetitionController extends Controller
 
         $availableUnits = $this->resolveAvailableUnits($students);
 
+        $employees = Schema::hasTable('employees')
+            ? Employee::query()
+                ->where(function ($q) {
+                    $q->whereNull('status_keaktifan')
+                        ->orWhereRaw("LOWER(TRIM(status_keaktifan)) = 'aktif'");
+                })
+                ->orderBy('nama')
+                ->get(['id', 'nama', 'gelar_depan', 'gelar_belakang'])
+                ->map(fn (Employee $e): array => [
+                    'id' => (int) $e->id,
+                    'name' => $e->nama_lengkap_gelar ?: $e->nama,
+                ])
+                ->values()
+                ->all()
+            : [];
+
         return Inertia::render('Kesiswaan/PrestasiSiswa', [
             'tableReady' => $tableReady,
             'competitions' => $competitions,
             'students' => $students,
+            'employees' => $employees,
             'availableUnits' => $availableUnits,
             'kategoriOptions' => StudentCompetition::KATEGORI_OPTIONS,
             'tingkatOptions' => StudentCompetition::TINGKAT_OPTIONS,
@@ -111,7 +135,7 @@ class StudentCompetitionController extends Controller
         $validated = $this->validateCompetitionPayload($request);
         $activeYear = AcademicYear::current();
 
-        $competition = StudentCompetition::create([
+        $payload = [
             'academic_year_id' => $validated['academic_year_id'] ?? $activeYear?->id,
             'unit' => $validated['unit'],
             'nama_lomba' => $validated['nama_lomba'],
@@ -124,7 +148,16 @@ class StudentCompetitionController extends Controller
             'lokasi' => $validated['lokasi'] ?? null,
             'catatan' => $validated['catatan'] ?? null,
             'created_by' => $request->user()?->id,
-        ]);
+        ];
+
+        if (Schema::hasColumn('student_competitions', 'mata_lomba')) {
+            $payload['mata_lomba'] = $validated['mata_lomba'] ?? null;
+        }
+        if (Schema::hasColumn('student_competitions', 'pembina_id')) {
+            $payload['pembina_id'] = ! empty($validated['pembina_id']) ? (int) $validated['pembina_id'] : null;
+        }
+
+        $competition = StudentCompetition::create($payload);
 
         return redirect()->back()->with('success', "Data lomba \"{$competition->nama_lomba}\" berhasil ditambahkan.");
     }
@@ -133,7 +166,7 @@ class StudentCompetitionController extends Controller
     {
         $validated = $this->validateCompetitionPayload($request);
 
-        $competition->update([
+        $updateData = [
             'academic_year_id' => $validated['academic_year_id'] ?? $competition->academic_year_id,
             'unit' => $validated['unit'],
             'nama_lomba' => $validated['nama_lomba'],
@@ -145,7 +178,16 @@ class StudentCompetitionController extends Controller
             'kategori' => $validated['kategori'],
             'lokasi' => $validated['lokasi'] ?? null,
             'catatan' => $validated['catatan'] ?? null,
-        ]);
+        ];
+
+        if (Schema::hasColumn('student_competitions', 'mata_lomba')) {
+            $updateData['mata_lomba'] = $validated['mata_lomba'] ?? null;
+        }
+        if (Schema::hasColumn('student_competitions', 'pembina_id')) {
+            $updateData['pembina_id'] = ! empty($validated['pembina_id']) ? (int) $validated['pembina_id'] : null;
+        }
+
+        $competition->update($updateData);
 
         return redirect()->back()->with('success', "Data lomba \"{$competition->nama_lomba}\" berhasil diperbarui.");
     }
@@ -219,7 +261,9 @@ class StudentCompetitionController extends Controller
             'academic_year_id' => ['nullable', 'integer', 'exists:academic_years,id'],
             'unit' => ['required', 'string', 'max:120'],
             'nama_lomba' => ['required', 'string', 'max:180'],
+            'mata_lomba' => ['nullable', 'string', 'max:150'],
             'penyelenggara' => ['nullable', 'string', 'max:150'],
+            'pembina_id' => ['nullable', 'integer', 'exists:employees,id'],
             'tanggal_mulai' => ['nullable', 'date'],
             'tanggal_selesai' => ['nullable', 'date', 'after_or_equal:tanggal_mulai'],
             'is_berjenjang' => ['required', 'boolean'],
@@ -230,6 +274,7 @@ class StudentCompetitionController extends Controller
         ], [
             'unit.required' => 'Unit wajib dipilih.',
             'nama_lomba.required' => 'Nama lomba wajib diisi.',
+            'pembina_id.exists' => 'Pembina yang dipilih tidak ditemukan.',
             'tingkat.required' => 'Tingkat lomba wajib dipilih.',
             'kategori.required' => 'Kategori lomba wajib dipilih.',
             'tanggal_selesai.after_or_equal' => 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
@@ -292,7 +337,12 @@ class StudentCompetitionController extends Controller
                 : null,
             'unit' => $c->unit,
             'nama_lomba' => $c->nama_lomba,
+            'mata_lomba' => $c->mata_lomba ?? null,
             'penyelenggara' => $c->penyelenggara,
+            'pembina_id' => $c->pembina_id ? (int) $c->pembina_id : null,
+            'pembina_name' => $c->relationLoaded('pembina') && $c->pembina
+                ? ($c->pembina->nama_lengkap_gelar ?: $c->pembina->nama)
+                : null,
             'tanggal_mulai' => $c->tanggal_mulai?->format('Y-m-d'),
             'tanggal_mulai_human' => $c->tanggal_mulai?->translatedFormat('d M Y'),
             'tanggal_selesai' => $c->tanggal_selesai?->format('Y-m-d'),

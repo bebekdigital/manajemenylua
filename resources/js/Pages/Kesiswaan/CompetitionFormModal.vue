@@ -1,5 +1,5 @@
 <script setup>
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 
 const props = defineProps({
@@ -12,6 +12,10 @@ const props = defineProps({
         default: null,
     },
     availableUnits: {
+        type: Array,
+        default: () => [],
+    },
+    employees: {
         type: Array,
         default: () => [],
     },
@@ -39,13 +43,21 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'success']);
 
+const NAMA_LOMBA_PRESETS = ['OSN', 'MAPSI', 'FLS2N'];
+const PENYELENGGARA_PRESETS = ['Pemerintah', 'Sekolah Swasta', 'Sekolah Negeri', 'Organisasi'];
+
 const isEditing = computed(() => Boolean(props.editing));
+
+const namaLombaChoice = ref('');
+const penyelenggaraChoice = ref('');
 
 const form = useForm({
     academic_year_id: '',
     unit: '',
     nama_lomba: '',
+    mata_lomba: '',
     penyelenggara: '',
+    pembina_id: '',
     tanggal_mulai: '',
     tanggal_selesai: '',
     is_berjenjang: true,
@@ -54,6 +66,33 @@ const form = useForm({
     lokasi: '',
     catatan: '',
 });
+
+const preservedLegacyPembina = computed(() => {
+    if (!isEditing.value || !props.editing?.pembina_id || !props.editing?.pembina_name) return null;
+    const pid = Number(props.editing.pembina_id);
+    if (props.employees.some((e) => Number(e.id) === pid)) return null;
+    return { id: pid, name: props.editing.pembina_name };
+});
+
+function onNamaLombaChoiceChange() {
+    if (namaLombaChoice.value === '__custom__') {
+        if (NAMA_LOMBA_PRESETS.includes(form.nama_lomba)) {
+            form.nama_lomba = '';
+        }
+    } else {
+        form.nama_lomba = namaLombaChoice.value;
+    }
+}
+
+function onPenyelenggaraChoiceChange() {
+    if (penyelenggaraChoice.value === '__custom__') {
+        if (PENYELENGGARA_PRESETS.includes(form.penyelenggara)) {
+            form.penyelenggara = '';
+        }
+    } else {
+        form.penyelenggara = penyelenggaraChoice.value;
+    }
+}
 
 watch(
     () => props.show,
@@ -65,7 +104,9 @@ watch(
             form.academic_year_id = props.editing.academic_year_id || '';
             form.unit = props.editing.unit || '';
             form.nama_lomba = props.editing.nama_lomba || '';
+            form.mata_lomba = props.editing.mata_lomba || '';
             form.penyelenggara = props.editing.penyelenggara || '';
+            form.pembina_id = props.editing.pembina_id ? Number(props.editing.pembina_id) : '';
             form.tanggal_mulai = props.editing.tanggal_mulai || '';
             form.tanggal_selesai = props.editing.tanggal_selesai || '';
             form.is_berjenjang = Boolean(props.editing.is_berjenjang);
@@ -73,6 +114,13 @@ watch(
             form.kategori = props.editing.kategori || 'Akademik';
             form.lokasi = props.editing.lokasi || '';
             form.catatan = props.editing.catatan || '';
+
+            namaLombaChoice.value = !form.nama_lomba
+                ? ''
+                : (NAMA_LOMBA_PRESETS.includes(form.nama_lomba) ? form.nama_lomba : '__custom__');
+            penyelenggaraChoice.value = !form.penyelenggara
+                ? ''
+                : (PENYELENGGARA_PRESETS.includes(form.penyelenggara) ? form.penyelenggara : '__custom__');
             return;
         }
 
@@ -83,7 +131,9 @@ watch(
         form.academic_year_id = props.defaultAcademicYearId || '';
         form.unit = matchedDefaultUnit;
         form.nama_lomba = '';
+        form.mata_lomba = '';
         form.penyelenggara = '';
+        form.pembina_id = '';
         form.tanggal_mulai = '';
         form.tanggal_selesai = '';
         form.is_berjenjang = true;
@@ -91,6 +141,9 @@ watch(
         form.kategori = 'Akademik';
         form.lokasi = '';
         form.catatan = '';
+
+        namaLombaChoice.value = '';
+        penyelenggaraChoice.value = '';
     }
 );
 
@@ -100,6 +153,7 @@ function submit() {
     const payloadForm = form.transform((data) => ({
         ...data,
         academic_year_id: data.academic_year_id ? Number(data.academic_year_id) : null,
+        pembina_id: data.pembina_id ? Number(data.pembina_id) : null,
         tanggal_mulai: data.tanggal_mulai || null,
         tanggal_selesai: data.tanggal_selesai || null,
     }));
@@ -158,6 +212,7 @@ function submit() {
 
                 <!-- Form -->
                 <form @submit.prevent="submit" class="p-5 sm:p-6 space-y-4 overflow-y-auto">
+                    <!-- Unit & Tahun Ajaran -->
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <div>
                             <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
@@ -191,21 +246,7 @@ function submit() {
                         </div>
                     </div>
 
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
-                            Nama Lomba / Kompetisi <span class="text-rose-500">*</span>
-                        </label>
-                        <input
-                            v-model="form.nama_lomba"
-                            type="text"
-                            required
-                            maxlength="180"
-                            placeholder="Misal: OSN Matematika, MTQ Pelajar, POPDA Panahan..."
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
-                        />
-                        <p v-if="form.errors.nama_lomba" class="text-[11px] text-rose-600 font-medium mt-1">{{ form.errors.nama_lomba }}</p>
-                    </div>
-
+                    <!-- Baris Kategori, Jenis Lomba, Tingkat -->
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                         <div>
                             <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
@@ -269,20 +310,95 @@ function submit() {
                         </div>
                     </div>
 
+                    <!-- Nama Lomba / Kompetisi (Dropdown OSN/MAPSI/FLS2N + Isi Sendiri) -->
+                    <div class="space-y-2">
+                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                            Nama Lomba / Kompetisi <span class="text-rose-500">*</span>
+                        </label>
+                        <select
+                            v-model="namaLombaChoice"
+                            @change="onNamaLombaChoiceChange"
+                            required
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+                        >
+                            <option value="">-- Pilih Nama Lomba --</option>
+                            <option v-for="item in NAMA_LOMBA_PRESETS" :key="item" :value="item">{{ item }}</option>
+                            <option value="__custom__">Isi Sendiri / Lainnya...</option>
+                        </select>
+                        <input
+                            v-if="namaLombaChoice === '__custom__'"
+                            v-model="form.nama_lomba"
+                            type="text"
+                            required
+                            maxlength="180"
+                            placeholder="Ketik nama lomba / kompetisi sendiri..."
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-emerald-400 bg-emerald-50/30 text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+                        />
+                        <p v-if="form.errors.nama_lomba" class="text-[11px] text-rose-600 font-medium mt-1">{{ form.errors.nama_lomba }}</p>
+                    </div>
+
+                    <!-- Mata Lomba -->
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                            Mata Lomba
+                        </label>
+                        <input
+                            v-model="form.mata_lomba"
+                            type="text"
+                            maxlength="150"
+                            placeholder="Misal: Matematika, IPA, Tahfidz, Menyanyi Solo, Panahan..."
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+                        />
+                        <p v-if="form.errors.mata_lomba" class="text-[11px] text-rose-600 font-medium mt-1">{{ form.errors.mata_lomba }}</p>
+                    </div>
+
+                    <!-- Penyelenggara (Dropdown + Isi Sendiri) & Pembina (Dropdown Pegawai) -->
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                        <div>
-                            <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                        <div class="space-y-2">
+                            <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
                                 Penyelenggara
                             </label>
+                            <select
+                                v-model="penyelenggaraChoice"
+                                @change="onPenyelenggaraChoiceChange"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                            >
+                                <option value="">-- Pilih Penyelenggara --</option>
+                                <option v-for="p in PENYELENGGARA_PRESETS" :key="p" :value="p">{{ p }}</option>
+                                <option value="__custom__">Isi Sendiri / Lainnya...</option>
+                            </select>
                             <input
+                                v-if="penyelenggaraChoice === '__custom__'"
                                 v-model="form.penyelenggara"
                                 type="text"
                                 maxlength="150"
-                                placeholder="Misal: Dinas Pendidikan / Kemenag / JSIT"
-                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-emerald-600"
+                                placeholder="Ketik nama penyelenggara..."
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-emerald-400 bg-emerald-50/30 text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-emerald-600"
                             />
                         </div>
 
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                                Pembina
+                            </label>
+                            <select
+                                v-model="form.pembina_id"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+                            >
+                                <option value="">-- Pilih Pembina (Daftar Pegawai) --</option>
+                                <option v-if="preservedLegacyPembina" :value="preservedLegacyPembina.id">
+                                    {{ preservedLegacyPembina.name }} (Saat ini)
+                                </option>
+                                <option v-for="emp in employees" :key="emp.id" :value="emp.id">
+                                    {{ emp.name }}
+                                </option>
+                            </select>
+                            <p v-if="form.errors.pembina_id" class="text-[11px] text-rose-600 font-medium mt-1">{{ form.errors.pembina_id }}</p>
+                        </div>
+                    </div>
+
+                    <!-- Lokasi, Tanggal Mulai, Tanggal Selesai -->
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                         <div>
                             <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
                                 Lokasi
@@ -291,13 +407,11 @@ function submit() {
                                 v-model="form.lokasi"
                                 type="text"
                                 maxlength="150"
-                                placeholder="Misal: Karanganyar / Surakarta / Daring"
+                                placeholder="Misal: Karanganyar / Daring"
                                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-emerald-600"
                             />
                         </div>
-                    </div>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <div>
                             <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
                                 Tanggal Mulai
@@ -330,7 +444,7 @@ function submit() {
                             v-model="form.catatan"
                             rows="2"
                             maxlength="1000"
-                            placeholder="Keterangan tambahan mengenai pelaksanaan lomba atau pembimbing..."
+                            placeholder="Keterangan tambahan mengenai pelaksanaan lomba..."
                             class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-emerald-600 resize-y"
                         ></textarea>
                     </div>

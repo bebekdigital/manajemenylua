@@ -23,6 +23,10 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    employees: {
+        type: Array,
+        default: () => [],
+    },
     availableUnits: {
         type: Array,
         default: () => [],
@@ -234,7 +238,9 @@ const filteredCompetitions = computed(() => {
         if (q) {
             const matchMeta =
                 (c.nama_lomba || '').toLowerCase().includes(q) ||
+                (c.mata_lomba || '').toLowerCase().includes(q) ||
                 (c.penyelenggara || '').toLowerCase().includes(q) ||
+                (c.pembina_name || '').toLowerCase().includes(q) ||
                 (c.unit || '').toLowerCase().includes(q) ||
                 (c.tingkat || '').toLowerCase().includes(q) ||
                 (c.kategori || '').toLowerCase().includes(q) ||
@@ -659,11 +665,13 @@ function getCompetitionWinners(c) {
                                             @click="openDetail(comp)"
                                             class="text-[13.5px] font-bold text-slate-900 hover:text-emerald-800 hover:underline text-left cursor-pointer"
                                         >
-                                            {{ comp.nama_lomba }}
+                                            {{ comp.nama_lomba }}{{ comp.mata_lomba ? ` — ${comp.mata_lomba}` : '' }}
                                         </button>
                                         <div class="text-[11px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-2">
                                             <span v-if="comp.penyelenggara">{{ comp.penyelenggara }}</span>
-                                            <span v-if="comp.penyelenggara && comp.tanggal_mulai_human" class="text-slate-300">•</span>
+                                            <span v-if="comp.penyelenggara && comp.pembina_name" class="text-slate-300">•</span>
+                                            <span v-if="comp.pembina_name">Pembina: {{ comp.pembina_name }}</span>
+                                            <span v-if="(comp.penyelenggara || comp.pembina_name) && comp.tanggal_mulai_human" class="text-slate-300">•</span>
                                             <span v-if="comp.tanggal_mulai_human">{{ formatDateRange(comp) }}</span>
                                             <span v-if="comp.lokasi" class="text-slate-400">({{ comp.lokasi }})</span>
                                         </div>
@@ -794,10 +802,11 @@ function getCompetitionWinners(c) {
                                         @click="openDetail(comp)"
                                         class="text-sm font-extrabold text-slate-900 text-left leading-snug cursor-pointer"
                                     >
-                                        {{ comp.nama_lomba }}
+                                        {{ comp.nama_lomba }}{{ comp.mata_lomba ? ` — ${comp.mata_lomba}` : '' }}
                                     </button>
                                     <p class="text-[11px] text-slate-500 mt-0.5">
                                         {{ comp.is_berjenjang ? 'Berjenjang' : 'Tidak Berjenjang' }}
+                                        <template v-if="comp.pembina_name"> • Pembina: {{ comp.pembina_name }}</template>
                                         <template v-if="comp.tanggal_mulai_human"> • {{ formatDateRange(comp) }}</template>
                                     </p>
                                 </div>
@@ -912,10 +921,11 @@ function getCompetitionWinners(c) {
 
                     <div>
                         <h1 ref="mainTitleRef" class="text-xl sm:text-2xl font-extrabold text-slate-900 leading-tight">
-                            {{ selectedCompetition.nama_lomba }}
+                            {{ selectedCompetition.nama_lomba }}{{ selectedCompetition.mata_lomba ? ` — ${selectedCompetition.mata_lomba}` : '' }}
                         </h1>
                         <div class="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                             <span v-if="selectedCompetition.penyelenggara">Penyelenggara: <strong class="text-slate-700">{{ selectedCompetition.penyelenggara }}</strong></span>
+                            <span v-if="selectedCompetition.pembina_name">Pembina: <strong class="text-slate-700">{{ selectedCompetition.pembina_name }}</strong></span>
                             <span v-if="selectedCompetition.tanggal_mulai_human">Tanggal: <strong class="text-slate-700">{{ formatDateRange(selectedCompetition) }}</strong></span>
                             <span v-if="selectedCompetition.lokasi">Lokasi: <strong class="text-slate-700">{{ selectedCompetition.lokasi }}</strong></span>
                         </div>
@@ -1118,6 +1128,7 @@ function getCompetitionWinners(c) {
             :show="showCompetitionModal"
             :editing="editingCompetition"
             :available-units="availableUnits"
+            :employees="employees"
             :kategori-options="kategoriOptions"
             :tingkat-options="tingkatOptions"
             :academic-years="academicYears"
