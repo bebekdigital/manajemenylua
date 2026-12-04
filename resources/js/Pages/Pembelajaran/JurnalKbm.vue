@@ -903,18 +903,18 @@ onUnmounted(() => {
                         <!-- DESKTOP VIEW: Tabel Kelas Aktif (Style Identik Submenu Lainnya, Baris Longgar, 6 Baris Default) -->
                         <div class="hidden md:block bg-white rounded-xl border border-emerald-800 shadow-[0_4px_25px_rgba(0,40,20,0.08)] overflow-hidden">
                             <div class="overflow-x-auto">
-                                <table class="w-full text-left border-collapse">
+                                <table class="w-full min-w-[1240px] text-left border-collapse">
                                     <thead>
                                         <tr class="bg-emerald-800 text-white border-b border-emerald-900 text-[11.5px] font-bold uppercase tracking-wider">
-                                            <th class="py-3.5 px-2.5 w-11 text-center">No</th>
-                                            <th class="py-3.5 px-3 w-44 whitespace-nowrap">Jam Ke ... s.d. ...</th>
-                                            <th class="py-3.5 px-2.5 w-20 text-center whitespace-nowrap">Durasi</th>
-                                            <th class="py-3.5 px-3 w-48">Guru</th>
-                                            <th class="py-3.5 px-3 w-40">Mapel</th>
-                                            <th class="py-3.5 px-3 min-w-[230px]">Materi</th>
-                                            <th class="py-3.5 px-2.5 w-28 text-center whitespace-nowrap">Jml Hadir</th>
-                                            <th class="py-3.5 px-3 w-44">Catatan</th>
-                                            <th class="py-3.5 px-3 w-44 text-center">Aksi</th>
+                                            <th class="py-3.5 px-2.5 min-w-[44px] w-11 text-center">No</th>
+                                            <th class="py-3.5 px-3 min-w-[160px] whitespace-nowrap">Jam Ke ... s.d. ...</th>
+                                            <th class="py-3.5 px-2.5 min-w-[74px] text-center whitespace-nowrap">Durasi</th>
+                                            <th class="py-3.5 px-3 min-w-[180px]">Guru</th>
+                                            <th class="py-3.5 px-3 min-w-[155px]">Mapel</th>
+                                            <th class="py-3.5 px-3 min-w-[220px]">Materi</th>
+                                            <th class="py-3.5 px-2.5 min-w-[108px] text-center whitespace-nowrap">Jml Hadir</th>
+                                            <th class="py-3.5 px-3 min-w-[170px]">Catatan</th>
+                                            <th class="py-3.5 px-3 min-w-[172px] text-center whitespace-nowrap">Aksi</th>
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-slate-200 text-xs">
@@ -940,7 +940,7 @@ onUnmounted(() => {
                                                     <select
                                                         v-model="item.row.jam_mulai"
                                                         @change="onJamMulaiChange(item.row); !item.row._isNew && saveExistingRow(item.row, false);"
-                                                        class="w-16 px-2 py-2.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-600 min-h-[40px]"
+                                                        class="w-14 px-1.5 py-2.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-600 min-h-[40px]"
                                                         aria-label="Jam mulai"
                                                     >
                                                         <option value="">-</option>
@@ -950,7 +950,7 @@ onUnmounted(() => {
                                                     <select
                                                         v-model="item.row.jam_selesai"
                                                         @change="onJamSelesaiChange(item.row); !item.row._isNew && saveExistingRow(item.row, false);"
-                                                        class="w-16 px-2 py-2.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-600 min-h-[40px]"
+                                                        class="w-14 px-1.5 py-2.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-600 min-h-[40px]"
                                                         aria-label="Jam selesai"
                                                     >
                                                         <option value="">-</option>
