@@ -99,7 +99,18 @@ const canViewEmployee = computed(() => {
                         <span class="text-[11px] font-semibold text-slate-700 mt-1.5 leading-tight group-hover:text-amber-950">Akademik</span>
                     </Link>
 
-                    <!-- 5. Pengaturan Sistem -->
+                    <!-- 5. Section: Kesiswaan (Langsung ke Prestasi Siswa) -->
+                    <Link
+                        href="/kesiswaan/prestasi-siswa"
+                        class="flex flex-col items-center group cursor-pointer text-center"
+                    >
+                        <div class="w-12 h-12 rounded-2xl bg-rose-50 border border-rose-200/80 flex items-center justify-center text-rose-700 group-hover:bg-rose-100 group-active:scale-95 transition-all shadow-2xs">
+                            <span class="material-symbols-outlined text-[24px]">diversity_3</span>
+                        </div>
+                        <span class="text-[11px] font-semibold text-slate-700 mt-1.5 leading-tight group-hover:text-rose-950">Kesiswaan</span>
+                    </Link>
+
+                    <!-- 6. Pengaturan Sistem -->
                     <Link
                         href="/portal"
                         class="flex flex-col items-center group cursor-pointer text-center"

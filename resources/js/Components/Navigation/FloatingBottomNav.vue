@@ -52,6 +52,13 @@ const activeSection = computed(() => {
         return 'akademik';
     }
 
+    if (
+        path.startsWith('/section/kesiswaan') ||
+        path.startsWith('/kesiswaan')
+    ) {
+        return 'kesiswaan';
+    }
+
     return null;
 });
 
@@ -198,11 +205,23 @@ const navItems = computed(() => {
                 active: path.startsWith('/pembelajaran/jurnal-kbm'),
                 external: false,
             },
+        ];
+    }
+
+    if (section === 'kesiswaan') {
+        return [
             {
-                label: 'Kesiswaan',
-                href: '#',
-                icon: 'diversity_3',
-                active: false,
+                label: 'Beranda',
+                href: '/beranda',
+                icon: 'grid_view',
+                active: path === '/' || path === '/beranda',
+                external: false,
+            },
+            {
+                label: 'Prestasi Siswa',
+                href: '/kesiswaan/prestasi-siswa',
+                icon: 'emoji_events',
+                active: path.startsWith('/kesiswaan/prestasi-siswa'),
                 external: false,
             },
         ];

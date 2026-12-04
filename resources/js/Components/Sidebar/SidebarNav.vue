@@ -182,11 +182,23 @@ const canViewEmployee = computed(() => {
                         label="Jurnal Halaqah"
                         :active="currentRoute === 'pembelajaran-jurnal'"
                     />
+                </ul>
+            </div>
+
+            <!-- Garis Pemisah Kategori -->
+            <div class="h-[1px] bg-emerald-800/80 mx-2"></div>
+
+            <!-- Category: KESISWAAN -->
+            <div>
+                <div class="px-3 pb-1 text-[10.5px] font-medium text-emerald-200/70 tracking-wider uppercase">
+                    Kesiswaan
+                </div>
+                <ul class="space-y-0.5">
                     <SidebarMenuItem
-                        href="#"
-                        icon="diversity_3"
-                        label="Kesiswaan"
-                        :active="currentRoute === 'kesiswaan'"
+                        href="/kesiswaan/prestasi-siswa"
+                        icon="emoji_events"
+                        label="Prestasi Siswa"
+                        :active="currentRoute === 'kesiswaan-prestasi'"
                     />
                 </ul>
             </div>

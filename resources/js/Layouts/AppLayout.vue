@@ -26,7 +26,7 @@ const activeRoute = computed(() => {
     if (url.startsWith('/pembelajaran/jurnal-kbm')) return 'pembelajaran-jurnal';
     if (url.startsWith('/pembelajaran/halaqah')) return 'pembelajaran-halaqah';
     if (url.startsWith('/pembelajaran')) return 'pembelajaran-kelas';
-    if (url.startsWith('/kesiswaan')) return 'kesiswaan';
+    if (url.startsWith('/kesiswaan/prestasi-siswa') || url.startsWith('/kesiswaan')) return 'kesiswaan-prestasi';
     if (url.startsWith('/profile')) return 'profile';
     if (url.startsWith('/section')) return 'section';
     return 'overview';
@@ -50,7 +50,7 @@ const activeRouteLabel = computed(() => {
     if (route === 'pembelajaran-jurnal') return 'Jurnal Halaqah';
     if (route === 'pembelajaran-halaqah') return 'Daftar Halaqah';
     if (route === 'pembelajaran-kelas') return 'Daftar Kelas';
-    if (route === 'kesiswaan') return 'Kesiswaan';
+    if (route === 'kesiswaan-prestasi') return 'Prestasi Siswa';
     if (route === 'profile') return 'Profil Saya';
     if (route === 'section') return 'Kategori Menu';
     return 'Beranda';
@@ -68,7 +68,7 @@ const activeRouteLabel = computed(() => {
             <TopNav
                 :page-title="activeRouteLabel"
                 :is-home-overlay="activeRoute === 'overview'"
-                :hide-mobile="activeRoute === 'staff' || activeRoute === 'students' || activeRoute === 'student-verval' || activeRoute === 'student-statistics' || activeRoute === 'psb-summary' || activeRoute === 'pembelajaran-kelas' || activeRoute === 'pembelajaran-halaqah' || activeRoute === 'pembelajaran-jurnal'"
+                :hide-mobile="activeRoute === 'staff' || activeRoute === 'staff-statistics' || activeRoute === 'students' || activeRoute === 'student-verval' || activeRoute === 'student-statistics' || activeRoute === 'psb-summary' || activeRoute === 'pembelajaran-kelas' || activeRoute === 'pembelajaran-halaqah' || activeRoute === 'pembelajaran-jurnal' || activeRoute === 'kesiswaan-prestasi'"
             />
 
             <!-- Page Slot -->

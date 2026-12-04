@@ -22,6 +22,7 @@ use App\Http\Controllers\SchoolProgramController;
 use App\Http\Controllers\SchoolUnitController;
 use App\Http\Controllers\SectionController;
 use App\Http\Controllers\StatisticsController;
+use App\Http\Controllers\StudentCompetitionController;
 use App\Http\Controllers\StudentController;
 use App\Http\Controllers\StudentMappingController;
 use App\Http\Controllers\UserController;
@@ -226,6 +227,15 @@ Route::middleware('auth')->group(function () {
     Route::put('/pembelajaran/jurnal-kbm/{journal}', [JurnalKbmController::class, 'update'])->name('pembelajaran.jurnal-kbm.update');
     Route::delete('/pembelajaran/jurnal-kbm/{journal}', [JurnalKbmController::class, 'destroy'])->name('pembelajaran.jurnal-kbm.destroy');
     Route::get('/pembelajaran/jurnal-kbm/student/{student}', [JurnalKbmController::class, 'studentHistory'])->name('pembelajaran.jurnal-kbm.student-history');
+
+    // Kesiswaan (Prestasi Siswa)
+    Route::get('/kesiswaan/prestasi-siswa', [StudentCompetitionController::class, 'index'])->name('kesiswaan.prestasi.index');
+    Route::post('/kesiswaan/prestasi-siswa', [StudentCompetitionController::class, 'store'])->name('kesiswaan.prestasi.store');
+    Route::put('/kesiswaan/prestasi-siswa/{competition}', [StudentCompetitionController::class, 'update'])->name('kesiswaan.prestasi.update');
+    Route::delete('/kesiswaan/prestasi-siswa/{competition}', [StudentCompetitionController::class, 'destroy'])->name('kesiswaan.prestasi.destroy');
+    Route::post('/kesiswaan/prestasi-siswa/{competition}/participants', [StudentCompetitionController::class, 'storeParticipant'])->name('kesiswaan.prestasi.participants.store');
+    Route::put('/kesiswaan/prestasi-siswa/{competition}/participants/{participant}', [StudentCompetitionController::class, 'updateParticipant'])->name('kesiswaan.prestasi.participants.update');
+    Route::delete('/kesiswaan/prestasi-siswa/{competition}/participants/{participant}', [StudentCompetitionController::class, 'destroyParticipant'])->name('kesiswaan.prestasi.participants.destroy');
 
     Route::post('/academic-years/switch', function (Request $request) {
         $validated = $request->validate([

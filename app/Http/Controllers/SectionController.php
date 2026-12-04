@@ -114,7 +114,7 @@ class SectionController extends Controller
         'akademik' => [
             'slug' => 'akademik',
             'title' => 'Akademik',
-            'subtitle' => 'Pengelolaan rombongan belajar kelas, jurnal KBM, dan aktivitas kesiswaan.',
+            'subtitle' => 'Pengelolaan rombongan belajar kelas, daftar halaqah, dan jurnal halaqah.',
             'icon' => 'menu_book',
             'color' => 'amber',
             'submenus' => [
@@ -142,12 +142,21 @@ class SectionController extends Controller
                     'badge' => 'PPTQ Aktif',
                     'external' => false,
                 ],
+            ],
+        ],
+        'kesiswaan' => [
+            'slug' => 'kesiswaan',
+            'title' => 'Kesiswaan',
+            'subtitle' => 'Pengelolaan prestasi siswa, daftar lomba per unit, peserta, dan pemenang.',
+            'icon' => 'diversity_3',
+            'color' => 'rose',
+            'submenus' => [
                 [
-                    'title' => 'Kesiswaan',
-                    'subtitle' => 'Program pembinaan santri, ekstrakurikuler, dan kedisiplinan.',
-                    'icon' => 'diversity_3',
-                    'href' => '#',
-                    'badge' => 'Segera Hadir',
+                    'title' => 'Prestasi Siswa',
+                    'subtitle' => 'Daftar lomba per unit (berjenjang/tidak), tingkat, kategori, rincian peserta, dan pemenang.',
+                    'icon' => 'emoji_events',
+                    'href' => '/kesiswaan/prestasi-siswa',
+                    'badge' => 'Kesiswaan',
                     'external' => false,
                 ],
             ],
@@ -165,6 +174,7 @@ class SectionController extends Controller
             'database-pegawai' => '/staff',
             'administrasi-aset' => '/administration',
             'akademik' => '/pembelajaran/kelas',
+            'kesiswaan' => '/kesiswaan/prestasi-siswa',
         ];
 
         if (! isset($primarySubmenuRoutes[$slug])) {
