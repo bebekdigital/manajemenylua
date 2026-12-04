@@ -735,6 +735,34 @@ onUnmounted(() => {
                 </div>
 
                 <template v-else>
+                    <!-- Tab Unit di Atas (Segmented Tabs, sama seperti Prestasi Siswa) -->
+                    <div class="overflow-x-auto no-scrollbar max-w-full -mx-4 px-4 sm:mx-0 sm:px-0">
+                        <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 border border-slate-200/90 shrink-0">
+                            <button
+                                v-for="tab in unitTabs"
+                                :key="tab.key"
+                                type="button"
+                                @click="selectedUnit = tab.key"
+                                :class="[
+                                    'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs sm:text-[13px] transition-all duration-150 cursor-pointer shrink-0 whitespace-nowrap',
+                                    selectedUnit === tab.key
+                                        ? 'bg-emerald-100 text-emerald-950 font-bold border border-emerald-300 shadow-2xs'
+                                        : 'text-slate-600 hover:text-slate-900 font-medium border border-transparent',
+                                ]"
+                            >
+                                <span>{{ tab.label }}</span>
+                                <span
+                                    :class="[
+                                        'px-2 py-0.5 rounded-full text-[10.5px] leading-none font-bold',
+                                        selectedUnit === tab.key ? 'bg-emerald-900 text-yellow-200' : 'bg-slate-200/90 text-slate-600',
+                                    ]"
+                                >
+                                    {{ tab.count }}
+                                </span>
+                            </button>
+                        </div>
+                    </div>
+
                     <!-- Toggle Tanggal -->
                     <div class="flex flex-wrap items-center gap-2">
                         <div class="inline-flex items-center gap-1.5">
@@ -786,67 +814,38 @@ onUnmounted(() => {
                         </button>
                     </div>
 
-                    <!-- Tab Unit & Tab Kelas (Tanpa Semua Unit / Tanpa Semua Kelas) -->
-                    <div class="space-y-2.5">
-                        <!-- Tab Unit -->
-                        <div v-if="unitTabs.length > 1" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                            <button
-                                v-for="tab in unitTabs"
-                                :key="tab.key"
-                                type="button"
-                                @click="selectedUnit = tab.key"
+                    <!-- Filter Kelas Chip / Tab Kecil (Di Atas Toolbar Tabel) -->
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">Kelas:</span>
+                        <button
+                            v-for="cls in classroomsInUnit"
+                            :key="cls.id"
+                            type="button"
+                            @click="selectedClassroomId = cls.id"
+                            :class="[
+                                'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs transition-all cursor-pointer border',
+                                Number(activeClassroom?.id) === Number(cls.id)
+                                    ? 'bg-emerald-900 text-yellow-200 border-emerald-950 font-bold shadow-2xs'
+                                    : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300 font-semibold',
+                            ]"
+                        >
+                            <span>{{ cls.name }}</span>
+                            <span
                                 :class="[
-                                    'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs sm:text-[13px] transition-all cursor-pointer shrink-0 border',
-                                    selectedUnit === tab.key
-                                        ? 'bg-emerald-900 text-yellow-200 border-emerald-950 font-bold shadow-2xs'
-                                        : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200 font-semibold',
-                                ]"
-                            >
-                                <span>{{ tab.label }}</span>
-                                <span
-                                    :class="[
-                                        'px-1.5 py-0.5 rounded-full text-[10px] leading-none font-bold',
-                                        selectedUnit === tab.key ? 'bg-emerald-800 text-yellow-100' : 'bg-slate-200/80 text-slate-600',
-                                    ]"
-                                >
-                                    {{ tab.count }}
-                                </span>
-                            </button>
-                        </div>
-
-                        <!-- Tab Filter Per Kelas (1 Subpage per Kelas) -->
-                        <div class="bg-slate-100 p-1 rounded-2xl inline-flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full border border-slate-200/90">
-                            <button
-                                v-for="cls in classroomsInUnit"
-                                :key="cls.id"
-                                type="button"
-                                @click="selectedClassroomId = cls.id"
-                                :class="[
-                                    'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-[13px] transition-all cursor-pointer shrink-0',
+                                    'px-1.5 py-0.5 rounded-full text-[10px] leading-none font-bold',
                                     Number(activeClassroom?.id) === Number(cls.id)
-                                        ? 'bg-emerald-100 text-emerald-950 font-bold border border-emerald-300 shadow-2xs'
-                                        : 'text-slate-600 hover:text-slate-900 font-semibold border border-transparent',
+                                        ? 'bg-emerald-800 text-yellow-100'
+                                        : classroomEntryCount(cls.id) > 0
+                                            ? 'bg-emerald-100 text-emerald-800'
+                                            : 'bg-slate-100 text-slate-500',
                                 ]"
                             >
-                                <span class="material-symbols-outlined text-[15px]">meeting_room</span>
-                                <span>{{ cls.name }}</span>
-                                <span
-                                    :class="[
-                                        'px-1.5 py-0.5 rounded-full text-[10px] leading-none font-bold',
-                                        Number(activeClassroom?.id) === Number(cls.id)
-                                            ? 'bg-emerald-900 text-yellow-200'
-                                            : classroomEntryCount(cls.id) > 0
-                                                ? 'bg-emerald-100 text-emerald-800'
-                                                : 'bg-slate-200 text-slate-500',
-                                    ]"
-                                >
-                                    {{ classroomEntryCount(cls.id) }}
-                                </span>
-                            </button>
-                        </div>
+                                {{ classroomEntryCount(cls.id) }}
+                            </span>
+                        </button>
                     </div>
 
-                    <!-- Search Bar -->
+                    <!-- Search Toolbar -->
                     <div class="relative max-w-md">
                         <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[18px] pointer-events-none">
                             search
