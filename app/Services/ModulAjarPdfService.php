@@ -25,23 +25,8 @@ class ModulAjarPdfService
         $y = $this->renderHeader($pdf, $plan);
         $y = $this->renderMetadataTable($pdf, $plan, $academicYearLabel ?: '-', $y);
 
-        $sections = [
-            ['Capaian Pembelajaran (CP)', $plan['capaian_pembelajaran'] ?? ''],
-            ['Tujuan Pembelajaran (TP)', $plan['tujuan_pembelajaran'] ?? ''],
-            ['Profil Pelajar & Nilai Keislaman', $plan['profil_pelajar'] ?? ''],
-            ['Pemahaman Bermakna', $plan['pemahaman_bermakna'] ?? ''],
-            ['Pertanyaan Pemantik', $plan['pertanyaan_pemantik'] ?? ''],
-            ['Sarana & Prasarana', $plan['sarana_prasarana'] ?? ''],
-            ['Kegiatan Pendahuluan', $plan['kegiatan_pendahuluan'] ?? ''],
-            ['Kegiatan Inti', $plan['kegiatan_inti'] ?? ''],
-            ['Kegiatan Penutup', $plan['kegiatan_penutup'] ?? ''],
-            ['Asesmen & Penilaian', $plan['asesmen'] ?? ''],
-            ['LKPD Ringkas', $plan['lkpd_ringkas'] ?? ''],
-            ['Refleksi Guru', $plan['refleksi_guru'] ?? ''],
-        ];
-
-        foreach ($sections as [$title, $content]) {
-            $body = trim((string) $content);
+        foreach (ModulAjarContentParser::sectionDefinitions() as [$title, $field]) {
+            $body = trim((string) ($plan[$field] ?? ''));
             if ($body === '') {
                 continue;
             }
@@ -206,171 +191,26 @@ class ModulAjarPdfService
      */
     private function parseBlocks(string $rawText): array
     {
-        $normalized = str_replace(["\r\n", "\r"], "\n", $rawText);
-        if (trim($normalized) === '') {
-            return [];
-        }
+        $blocks = ModulAjarContentParser::parseBlocks($rawText);
 
-        $lines = explode("\n", $normalized);
-        $blocks = [];
-        $textBuffer = [];
-        $count = count($lines);
-        $i = 0;
-
-        $flushText = static function () use (&$textBuffer, &$blocks): void {
-            if (empty($textBuffer)) {
-                return;
-            }
-            $joined = trim(implode("\n", $textBuffer), "\n");
-            if ($joined !== '') {
-                $blocks[] = ['type' => 'text', 'content' => $joined];
-            }
-            $textBuffer = [];
-        };
-
-        while ($i < $count) {
-            $line = $lines[$i];
-            $nextLine = $i + 1 < $count ? $lines[$i + 1] : '';
-
-            if (str_contains($line, '|') && $this->isSeparatorLine($nextLine)) {
-                $flushText();
-
-                $headers = array_map(
-                    fn (string $cell): string => $this->toPdfReadableText(str_ireplace(['<br>', '<br/>', '<br />'], "\n", $cell)),
-                    $this->splitPipeRow($line)
+        foreach ($blocks as &$block) {
+            if ($block['type'] === 'table') {
+                $block['headers'] = array_map(
+                    fn (string $cell): string => $this->toPdfReadableText($cell),
+                    $block['headers']
                 );
-                $sepCount = count($this->splitPipeRow($nextLine));
-                $colCount = max(count($headers), $sepCount);
-                while (count($headers) < $colCount) {
-                    $headers[] = 'Kolom '.(count($headers) + 1);
-                }
-
-                $rows = [];
-                $i += 2;
-
-                while ($i < $count) {
-                    $rowLine = $lines[$i];
-                    if (trim($rowLine) === '' || ! str_contains($rowLine, '|')) {
-                        break;
-                    }
-                    if ($i + 1 < $count && $this->isSeparatorLine($lines[$i + 1])) {
-                        break;
-                    }
-                    $cells = array_map(
-                        fn (string $cell): string => $this->toPdfReadableText(str_ireplace(['<br>', '<br/>', '<br />'], "\n", $cell)),
-                        $this->splitPipeRow($rowLine)
-                    );
-                    while (count($cells) < $colCount) {
-                        $cells[] = '';
-                    }
-                    $rows[] = array_slice($cells, 0, $colCount);
-                    $i++;
-                }
-
-                $blocks[] = [
-                    'type' => 'table',
-                    'headers' => $headers,
-                    'rows' => $rows,
-                ];
-
-                continue;
+                $block['rows'] = array_map(
+                    fn (array $row): array => array_map(
+                        fn (string $cell): string => $this->toPdfReadableText($cell),
+                        $row
+                    ),
+                    $block['rows']
+                );
             }
-
-            $textBuffer[] = $line;
-            $i++;
         }
-
-        $flushText();
+        unset($block);
 
         return $blocks;
-    }
-
-    private function isSeparatorLine(string $line): bool
-    {
-        $trimmed = trim($line);
-        if ($trimmed === '' || (! str_contains($trimmed, '|') && ! preg_match('/^:?-{2,}:?$/', $trimmed))) {
-            return false;
-        }
-
-        $cells = $this->splitPipeRow($trimmed);
-        if (empty($cells)) {
-            return false;
-        }
-
-        foreach ($cells as $cell) {
-            if (! preg_match('/^:?-{2,}:?$/', trim($cell))) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * @return array<int, string>
-     */
-    private function splitPipeRow(string $line): array
-    {
-        $trimmed = trim($line);
-        if (str_starts_with($trimmed, '|')) {
-            $trimmed = substr($trimmed, 1);
-        }
-        if (str_ends_with($trimmed, '|') && ! str_ends_with($trimmed, '\\|')) {
-            $trimmed = substr($trimmed, 0, -1);
-        }
-
-        $cells = [];
-        $current = '';
-        $inInlineMath = false;
-        $inDisplayMath = false;
-        $len = strlen($trimmed);
-
-        for ($i = 0; $i < $len; $i++) {
-            $ch = $trimmed[$i];
-            $next = $trimmed[$i + 1] ?? '';
-
-            if ($ch === '\\' && $next === '|') {
-                $current .= '|';
-                $i++;
-
-                continue;
-            }
-
-            if ($ch === '\\' && $next === '$') {
-                $current .= '\\$';
-                $i++;
-
-                continue;
-            }
-
-            if ($ch === '$' && $next === '$') {
-                $inDisplayMath = ! $inDisplayMath;
-                $current .= '$$';
-                $i++;
-
-                continue;
-            }
-
-            if ($ch === '$' && ! $inDisplayMath) {
-                $inInlineMath = ! $inInlineMath;
-                $current .= '$';
-
-                continue;
-            }
-
-            if ($ch === '|' && ! $inInlineMath && ! $inDisplayMath) {
-                $cells[] = trim($current);
-                $current = '';
-
-                continue;
-            }
-
-            $current .= $ch;
-        }
-
-        $cells[] = trim($current);
-
-        return $cells;
     }
 
     /**
@@ -596,79 +436,7 @@ class ModulAjarPdfService
      */
     private function latexSymbolMap(): array
     {
-        return [
-            '\\int' => '∫',
-            '\\sum' => '∑',
-            '\\prod' => '∏',
-            '\\times' => '×',
-            '\\cdot' => '·',
-            '\\div' => '÷',
-            '\\pm' => '±',
-            '\\mp' => '+/-',
-            '\\leq' => '≤',
-            '\\le' => '≤',
-            '\\geq' => '≥',
-            '\\ge' => '≥',
-            '\\neq' => '≠',
-            '\\ne' => '≠',
-            '\\approx' => '≈',
-            '\\equiv' => '≡',
-            '\\cong' => '≅',
-            '\\propto' => '∝',
-            '\\infty' => '∞',
-            '\\partial' => '∂',
-            '\\nabla' => '∇',
-            '\\forall' => '∀',
-            '\\exists' => '∃',
-            '\\notin' => '∉',
-            '\\in' => '∈',
-            '\\subseteq' => '⊆',
-            '\\subset' => '⊂',
-            '\\supseteq' => '⊇',
-            '\\supset' => '⊃',
-            '\\cup' => '∪',
-            '\\cap' => '∩',
-            '\\emptyset' => '∅',
-            '\\angle' => '∠',
-            '\\triangle' => '△',
-            '\\perp' => '⊥',
-            '\\parallel' => '∥',
-            '\\leftrightarrow' => '↔',
-            '\\rightarrow' => '→',
-            '\\to' => '→',
-            '\\leftarrow' => '←',
-            '\\Leftrightarrow' => '⇔',
-            '\\Rightarrow' => '⇒',
-            '\\Leftarrow' => '⇐',
-            '\\alpha' => 'α',
-            '\\beta' => 'β',
-            '\\gamma' => 'γ',
-            '\\delta' => 'δ',
-            '\\varepsilon' => 'ε',
-            '\\epsilon' => 'ε',
-            '\\theta' => 'θ',
-            '\\lambda' => 'λ',
-            '\\mu' => 'μ',
-            '\\pi' => 'π',
-            '\\rho' => 'ρ',
-            '\\sigma' => 'σ',
-            '\\varphi' => 'φ',
-            '\\phi' => 'φ',
-            '\\omega' => 'ω',
-            '\\Delta' => 'Δ',
-            '\\Theta' => 'Θ',
-            '\\Sigma' => 'Σ',
-            '\\Omega' => 'Ω',
-            '\\Phi' => 'Φ',
-            '\\degree' => '°',
-            '\\circ' => '°',
-            '\\ldots' => '...',
-            '\\cdots' => '...',
-            '\\dots' => '...',
-            '\\quad' => ' ',
-            '\\qquad' => '  ',
-            '\\%' => '%',
-        ];
+        return ModulAjarContentParser::latexSymbolMap();
     }
 
     private function latexToPlainMath(string $expr): string

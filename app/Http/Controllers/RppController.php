@@ -8,6 +8,7 @@ use App\Models\KbmJournal;
 use App\Models\RppAiSetting;
 use App\Models\RppAiUsageLog;
 use App\Models\RppLessonPlan;
+use App\Services\ModulAjarDocxService;
 use App\Services\ModulAjarPdfService;
 use App\Services\RppAiService;
 use Illuminate\Http\JsonResponse;
@@ -282,6 +283,33 @@ class RppController extends Controller
 
     public function downloadPdf(Request $request, ModulAjarPdfService $pdfService): HttpResponse
     {
+        [$validated, $yearLabel] = $this->resolveExportContext($request);
+        $pdfBytes = $pdfService->generatePdf($validated, $yearLabel);
+        $filename = $this->buildExportFilename($validated, 'pdf');
+
+        return response($pdfBytes, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+        ]);
+    }
+
+    public function downloadDocx(Request $request, ModulAjarDocxService $docxService): HttpResponse
+    {
+        [$validated, $yearLabel] = $this->resolveExportContext($request);
+        $docxBytes = $docxService->generateDocx($validated, $yearLabel);
+        $filename = $this->buildExportFilename($validated, 'docx');
+
+        return response($docxBytes, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+        ]);
+    }
+
+    /**
+     * @return array{0: array<string, mixed>, 1: string}
+     */
+    private function resolveExportContext(Request $request): array
+    {
         $validated = $request->validate([
             'unit' => ['nullable', 'string', 'max:120'],
             'kelas' => ['nullable', 'string', 'max:80'],
@@ -307,16 +335,19 @@ class RppController extends Controller
 
         $activeYear = Schema::hasTable('academic_years') ? AcademicYear::current() : null;
         $yearLabel = $activeYear ? "{$activeYear->name} ({$activeYear->semester})" : '-';
-        $pdfBytes = $pdfService->generatePdf($validated, $yearLabel);
 
+        return [$validated, $yearLabel];
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     */
+    private function buildExportFilename(array $validated, string $extension): string
+    {
         $rawSlug = trim(($validated['mapel'] ?? 'Modul_Ajar').'_'.($validated['kelas'] ?? '').'_'.($validated['topik_materi'] ?? ''));
         $safeSlug = trim((string) preg_replace('/[^a-zA-Z0-9_-]+/', '_', $rawSlug), '_');
-        $filename = 'Modul_Ajar_'.($safeSlug !== '' ? substr($safeSlug, 0, 75) : 'Dokumen').'.pdf';
 
-        return response($pdfBytes, 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
-        ]);
+        return 'Modul_Ajar_'.($safeSlug !== '' ? substr($safeSlug, 0, 75) : 'Dokumen').".{$extension}";
     }
 
     /**

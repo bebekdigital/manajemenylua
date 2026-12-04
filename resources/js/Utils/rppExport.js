@@ -245,13 +245,13 @@ export function downloadRppAsWord(plan, activeAcademicYear = null) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export async function downloadModulAjarAsPdf(plan, headers = {}) {
-    const response = await fetch('/pembelajaran/perangkat/rpp/pdf', {
+async function downloadBinaryExport(endpoint, acceptMime, extension, errorMessage, plan, headers = {}) {
+    const response = await fetch(endpoint, {
         method: 'POST',
         credentials: 'same-origin',
         headers: {
             ...headers,
-            Accept: 'application/pdf',
+            Accept: acceptMime,
         },
         body: JSON.stringify({
             unit: plan.unit || '',
@@ -278,7 +278,7 @@ export async function downloadModulAjarAsPdf(plan, headers = {}) {
     });
 
     if (!response.ok) {
-        throw new Error('Gagal membuat file PDF Modul Ajar.');
+        throw new Error(errorMessage);
     }
 
     const blob = await response.blob();
@@ -287,11 +287,33 @@ export async function downloadModulAjarAsPdf(plan, headers = {}) {
 
     const a = document.createElement('a');
     a.href = url;
-    a.download = `Modul_Ajar_${safeName || 'Dokumen'}.pdf`;
+    a.download = `Modul_Ajar_${safeName || 'Dokumen'}.${extension}`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function downloadModulAjarAsDocx(plan, headers = {}) {
+    return downloadBinaryExport(
+        '/pembelajaran/perangkat/rpp/docx',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'docx',
+        'Gagal membuat file Word (.docx) Modul Ajar.',
+        plan,
+        headers
+    );
+}
+
+export async function downloadModulAjarAsPdf(plan, headers = {}) {
+    return downloadBinaryExport(
+        '/pembelajaran/perangkat/rpp/pdf',
+        'application/pdf',
+        'pdf',
+        'Gagal membuat file PDF Modul Ajar.',
+        plan,
+        headers
+    );
 }
 
 function collectKaTeXHeadStyles() {

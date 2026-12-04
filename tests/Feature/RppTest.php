@@ -530,5 +530,56 @@ class RppTest extends TestCase
         $this->assertStringNotContainsString('^n', $decompressedStreams);
         $this->assertStringContainsString('(n+1) Tj', $decompressedStreams);
         $this->assertStringContainsString('q 0.45 w', $decompressedStreams);
+
+        // Download Modul Ajar DOCX with valid OOXML & native Word OMML equations
+        $docxResponse = $this->actingAs($this->teacher)
+            ->post('/pembelajaran/perangkat/rpp/docx', [
+                'unit' => 'SMKIT',
+                'kelas' => '11',
+                'fase' => 'Fase F',
+                'mapel' => 'Matematika',
+                'topik_materi' => 'Integral Tak Tentu',
+                'alokasi_waktu' => '2 JP',
+                'guru_name' => 'Ustadz Ahmad',
+                'tujuan_pembelajaran' => 'Memahami integral dasar',
+                'kegiatan_pendahuluan' => 'Salam & doa',
+                'kegiatan_inti' => 'Bentuk: \int ax^n dx = \frac{a}{n+1}x^(n+1) + C',
+                'kegiatan_penutup' => 'Refleksi',
+                'asesmen' => "| Aspek | Skor 4 |\n| --- | --- |\n| Rumus | \$\\frac{1}{2} x^2 + C\$ |",
+                'lkpd_ringkas' => '$$\frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$$',
+            ]);
+
+        $docxResponse->assertOk();
+        $this->assertStringContainsString(
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            (string) $docxResponse->headers->get('Content-Type')
+        );
+
+        $docxBytes = (string) $docxResponse->getContent();
+        $this->assertTrue(str_starts_with($docxBytes, 'PK'));
+
+        $tmpDocx = tempnam(sys_get_temp_dir(), 'test_docx_');
+        $this->assertNotFalse($tmpDocx);
+        file_put_contents($tmpDocx, $docxBytes);
+
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($tmpDocx) === true);
+        $docXml = $zip->getFromName('word/document.xml');
+        $stylesXml = $zip->getFromName('word/styles.xml');
+        $zip->close();
+        @unlink($tmpDocx);
+
+        $this->assertIsString($docXml);
+        $this->assertIsString($stylesXml);
+
+        $dom = new \DOMDocument;
+        $this->assertTrue($dom->loadXML($docXml));
+        $this->assertStringContainsString('<m:oMath>', $docXml);
+        $this->assertStringContainsString('<m:f><m:fPr><m:type m:val="bar"/></m:fPr><m:num>', $docXml);
+        $this->assertStringContainsString('<m:sSup>', $docXml);
+        $this->assertStringContainsString('<m:rad>', $docXml);
+        $this->assertStringContainsString('<w:tbl>', $docXml);
+        $this->assertStringContainsString('∫', $docXml);
+        $this->assertStringContainsString('n+1', $docXml);
     }
 }

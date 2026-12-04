@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { Head, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { getUnitBadgeClass } from '@/Utils/studentBadges';
-import { downloadModulAjarAsPdf, downloadRppAsWord, openRppPrintWindow } from '@/Utils/rppExport';
+import { downloadModulAjarAsDocx, downloadModulAjarAsPdf, openRppPrintWindow } from '@/Utils/rppExport';
 import { renderRichSectionHtml } from '@/Utils/modulRichText';
 import ModulSectionEditor from '@/Pages/Pembelajaran/ModulSectionEditor.vue';
 import 'katex/dist/katex.min.css';
@@ -611,9 +611,20 @@ function handlePrintModulAjar(targetPlan = null) {
     }
 }
 
-function handleExportWord(targetPlan = null) {
+const isDownloadingWord = ref(false);
+
+async function handleExportWord(targetPlan = null) {
     showDownloadMenu.value = false;
-    downloadRppAsWord(targetPlan || modulForm, props.activeAcademicYear);
+    if (isDownloadingWord.value) return;
+    isDownloadingWord.value = true;
+    try {
+        await downloadModulAjarAsDocx(targetPlan || modulForm, getRequestHeaders());
+        showToast('success', 'File Word (.docx) Modul Ajar berhasil diunduh.');
+    } catch {
+        showToast('error', 'Gagal mengunduh Word (.docx) Modul Ajar.');
+    } finally {
+        isDownloadingWord.value = false;
+    }
 }
 
 async function handleExportPdf(targetPlan = null) {
@@ -1395,7 +1406,7 @@ onUnmounted(() => {
                                                 class="w-full px-3.5 py-2 text-left text-xs font-bold hover:bg-sky-50 hover:text-sky-900 flex items-center gap-2 cursor-pointer"
                                             >
                                                 <span class="material-symbols-outlined text-[16px] text-sky-600">article</span>
-                                                <span>Download Word (.doc)</span>
+                                                <span>Download Word (.docx)</span>
                                             </button>
                                             <button
                                                 type="button"
