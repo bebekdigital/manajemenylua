@@ -17,6 +17,12 @@ class SimplePdfWriter
 
     public const SUB_END = "\u{E004}";
 
+    public const FRAC_START = "\u{E005}";
+
+    public const FRAC_MID = "\u{E006}";
+
+    public const FRAC_END = "\u{E007}";
+
     private const SCRIPT_SCALE = 0.68;
 
     private const PT_PER_MM = 72.0 / 25.4;
@@ -306,9 +312,15 @@ class SimplePdfWriter
     public function getStringWidth(string $text, string $fontKey = 'F1', float $sizePt = 10.0): float
     {
         $totalMm = 0.0;
-        foreach ($this->buildFontSegments($text, $fontKey) as $seg) {
-            $segSize = $seg['script'] === 'normal' ? $sizePt : ($sizePt * self::SCRIPT_SCALE);
-            $totalMm += $this->getSegmentWidthMm($seg['font'], $seg['bytes'], $segSize);
+        foreach ($this->parseLineTokens($text, $baseFontKey = $fontKey) as $token) {
+            if ($token['kind'] === 'frac') {
+                $totalMm += $token['boxWidthMm'] + 0.5;
+            } else {
+                foreach ($token['segments'] as $seg) {
+                    $segSize = $seg['script'] === 'normal' ? $sizePt : ($sizePt * self::SCRIPT_SCALE);
+                    $totalMm += $this->getSegmentWidthMm($seg['font'], $seg['bytes'], $segSize);
+                }
+            }
         }
 
         return $totalMm;
@@ -339,38 +351,91 @@ class SimplePdfWriter
         $this->currentFont = $fontKey;
         $this->currentFontSize = $sizePt;
 
-        $segments = $this->buildFontSegments($text, $fontKey);
-        if (empty($segments)) {
+        $tokens = $this->parseLineTokens($text, $fontKey, $sizePt);
+        if (empty($tokens)) {
             return;
         }
 
         $cursorXPt = $this->mmToPt($drawX);
         $baseYPt = $this->yToPdfPt($yMm);
-        $stream = "BT\n";
+        $fracSize = $sizePt * self::SCRIPT_SCALE;
+        $strokeFromFill = str_ends_with($this->fillColorCmd, ' rg')
+            ? substr($this->fillColorCmd, 0, -2).'RG'
+            : $this->drawColorCmd;
 
-        foreach ($segments as $seg) {
-            $segSize = $seg['script'] === 'normal' ? $sizePt : ($sizePt * self::SCRIPT_SCALE);
-            $yShiftPt = match ($seg['script']) {
-                'sup' => $sizePt * 0.36,
-                'sub' => -$sizePt * 0.18,
-                default => 0.0,
-            };
+        $emitSegments = function (array $segments, float $startXPt, float $baselinePt, float $baseSize) use (&$cursorXPt): string {
+            $out = "BT\n";
+            $x = $startXPt;
+            foreach ($segments as $seg) {
+                $segSize = $seg['script'] === 'normal' ? $baseSize : ($baseSize * self::SCRIPT_SCALE);
+                $yShiftPt = match ($seg['script']) {
+                    'sup' => $baseSize * 0.36,
+                    'sub' => -$baseSize * 0.18,
+                    default => 0.0,
+                };
+                $escaped = $this->escapePdfString($seg['bytes']);
+                $out .= sprintf(
+                    "1 0 0 1 %.4f %.4f Tm /%s %.2f Tf (%s) Tj\n",
+                    $x,
+                    $baselinePt + $yShiftPt,
+                    $seg['font'],
+                    $segSize,
+                    $escaped
+                );
+                $x += $this->mmToPt($this->getSegmentWidthMm($seg['font'], $seg['bytes'], $segSize));
+            }
+            $out .= "ET\n";
+            $cursorXPt = $x;
 
-            $escaped = $this->escapePdfString($seg['bytes']);
-            $stream .= sprintf(
-                "1 0 0 1 %.4f %.4f Tm /%s %.2f Tf (%s) Tj\n",
-                $cursorXPt,
-                $baseYPt + $yShiftPt,
-                $seg['font'],
-                $segSize,
-                $escaped
-            );
+            return $out;
+        };
 
-            $cursorXPt += $this->mmToPt($this->getSegmentWidthMm($seg['font'], $seg['bytes'], $segSize));
+        $stream = '';
+        foreach ($tokens as $token) {
+            if ($token['kind'] === 'text') {
+                if (! empty($token['segments'])) {
+                    $stream .= $emitSegments($token['segments'], $cursorXPt, $baseYPt, $sizePt);
+                }
+            } else {
+                $boxWPt = $this->mmToPt($token['boxWidthMm']);
+                $numWPt = $this->mmToPt($token['numWidthMm']);
+                $denWPt = $this->mmToPt($token['denWidthMm']);
+                $barYPt = $baseYPt + ($sizePt * 0.30);
+
+                // Numerator centered above the bar
+                if (! empty($token['numSegments'])) {
+                    $savedCursor = $cursorXPt;
+                    $numStartXPt = $savedCursor + (($boxWPt - $numWPt) / 2.0);
+                    $stream .= $emitSegments($token['numSegments'], $numStartXPt, $barYPt + ($fracSize * 0.34), $fracSize);
+                    $cursorXPt = $savedCursor;
+                }
+
+                // Denominator centered below the bar
+                if (! empty($token['denSegments'])) {
+                    $savedCursor = $cursorXPt;
+                    $denStartXPt = $savedCursor + (($boxWPt - $denWPt) / 2.0);
+                    $stream .= $emitSegments($token['denSegments'], $denStartXPt, $barYPt - ($fracSize * 0.90), $fracSize);
+                    $cursorXPt = $savedCursor;
+                }
+
+                // Horizontal fraction line drawn outside BT..ET
+                $barPadPt = $this->mmToPt(0.4);
+                $stream .= sprintf(
+                    "q 0.45 w %s %.4f %.4f m %.4f %.4f l S Q\n",
+                    $strokeFromFill,
+                    $cursorXPt + $barPadPt,
+                    $barYPt,
+                    $cursorXPt + $boxWPt - $barPadPt,
+                    $barYPt
+                );
+
+                $cursorXPt += $boxWPt + $this->mmToPt(0.5);
+            }
         }
 
-        $stream .= "ET\n";
-        $this->appendRaw($stream);
+        if ($stream !== '') {
+            $this->appendRaw($stream);
+        }
 
         if ($underline && trim($text) !== '') {
             $lineY = $yMm + ($sizePt * 0.14 / self::PT_PER_MM) + 0.4;
@@ -400,7 +465,13 @@ class SimplePdfWriter
                 continue;
             }
 
-            $words = preg_split('/\s+/', $para) ?: [$para];
+            $words = [];
+            if (preg_match_all('/(?:\x{E005}[^\x{E007}]*\x{E007}|[^\s\x{E005}])+/u', $para, $wordMatches)) {
+                $words = $wordMatches[0];
+            }
+            if (empty($words)) {
+                $words = [$para];
+            }
             $current = '';
 
             foreach ($words as $word) {
@@ -750,6 +821,80 @@ class SimplePdfWriter
             $this->addPage();
         }
         $this->pages[$this->currentPage] .= $cmd;
+    }
+
+    /**
+     * Parse a line into plain text tokens and inline stacked fraction tokens.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function parseLineTokens(string $text, string $baseFontKey, float $sizePt = 10.0): array
+    {
+        if (! str_contains($text, self::FRAC_START)) {
+            return [['kind' => 'text', 'segments' => $this->buildFontSegments($text, $baseFontKey)]];
+        }
+
+        $tokens = [];
+        $cursor = 0;
+        $len = strlen($text);
+        $fracSize = $sizePt * self::SCRIPT_SCALE;
+
+        while ($cursor < $len) {
+            $startPos = strpos($text, self::FRAC_START, $cursor);
+            if ($startPos === false) {
+                $tail = substr($text, $cursor);
+                if ($tail !== '') {
+                    $tokens[] = ['kind' => 'text', 'segments' => $this->buildFontSegments($tail, $baseFontKey)];
+                }
+                break;
+            }
+
+            if ($startPos > $cursor) {
+                $head = substr($text, $cursor, $startPos - $cursor);
+                $tokens[] = ['kind' => 'text', 'segments' => $this->buildFontSegments($head, $baseFontKey)];
+            }
+
+            $midPos = strpos($text, self::FRAC_MID, $startPos + strlen(self::FRAC_START));
+            $endPos = $midPos !== false ? strpos($text, self::FRAC_END, $midPos + strlen(self::FRAC_MID)) : false;
+
+            if ($midPos === false || $endPos === false) {
+                $rest = substr($text, $startPos + strlen(self::FRAC_START));
+                $tokens[] = ['kind' => 'text', 'segments' => $this->buildFontSegments($rest, $baseFontKey)];
+                break;
+            }
+
+            $num = substr($text, $startPos + strlen(self::FRAC_START), $midPos - ($startPos + strlen(self::FRAC_START)));
+            $den = substr($text, $midPos + strlen(self::FRAC_MID), $endPos - ($midPos + strlen(self::FRAC_MID)));
+
+            $numSegs = $this->buildFontSegments($num, $baseFontKey);
+            $denSegs = $this->buildFontSegments($den, $baseFontKey);
+
+            $numW = 0.0;
+            foreach ($numSegs as $seg) {
+                $segSize = $seg['script'] === 'normal' ? $fracSize : ($fracSize * self::SCRIPT_SCALE);
+                $numW += $this->getSegmentWidthMm($seg['font'], $seg['bytes'], $segSize);
+            }
+
+            $denW = 0.0;
+            foreach ($denSegs as $seg) {
+                $segSize = $seg['script'] === 'normal' ? $fracSize : ($fracSize * self::SCRIPT_SCALE);
+                $denW += $this->getSegmentWidthMm($seg['font'], $seg['bytes'], $segSize);
+            }
+
+            $boxW = max($numW, $denW) + 1.4;
+            $tokens[] = [
+                'kind' => 'frac',
+                'numSegments' => $numSegs,
+                'denSegments' => $denSegs,
+                'numWidthMm' => $numW,
+                'denWidthMm' => $denW,
+                'boxWidthMm' => $boxW,
+            ];
+
+            $cursor = $endPos + strlen(self::FRAC_END);
+        }
+
+        return $tokens;
     }
 
     /**

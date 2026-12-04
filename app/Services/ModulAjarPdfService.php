@@ -177,16 +177,21 @@ class ModulAjarPdfService
 
                 $pdf->setTextColor(15, 23, 42);
                 foreach ($lines as $line) {
-                    if ($y > self::PAGE_BOTTOM_Y) {
+                    $hasFrac = str_contains($line, SimplePdfWriter::FRAC_START);
+                    $topPad = $hasFrac ? 1.5 : 0.0;
+                    $lineStep = self::LINE_HEIGHT + ($hasFrac ? 3.3 : 0.0);
+
+                    if ($y + $topPad + 2.0 > self::PAGE_BOTTOM_Y) {
                         $pdf->addPage();
                         $y = 18.0;
                         $pdf->setTextColor(15, 23, 42);
                     }
 
+                    $y += $topPad;
                     if ($line !== '') {
                         $pdf->textAligned(self::MARGIN_X + 3.0, $y, self::CONTENT_WIDTH - 6.0, $line, 'F1', 10.0, 'L');
                     }
-                    $y += self::LINE_HEIGHT;
+                    $y += ($lineStep - $topPad);
                 }
             }
         }
@@ -403,6 +408,7 @@ class ModulAjarPdfService
             $fontSize = 8.5;
             $lineStep = 3.9;
             $wrappedCols = [];
+            $lineExtra = [];
             $maxLines = 1;
 
             foreach ($colWidths as $cIdx => $colW) {
@@ -413,9 +419,15 @@ class ModulAjarPdfService
                 }
                 $wrappedCols[$cIdx] = $lines;
                 $maxLines = max($maxLines, count($lines));
+                foreach ($lines as $lIdx => $lineText) {
+                    if (str_contains($lineText, SimplePdfWriter::FRAC_START)) {
+                        $lineExtra[$lIdx] = true;
+                    }
+                }
             }
 
-            $rowHeight = max(6.2, ($maxLines * $lineStep) + 2.6);
+            $fracLineCount = count($lineExtra);
+            $rowHeight = max(6.2, ($maxLines * $lineStep) + ($fracLineCount * 2.8) + 2.6);
 
             if ($y + $rowHeight > self::PAGE_BOTTOM_Y) {
                 $pdf->addPage();
@@ -437,11 +449,16 @@ class ModulAjarPdfService
                     $pdf->setTextColor(15, 23, 42);
                 }
 
+                $lineY = $y + 4.1;
                 foreach ($wrappedCols[$cIdx] as $lIdx => $line) {
+                    $hasFrac = isset($lineExtra[$lIdx]);
+                    if ($hasFrac) {
+                        $lineY += 1.3;
+                    }
                     if ($line !== '') {
                         $pdf->textAligned(
                             $x + 1.8,
-                            $y + 4.1 + ($lIdx * $lineStep),
+                            $lineY,
                             max(6.0, $colW - 3.6),
                             $line,
                             $fontKey,
@@ -449,6 +466,7 @@ class ModulAjarPdfService
                             'L'
                         );
                     }
+                    $lineY += $lineStep + ($hasFrac ? 1.5 : 0.0);
                 }
 
                 $x += $colW;
@@ -514,32 +532,39 @@ class ModulAjarPdfService
     }
 
     /**
-     * Format \frac{a}{b} neatly (avoiding unneeded parens around single tokens like a or 2).
+     * Format \frac{a}{b} and parenthesized equation fractions like a/(n+1) into
+     * SimplePdfWriter stacked vertical fraction markers (FRAC_START..FRAC_END).
      */
     private function formatFractionsForPdf(string $text): string
     {
-        $out = $text;
-        $wrapTerm = static function (string $term): string {
-            $t = trim($term);
-            if (preg_match('/^[A-Za-z0-9]+$/', $t)) {
-                return $t;
+        $fStart = SimplePdfWriter::FRAC_START;
+        $fMid = SimplePdfWriter::FRAC_MID;
+        $fEnd = SimplePdfWriter::FRAC_END;
+
+        $flattenNested = static function (string $part) use ($fStart, $fMid, $fEnd): string {
+            if (! str_contains($part, $fStart)) {
+                return trim($part);
             }
 
-            return "({$t})";
+            return trim(str_replace([$fStart, $fMid, $fEnd], ['(', ')/(', ')'], $part));
         };
 
+        $out = $text;
+
         for ($pass = 0; $pass < 4; $pass++) {
-            $out = preg_replace_callback('/\\\\d?frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/', static function (array $m) use ($wrapTerm): string {
-                return $wrapTerm($m[1]).'/'.$wrapTerm($m[2]);
+            $out = preg_replace_callback('/\\\\d?frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/', static function (array $m) use ($fStart, $fMid, $fEnd, $flattenNested): string {
+                return $fStart.$flattenNested($m[1]).$fMid.$flattenNested($m[2]).$fEnd;
             }, $out) ?? $out;
         }
 
-        // Convert already-plain "(a)/(n+1)" fractions too if single alphanumeric numerator
-        $out = preg_replace('/\(([A-Za-z0-9]+)\)\/\(([^()]+)\)/', '$1/($2)', $out) ?? $out;
-        $out = preg_replace('/\(([A-Za-z0-9]+)\)\/([A-Za-z0-9]+)/', '$1/$2', $out) ?? $out;
+        // Convert equation fractions written linearly with parenthesized terms: (a)/(n+1), a/(n+1), (x+1)/2
+        // without touching normal prose slashes like "Topik / Materi", dates "12/04", or URLs.
+        $out = preg_replace_callback('/(?<![:\/A-Za-z0-9])\(([^()\n]{1,40})\)\/\(([^()\n]{1,40})\)/', static fn (array $m): string => $fStart.trim($m[1]).$fMid.trim($m[2]).$fEnd, $out) ?? $out;
+        $out = preg_replace_callback('/(?<![:\/A-Za-z0-9])([A-Za-z0-9²³]+)\/\(([^()\n]{1,40})\)/', static fn (array $m): string => $fStart.trim($m[1]).$fMid.trim($m[2]).$fEnd, $out) ?? $out;
+        $out = preg_replace_callback('/(?<![:\/A-Za-z0-9])\(([^()\n]{1,40})\)\/([A-Za-z0-9²³]+)/', static fn (array $m): string => $fStart.trim($m[1]).$fMid.trim($m[2]).$fEnd, $out) ?? $out;
 
-        // Add subtle space between a parenthesized denominator and immediate variable like a/(n+1)x -> a/(n+1) x
-        $out = preg_replace('/\/(\([^()]+\))([A-Za-z])/', '/$1 $2', $out) ?? $out;
+        // Add subtle spacing between a stacked fraction and an adjacent variable like x^(n+1)
+        $out = preg_replace('/\x{E007}(?!\s|[,.;:)])/u', $fEnd.' ', $out) ?? $out;
 
         return $out;
     }

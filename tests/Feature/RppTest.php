@@ -528,6 +528,7 @@ class RppTest extends TestCase
             }
         }
         $this->assertStringNotContainsString('^n', $decompressedStreams);
-        $this->assertStringContainsString('(n+1)', $decompressedStreams);
+        $this->assertStringContainsString('(n+1) Tj', $decompressedStreams);
+        $this->assertStringContainsString('q 0.45 w', $decompressedStreams);
     }
 }

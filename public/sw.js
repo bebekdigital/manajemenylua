@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ylua-pwa-v162';
+const CACHE_NAME = 'ylua-pwa-v163';
 const CURRENT_CACHES = [CACHE_NAME];
 
 const PRECACHE_ASSETS = [
