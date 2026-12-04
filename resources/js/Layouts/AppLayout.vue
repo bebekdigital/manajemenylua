@@ -23,6 +23,7 @@ const activeRoute = computed(() => {
     if (url.startsWith('/staff')) return 'staff';
     if (url.startsWith('/portal')) return 'portal';
     if (url.startsWith('/activity-logs')) return 'activity-logs';
+    if (url.startsWith('/pembelajaran/perangkat')) return 'pembelajaran-perangkat';
     if (url.startsWith('/pembelajaran/jurnal-kbm')) return 'pembelajaran-jurnal-kbm';
     if (url.startsWith('/pembelajaran/jurnal-halaqah')) return 'pembelajaran-jurnal-halaqah';
     if (url.startsWith('/pembelajaran/halaqah')) return 'pembelajaran-halaqah';
@@ -48,6 +49,7 @@ const activeRouteLabel = computed(() => {
     if (route === 'staff') return 'Data Pegawai';
     if (route === 'portal') return 'Pengaturan';
     if (route === 'activity-logs') return 'Log Aktivitas User';
+    if (route === 'pembelajaran-perangkat') return 'Pembelajaran';
     if (route === 'pembelajaran-jurnal-kbm') return 'Jurnal KBM';
     if (route === 'pembelajaran-jurnal-halaqah') return 'Jurnal Halaqah';
     if (route === 'pembelajaran-halaqah') return 'Daftar Halaqah';
@@ -70,7 +72,7 @@ const activeRouteLabel = computed(() => {
             <TopNav
                 :page-title="activeRouteLabel"
                 :is-home-overlay="activeRoute === 'overview'"
-                :hide-mobile="activeRoute === 'staff' || activeRoute === 'staff-statistics' || activeRoute === 'students' || activeRoute === 'student-verval' || activeRoute === 'student-statistics' || activeRoute === 'psb-summary' || activeRoute === 'pembelajaran-kelas' || activeRoute === 'pembelajaran-halaqah' || activeRoute === 'pembelajaran-jurnal-kbm' || activeRoute === 'pembelajaran-jurnal-halaqah' || activeRoute === 'kesiswaan-prestasi'"
+                :hide-mobile="activeRoute === 'staff' || activeRoute === 'staff-statistics' || activeRoute === 'students' || activeRoute === 'student-verval' || activeRoute === 'student-statistics' || activeRoute === 'psb-summary' || activeRoute === 'pembelajaran-kelas' || activeRoute === 'pembelajaran-perangkat' || activeRoute === 'pembelajaran-halaqah' || activeRoute === 'pembelajaran-jurnal-kbm' || activeRoute === 'pembelajaran-jurnal-halaqah' || activeRoute === 'kesiswaan-prestasi'"
             />
 
             <!-- Page Slot -->

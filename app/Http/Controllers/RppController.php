@@ -1,0 +1,513 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\AcademicYear;
+use App\Models\Classroom;
+use App\Models\KbmJournal;
+use App\Models\RppAiSetting;
+use App\Models\RppAiUsageLog;
+use App\Models\RppLessonPlan;
+use App\Services\RppAiService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class RppController extends Controller
+{
+    public function __construct(private readonly RppAiService $aiService) {}
+
+    public function index(Request $request): Response
+    {
+        $tablesReady = Schema::hasTable('rpp_lesson_plans')
+            && Schema::hasTable('rpp_ai_settings')
+            && Schema::hasTable('rpp_ai_usage_logs');
+
+        $activeYear = Schema::hasTable('academic_years') ? AcademicYear::current() : null;
+        $user = $request->user();
+        $isSuperadmin = $user?->role === 'superadmin';
+
+        $classrooms = [];
+        if ($activeYear && Schema::hasTable('classrooms')) {
+            $classrooms = Classroom::where('academic_year_id', $activeYear->id)
+                ->orderBy('unit')
+                ->orderBy('grade')
+                ->orderBy('name')
+                ->get()
+                ->filter(fn (Classroom $c): bool => ! $c->isPesantrenUnit())
+                ->map(fn (Classroom $c): array => [
+                    'id' => (int) $c->id,
+                    'name' => $c->name,
+                    'unit' => $c->unit,
+                    'jenjang' => $c->jenjang,
+                    'grade' => (int) $c->grade,
+                    'fase' => $this->resolveFase((string) $c->jenjang, (int) $c->grade),
+                ])
+                ->values()
+                ->all();
+        }
+
+        $mapelSuggestions = [
+            'Matematika',
+            'Bahasa Indonesia',
+            'Bahasa Inggris',
+            'Bahasa Arab',
+            'IPA',
+            'IPS',
+            'PAI & Budi Pekerti',
+            'Pendidikan Pancasila',
+            'PJOK',
+            'Seni Budaya',
+            'Informatika',
+            'Fiqih',
+            'Aqidah Akhlak',
+            'Al-Qur\'an Hadits',
+        ];
+
+        $recentKbmTopics = [];
+        if (Schema::hasTable('kbm_journals')) {
+            $dbMapel = KbmJournal::query()
+                ->whereNotNull('mapel')
+                ->where('mapel', '!=', '')
+                ->distinct()
+                ->orderBy('mapel')
+                ->pluck('mapel')
+                ->all();
+
+            $mapelSuggestions = array_values(array_unique(array_merge($dbMapel, $mapelSuggestions)));
+            sort($mapelSuggestions);
+
+            $recentKbmTopics = KbmJournal::with('classroom:id,name,unit')
+                ->orderByDesc('tanggal')
+                ->orderByDesc('id')
+                ->limit(15)
+                ->get()
+                ->map(fn (KbmJournal $j): array => [
+                    'id' => (int) $j->id,
+                    'classroom_id' => $j->classroom_id ? (int) $j->classroom_id : null,
+                    'classroom_name' => $j->classroom?->name,
+                    'unit' => $j->classroom?->unit,
+                    'mapel' => $j->mapel,
+                    'materi' => $j->materi,
+                    'durasi_jp' => $j->durasi_jp,
+                    'tanggal_human' => $j->tanggal?->translatedFormat('d M Y'),
+                ])
+                ->values()
+                ->all();
+        }
+
+        $setting = $tablesReady ? RppAiSetting::query()->first() : null;
+        $todayUsage = ($tablesReady && $user)
+            ? (int) (RppAiUsageLog::where('user_id', $user->id)
+                ->whereDate('usage_date', now()->toDateString())
+                ->value('count') ?? 0)
+            : 0;
+
+        $dailyLimit = $setting?->daily_limit_per_user ?? 10;
+        $hasPrimaryKey = $setting ? ! empty($setting->getDecryptedApiKey()) : false;
+
+        $lessonPlans = [];
+        if ($tablesReady) {
+            $query = RppLessonPlan::query()
+                ->orderByDesc('updated_at')
+                ->orderByDesc('id');
+
+            if (! $isSuperadmin && $user) {
+                $query->where('user_id', $user->id);
+            }
+
+            $lessonPlans = $query
+                ->limit(100)
+                ->get()
+                ->map(fn (RppLessonPlan $plan): array => $this->formatPlan($plan))
+                ->values()
+                ->all();
+        }
+
+        $aiConfig = [
+            'is_enabled' => $setting ? (bool) $setting->is_enabled : true,
+            'has_api_key' => $hasPrimaryKey,
+            'provider' => $setting?->provider ?? 'gemini',
+            'model' => $setting?->model ?? 'gemini-2.5-flash',
+            'daily_limit_per_user' => $dailyLimit,
+            'used_today' => $todayUsage,
+            'remaining_today' => max(0, $dailyLimit - $todayUsage),
+            'providers_catalog' => RppAiService::providers(),
+        ];
+
+        if ($isSuperadmin) {
+            $aiConfig['masked_api_key'] = $setting?->getMaskedApiKey();
+            $aiConfig['fallback_provider'] = $setting?->fallback_provider ?? '';
+            $aiConfig['fallback_model'] = $setting?->fallback_model ?? '';
+            $aiConfig['has_fallback_key'] = $setting ? ! empty($setting->getDecryptedFallbackApiKey()) : false;
+            $aiConfig['masked_fallback_key'] = $setting?->getMaskedFallbackApiKey();
+        }
+
+        $teacherDefaultName = $user?->employeeProfile()?->nama_lengkap_gelar ?: $user?->name;
+
+        return Inertia::render('Pembelajaran/Index', [
+            'tablesReady' => $tablesReady,
+            'isSuperadmin' => $isSuperadmin,
+            'activeAcademicYear' => $activeYear ? [
+                'id' => (int) $activeYear->id,
+                'name' => $activeYear->name,
+                'semester' => $activeYear->semester,
+            ] : null,
+            'classrooms' => $classrooms,
+            'mapelSuggestions' => $mapelSuggestions,
+            'recentKbmTopics' => $recentKbmTopics,
+            'lessonPlans' => $lessonPlans,
+            'aiConfig' => $aiConfig,
+            'teacherDefaultName' => $teacherDefaultName,
+        ]);
+    }
+
+    public function generateAi(Request $request): JsonResponse
+    {
+        if (! Schema::hasTable('rpp_ai_settings') || ! Schema::hasTable('rpp_ai_usage_logs')) {
+            return response()->json(['message' => 'Tabel pengaturan AI RPP belum tersedia.'], 503);
+        }
+
+        $validated = $request->validate([
+            'unit' => ['required', 'string', 'max:120'],
+            'jenjang' => ['nullable', 'string', 'max:40'],
+            'kelas' => ['required', 'string', 'max:80'],
+            'fase' => ['nullable', 'string', 'max:20'],
+            'mapel' => ['required', 'string', 'max:150'],
+            'topik_materi' => ['required', 'string', 'max:255'],
+            'alokasi_waktu' => ['required', 'string', 'max:80'],
+            'model_pembelajaran' => ['nullable', 'string', 'max:120'],
+            'catatan_tambahan' => ['nullable', 'string', 'max:500'],
+        ], [
+            'unit.required' => 'Unit wajib dipilih.',
+            'kelas.required' => 'Kelas wajib diisi.',
+            'mapel.required' => 'Mata pelajaran wajib diisi.',
+            'topik_materi.required' => 'Topik atau materi pokok wajib diisi.',
+            'alokasi_waktu.required' => 'Alokasi waktu wajib diisi.',
+        ]);
+
+        $setting = RppAiSetting::query()->first();
+        if (! $setting || ! $setting->is_enabled) {
+            return response()->json(['message' => 'Fitur AI Susun RPP saat ini sedang dinonaktifkan oleh admin.'], 403);
+        }
+
+        if (empty($setting->getDecryptedApiKey())) {
+            return response()->json(['message' => 'API Key AI belum diatur. Hubungi Superadmin untuk mengatur di tab Pengaturan AI.'], 422);
+        }
+
+        $user = $request->user();
+        $today = now()->toDateString();
+        $usage = RppAiUsageLog::where('user_id', $user->id)
+            ->whereDate('usage_date', $today)
+            ->first();
+
+        if (! $usage) {
+            $usage = RppAiUsageLog::create([
+                'user_id' => $user->id,
+                'usage_date' => $today,
+                'count' => 0,
+            ]);
+        }
+
+        $limit = max(1, (int) $setting->daily_limit_per_user);
+        if ($user->role !== 'superadmin' && $usage->count >= $limit) {
+            return response()->json([
+                'message' => "Batas kuota harian ({$limit}x susun RPP AI per hari) telah tercapai. Anda masih dapat menyusun/mengedit RPP secara manual.",
+            ], 429);
+        }
+
+        $activeYear = Schema::hasTable('academic_years') ? AcademicYear::current() : null;
+
+        try {
+            $result = $this->aiService->generate($setting, [
+                ...$validated,
+                'semester' => $activeYear?->semester ?? 'Ganjil',
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'message' => $e->getMessage() ?: 'Terjadi kendala saat menyusun RPP via AI.',
+            ], 502);
+        }
+
+        $usage->increment('count');
+        $usage->update(['last_provider' => $result['provider']]);
+        $usage->refresh();
+
+        return response()->json([
+            'message' => 'Draft RPP berhasil disusun oleh AI. Silakan tinjau, edit, dan simpan.',
+            'draft' => $result['data'],
+            'ai_provider' => $result['provider'],
+            'ai_model' => $result['model'],
+            'used_today' => (int) $usage->count,
+            'remaining_today' => max(0, $limit - (int) $usage->count),
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse|JsonResponse
+    {
+        $validated = $this->validatePlan($request);
+        $activeYear = Schema::hasTable('academic_years') ? AcademicYear::current() : null;
+
+        $plan = RppLessonPlan::create([
+            ...$validated,
+            'academic_year_id' => $activeYear?->id,
+            'user_id' => $request->user()?->id,
+        ]);
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'message' => 'RPP berhasil disimpan ke arsip.',
+                'plan' => $this->formatPlan($plan),
+            ], 201);
+        }
+
+        return redirect()->back()->with('success', 'RPP berhasil disimpan ke arsip.');
+    }
+
+    public function update(Request $request, RppLessonPlan $rppLessonPlan): RedirectResponse|JsonResponse
+    {
+        $user = $request->user();
+        if ($user?->role !== 'superadmin' && (int) $rppLessonPlan->user_id !== (int) $user?->id) {
+            abort(403, 'Anda tidak memiliki izin mengubah RPP milik guru lain.');
+        }
+
+        $validated = $this->validatePlan($request);
+        $rppLessonPlan->update($validated);
+        $rppLessonPlan->refresh();
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'message' => 'Perubahan RPP berhasil disimpan.',
+                'plan' => $this->formatPlan($rppLessonPlan),
+            ]);
+        }
+
+        return redirect()->back()->with('success', 'Perubahan RPP berhasil disimpan.');
+    }
+
+    public function destroy(Request $request, RppLessonPlan $rppLessonPlan): RedirectResponse|JsonResponse
+    {
+        $user = $request->user();
+        if ($user?->role !== 'superadmin' && (int) $rppLessonPlan->user_id !== (int) $user?->id) {
+            abort(403, 'Anda tidak memiliki izin menghapus RPP milik guru lain.');
+        }
+
+        $deletedId = (int) $rppLessonPlan->id;
+        $rppLessonPlan->delete();
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'message' => 'RPP berhasil dihapus.',
+                'deleted_id' => $deletedId,
+            ]);
+        }
+
+        return redirect()->back()->with('success', 'RPP berhasil dihapus.');
+    }
+
+    public function updateSettings(Request $request): RedirectResponse|JsonResponse
+    {
+        if ($request->user()?->role !== 'superadmin') {
+            abort(403, 'Hanya Superadmin yang dapat mengatur konfigurasi AI RPP.');
+        }
+
+        $validated = $request->validate([
+            'is_enabled' => ['required', 'boolean'],
+            'provider' => ['required', 'in:gemini,groq,openrouter'],
+            'model' => ['nullable', 'string', 'max:120'],
+            'api_key' => ['nullable', 'string', 'max:500'],
+            'clear_api_key' => ['nullable', 'boolean'],
+            'fallback_provider' => ['nullable', 'in:gemini,groq,openrouter'],
+            'fallback_model' => ['nullable', 'string', 'max:120'],
+            'fallback_api_key' => ['nullable', 'string', 'max:500'],
+            'clear_fallback_key' => ['nullable', 'boolean'],
+            'daily_limit_per_user' => ['required', 'integer', 'min:1', 'max:200'],
+        ]);
+
+        $setting = RppAiSetting::query()->first() ?? new RppAiSetting;
+        $setting->is_enabled = (bool) $validated['is_enabled'];
+        $setting->provider = $validated['provider'];
+        $setting->model = trim((string) ($validated['model'] ?? '')) ?: null;
+        $setting->fallback_provider = trim((string) ($validated['fallback_provider'] ?? '')) ?: null;
+        $setting->fallback_model = trim((string) ($validated['fallback_model'] ?? '')) ?: null;
+        $setting->daily_limit_per_user = (int) $validated['daily_limit_per_user'];
+        $setting->updated_by = $request->user()?->id;
+
+        if (! empty($validated['clear_api_key'])) {
+            $setting->setPlainApiKey(null);
+        } elseif (! empty(trim((string) ($validated['api_key'] ?? '')))) {
+            $setting->setPlainApiKey($validated['api_key']);
+        }
+
+        if (! empty($validated['clear_fallback_key'])) {
+            $setting->setPlainFallbackApiKey(null);
+        } elseif (! empty(trim((string) ($validated['fallback_api_key'] ?? '')))) {
+            $setting->setPlainFallbackApiKey($validated['fallback_api_key']);
+        }
+
+        $setting->save();
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'message' => 'Pengaturan AI RPP berhasil disimpan.',
+                'has_api_key' => ! empty($setting->getDecryptedApiKey()),
+                'masked_api_key' => $setting->getMaskedApiKey(),
+                'has_fallback_key' => ! empty($setting->getDecryptedFallbackApiKey()),
+                'masked_fallback_key' => $setting->getMaskedFallbackApiKey(),
+            ]);
+        }
+
+        return redirect()->back()->with('success', 'Pengaturan AI RPP berhasil disimpan.');
+    }
+
+    public function testSettings(Request $request): JsonResponse
+    {
+        if ($request->user()?->role !== 'superadmin') {
+            abort(403, 'Hanya Superadmin yang dapat menguji koneksi AI.');
+        }
+
+        $validated = $request->validate([
+            'provider' => ['required', 'in:gemini,groq,openrouter'],
+            'model' => ['nullable', 'string', 'max:120'],
+            'api_key' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $setting = RppAiSetting::query()->first();
+        $plainKey = trim((string) ($validated['api_key'] ?? ''));
+        if ($plainKey === '' && $setting) {
+            $plainKey = (string) ($setting->getDecryptedApiKey() ?? '');
+        }
+
+        if ($plainKey === '') {
+            return response()->json(['message' => 'Masukkan API Key terlebih dahulu untuk menguji koneksi.'], 422);
+        }
+
+        try {
+            $result = $this->aiService->testConnection(
+                $validated['provider'],
+                $validated['model'] ?? null,
+                $plainKey
+            );
+
+            return response()->json([
+                'ok' => true,
+                'message' => "{$result['message']} (Model: {$result['model']})",
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'ok' => false,
+                'message' => $e->getMessage() ?: 'Tes koneksi gagal.',
+            ], 502);
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validatePlan(Request $request): array
+    {
+        return $request->validate([
+            'classroom_id' => ['nullable', 'integer', 'exists:classrooms,id'],
+            'unit' => ['required', 'string', 'max:120'],
+            'jenjang' => ['nullable', 'string', 'max:40'],
+            'kelas' => ['required', 'string', 'max:80'],
+            'fase' => ['nullable', 'string', 'max:20'],
+            'mapel' => ['required', 'string', 'max:150'],
+            'topik_materi' => ['required', 'string', 'max:255'],
+            'alokasi_waktu' => ['required', 'string', 'max:80'],
+            'model_pembelajaran' => ['nullable', 'string', 'max:120'],
+            'guru_name' => ['nullable', 'string', 'max:150'],
+            'capaian_pembelajaran' => ['nullable', 'string', 'max:8000'],
+            'tujuan_pembelajaran' => ['required', 'string', 'max:8000'],
+            'profil_pelajar' => ['nullable', 'string', 'max:255'],
+            'sarana_prasarana' => ['nullable', 'string', 'max:4000'],
+            'pemahaman_bermakna' => ['nullable', 'string', 'max:4000'],
+            'pertanyaan_pemantik' => ['nullable', 'string', 'max:4000'],
+            'kegiatan_pendahuluan' => ['required', 'string', 'max:12000'],
+            'kegiatan_inti' => ['required', 'string', 'max:20000'],
+            'kegiatan_penutup' => ['required', 'string', 'max:12000'],
+            'asesmen' => ['required', 'string', 'max:12000'],
+            'lkpd_ringkas' => ['nullable', 'string', 'max:12000'],
+            'refleksi_guru' => ['nullable', 'string', 'max:6000'],
+            'generated_by_ai' => ['nullable', 'boolean'],
+            'ai_provider' => ['nullable', 'string', 'max:40'],
+            'ai_model' => ['nullable', 'string', 'max:120'],
+        ], [
+            'unit.required' => 'Unit wajib diisi.',
+            'kelas.required' => 'Kelas wajib diisi.',
+            'mapel.required' => 'Mata pelajaran wajib diisi.',
+            'topik_materi.required' => 'Topik/materi wajib diisi.',
+            'tujuan_pembelajaran.required' => 'Tujuan pembelajaran wajib diisi.',
+            'kegiatan_pendahuluan.required' => 'Kegiatan pendahuluan wajib diisi.',
+            'kegiatan_inti.required' => 'Kegiatan inti wajib diisi.',
+            'kegiatan_penutup.required' => 'Kegiatan penutup wajib diisi.',
+            'asesmen.required' => 'Asesmen wajib diisi.',
+        ]);
+    }
+
+    private function resolveFase(string $jenjang, int $grade): string
+    {
+        $upper = strtoupper(trim($jenjang));
+        if ($upper === 'TK' || $upper === 'PAUD' || $upper === 'KB') {
+            return 'Fase Fondasi';
+        }
+        if ($upper === 'SD' || ($grade >= 1 && $grade <= 6)) {
+            if ($grade <= 2) {
+                return 'Fase A';
+            }
+            if ($grade <= 4) {
+                return 'Fase B';
+            }
+
+            return 'Fase C';
+        }
+        if ($upper === 'SMP' || ($grade >= 7 && $grade <= 9)) {
+            return 'Fase D';
+        }
+        if ($upper === 'SMA' || $upper === 'SMK' || $grade >= 10) {
+            return $grade === 10 ? 'Fase E' : 'Fase F';
+        }
+
+        return 'Fase Umum';
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formatPlan(RppLessonPlan $plan): array
+    {
+        return [
+            'id' => (int) $plan->id,
+            'classroom_id' => $plan->classroom_id ? (int) $plan->classroom_id : null,
+            'user_id' => $plan->user_id ? (int) $plan->user_id : null,
+            'unit' => $plan->unit,
+            'jenjang' => $plan->jenjang,
+            'kelas' => $plan->kelas,
+            'fase' => $plan->fase,
+            'mapel' => $plan->mapel,
+            'topik_materi' => $plan->topik_materi,
+            'alokasi_waktu' => $plan->alokasi_waktu,
+            'model_pembelajaran' => $plan->model_pembelajaran,
+            'guru_name' => $plan->guru_name,
+            'capaian_pembelajaran' => $plan->capaian_pembelajaran,
+            'tujuan_pembelajaran' => $plan->tujuan_pembelajaran,
+            'profil_pelajar' => $plan->profil_pelajar,
+            'sarana_prasarana' => $plan->sarana_prasarana,
+            'pemahaman_bermakna' => $plan->pemahaman_bermakna,
+            'pertanyaan_pemantik' => $plan->pertanyaan_pemantik,
+            'kegiatan_pendahuluan' => $plan->kegiatan_pendahuluan,
+            'kegiatan_inti' => $plan->kegiatan_inti,
+            'kegiatan_penutup' => $plan->kegiatan_penutup,
+            'asesmen' => $plan->asesmen,
+            'lkpd_ringkas' => $plan->lkpd_ringkas,
+            'refleksi_guru' => $plan->refleksi_guru,
+            'generated_by_ai' => (bool) $plan->generated_by_ai,
+            'ai_provider' => $plan->ai_provider,
+            'ai_model' => $plan->ai_model,
+            'updated_at_human' => $plan->updated_at?->translatedFormat('d M Y, H:i'),
+        ];
+    }
+}

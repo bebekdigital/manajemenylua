@@ -1,0 +1,224 @@
+function escapeHtml(text) {
+    return String(text ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function formatTextHtml(text) {
+    const safe = escapeHtml(text).trim();
+    if (!safe) return '<span style="color:#64748b;">-</span>';
+    return safe.replace(/\r?\n/g, '<br/>');
+}
+
+export function buildRppHtmlDocument(plan, activeAcademicYear = null) {
+    const tahunAjaran = activeAcademicYear
+        ? `${activeAcademicYear.name} (${activeAcademicYear.semester})`
+        : '-';
+
+    const sectionRows = [
+        ['Capaian Pembelajaran', plan.capaian_pembelajaran],
+        ['Tujuan Pembelajaran', plan.tujuan_pembelajaran],
+        ['Profil Pelajar & Nilai Keislaman', plan.profil_pelajar],
+        ['Pemahaman Bermakna', plan.pemahaman_bermakna],
+        ['Pertanyaan Pemantik', plan.pertanyaan_pemantik],
+        ['Sarana & Prasarana', plan.sarana_prasarana],
+        ['Kegiatan Pendahuluan', plan.kegiatan_pendahuluan],
+        ['Kegiatan Inti', plan.kegiatan_inti],
+        ['Kegiatan Penutup', plan.kegiatan_penutup],
+        ['Asesmen & Penilaian', plan.asesmen],
+        ['LKPD Ringkas', plan.lkpd_ringkas],
+        ['Refleksi Guru', plan.refleksi_guru],
+    ];
+
+    const bodySections = sectionRows
+        .filter(([, content]) => String(content ?? '').trim() !== '')
+        .map(
+            ([label, content]) => `
+            <div class="section-block">
+                <div class="section-title">${escapeHtml(label)}</div>
+                <div class="section-body">${formatTextHtml(content)}</div>
+            </div>`
+        )
+        .join('');
+
+    return `<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8" />
+    <title>RPP - ${escapeHtml(plan.mapel)} (${escapeHtml(plan.kelas)})</title>
+    <style>
+        @page { size: A4; margin: 16mm 18mm; }
+        body {
+            font-family: 'Times New Roman', Georgia, serif;
+            color: #0f172a;
+            font-size: 11.5pt;
+            line-height: 1.5;
+            margin: 0;
+            padding: 20px;
+        }
+        .kop {
+            text-align: center;
+            border-bottom: 3px double #064e3b;
+            padding-bottom: 10px;
+            margin-bottom: 16px;
+        }
+        .kop-org {
+            font-size: 10.5pt;
+            font-weight: bold;
+            letter-spacing: 0.6px;
+            text-transform: uppercase;
+            color: #064e3b;
+        }
+        .kop-unit {
+            font-size: 13.5pt;
+            font-weight: bold;
+            margin-top: 2px;
+        }
+        .kop-doc {
+            font-size: 12pt;
+            font-weight: bold;
+            margin-top: 6px;
+            text-decoration: underline;
+        }
+        table.meta {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 16px;
+            font-size: 10.5pt;
+        }
+        table.meta td {
+            border: 1px solid #cbd5e1;
+            padding: 6px 9px;
+            vertical-align: top;
+        }
+        table.meta td.lbl {
+            width: 22%;
+            font-weight: bold;
+            background-color: #f8fafc;
+        }
+        table.meta td.val {
+            width: 28%;
+        }
+        .section-block {
+            margin-bottom: 12px;
+            page-break-inside: avoid;
+        }
+        .section-title {
+            font-weight: bold;
+            background-color: #ecfdf5;
+            border-left: 4px solid #065f46;
+            padding: 5px 10px;
+            margin-bottom: 5px;
+            font-size: 11pt;
+        }
+        .section-body {
+            padding: 2px 10px 4px 14px;
+        }
+        table.ttd {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 28px;
+            page-break-inside: avoid;
+        }
+        table.ttd td {
+            width: 50%;
+            text-align: center;
+            vertical-align: top;
+            padding: 8px;
+        }
+        .ttd-space {
+            height: 64px;
+        }
+        @media print {
+            body { padding: 0; }
+        }
+    </style>
+</head>
+<body>
+    <div class="kop">
+        <div class="kop-org">Yayasan Li Ulil Albab Karanganyar</div>
+        <div class="kop-unit">${escapeHtml(plan.unit || 'Satuan Pendidikan')}</div>
+        <div class="kop-doc">MODUL AJAR / RENCANA PELAKSANAAN PEMBELAJARAN (RPP)</div>
+    </div>
+
+    <table class="meta">
+        <tr>
+            <td class="lbl">Mata Pelajaran</td>
+            <td class="val">${escapeHtml(plan.mapel)}</td>
+            <td class="lbl">Tahun Ajaran</td>
+            <td class="val">${escapeHtml(tahunAjaran)}</td>
+        </tr>
+        <tr>
+            <td class="lbl">Kelas / Fase</td>
+            <td class="val">${escapeHtml(plan.kelas)}${plan.fase ? ` (${escapeHtml(plan.fase)})` : ''}</td>
+            <td class="lbl">Alokasi Waktu</td>
+            <td class="val">${escapeHtml(plan.alokasi_waktu)}</td>
+        </tr>
+        <tr>
+            <td class="lbl">Topik / Materi</td>
+            <td class="val">${escapeHtml(plan.topik_materi)}</td>
+            <td class="lbl">Model Pembelajaran</td>
+            <td class="val">${escapeHtml(plan.model_pembelajaran || '-')}</td>
+        </tr>
+        <tr>
+            <td class="lbl">Penyusun</td>
+            <td class="val" colspan="3">${escapeHtml(plan.guru_name || '-')}</td>
+        </tr>
+    </table>
+
+    ${bodySections}
+
+    <table class="ttd">
+        <tr>
+            <td>
+                Mengetahui,<br/>Kepala ${escapeHtml(plan.unit || 'Sekolah')}
+                <div class="ttd-space"></div>
+                <strong>(...........................................)</strong>
+            </td>
+            <td>
+                Karanganyar, ..............................<br/>Guru Mata Pelajaran
+                <div class="ttd-space"></div>
+                <strong>${escapeHtml(plan.guru_name || '(...........................................)')}</strong>
+            </td>
+        </tr>
+    </table>
+</body>
+</html>`;
+}
+
+export function downloadRppAsWord(plan, activeAcademicYear = null) {
+    const html = buildRppHtmlDocument(plan, activeAcademicYear);
+    const wordHtml = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>${html.replace(/^<!DOCTYPE html>\s*<html[^>]*>/i, '')}`;
+    const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword' });
+    const url = URL.createObjectURL(blob);
+    const safeName = `${plan.mapel || 'RPP'}_${plan.kelas || ''}_${plan.topik_materi || ''}`
+        .replace(/[^a-zA-Z0-9_-]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 80);
+
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `RPP_${safeName || 'Modul_Ajar'}.doc`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function openRppPrintWindow(plan, activeAcademicYear = null) {
+    const html = buildRppHtmlDocument(plan, activeAcademicYear);
+    const win = window.open('', '_blank', 'width=900,height=750');
+    if (!win) {
+        return false;
+    }
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    win.focus();
+    setTimeout(() => {
+        win.print();
+    }, 300);
+    return true;
+}

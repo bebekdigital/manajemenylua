@@ -192,6 +192,13 @@ const navItems = computed(() => {
                 external: false,
             },
             {
+                label: 'Pembelajaran',
+                href: '/pembelajaran/perangkat',
+                icon: 'menu_book',
+                active: path.startsWith('/pembelajaran/perangkat'),
+                external: false,
+            },
+            {
                 label: 'Jurnal KBM',
                 href: '/pembelajaran/jurnal-kbm',
                 icon: 'edit_note',

@@ -90,6 +90,10 @@ class ActivityLogger
         if (str_starts_with($path, '/administration')) {
             return ['module' => 'administration', 'label' => 'Administrasi'];
         }
+        if (str_starts_with($path, '/pembelajaran/perangkat')) {
+            return ['module' => 'pembelajaran_perangkat', 'label' => 'Pembelajaran'];
+        }
+
         if (str_starts_with($path, '/pembelajaran/jurnal-kbm')) {
             return ['module' => 'jurnal_kbm', 'label' => 'Jurnal KBM'];
         }

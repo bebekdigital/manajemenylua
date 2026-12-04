@@ -1,0 +1,433 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AcademicYear;
+use App\Models\Classroom;
+use App\Models\RppAiSetting;
+use App\Models\RppLessonPlan;
+use App\Models\User;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+class RppTest extends TestCase
+{
+    protected User $superadmin;
+
+    protected User $teacher;
+
+    protected AcademicYear $academicYear;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Cache::flush();
+        Schema::dropAllTables();
+
+        Schema::create('users', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('username')->unique()->nullable();
+            $table->string('role')->default('guru');
+            $table->boolean('is_active')->default(true);
+            $table->string('email')->unique()->nullable();
+            $table->timestamp('email_verified_at')->nullable();
+            $table->string('password');
+            $table->boolean('must_change_password')->default(false);
+            $table->string('nipy')->nullable();
+            $table->string('status_kepegawaian')->nullable();
+            $table->string('jk')->nullable();
+            $table->string('ttl')->nullable();
+            $table->string('unit')->nullable();
+            $table->string('jabatan')->nullable();
+            $table->string('no_wa')->nullable();
+            $table->string('foto')->nullable();
+            $table->rememberToken();
+            $table->timestamps();
+        });
+
+        Schema::create('academic_years', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('semester')->default('Ganjil');
+            $table->date('start_date')->nullable();
+            $table->date('end_date')->nullable();
+            $table->boolean('is_active')->default(false);
+            $table->timestamps();
+        });
+
+        Schema::create('classrooms', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('academic_year_id');
+            $table->string('unit');
+            $table->string('jenjang', 10);
+            $table->unsignedTinyInteger('grade');
+            $table->string('name');
+            $table->unsignedSmallInteger('capacity')->nullable();
+            $table->foreignId('homeroom_teacher_id')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('employees', function (Blueprint $table): void {
+            $table->id();
+            $table->string('nipy')->nullable();
+            $table->string('nama')->nullable();
+            $table->string('gelar_depan')->nullable();
+            $table->string('gelar_belakang')->nullable();
+            $table->string('email')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('kbm_journals', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('academic_year_id')->nullable();
+            $table->foreignId('classroom_id')->nullable();
+            $table->foreignId('employee_id')->nullable();
+            $table->string('guru_name', 150)->nullable();
+            $table->date('tanggal');
+            $table->string('jam_ke', 40)->nullable();
+            $table->unsignedTinyInteger('jam_mulai')->nullable();
+            $table->unsignedTinyInteger('jam_selesai')->nullable();
+            $table->unsignedTinyInteger('durasi_jp')->nullable();
+            $table->string('mapel', 150);
+            $table->text('materi');
+            $table->unsignedSmallInteger('jumlah_hadir')->default(0);
+            $table->unsignedSmallInteger('jumlah_total')->nullable();
+            $table->text('catatan')->nullable();
+            $table->foreignId('recorded_by')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('rpp_ai_settings', function (Blueprint $table): void {
+            $table->id();
+            $table->boolean('is_enabled')->default(true);
+            $table->string('provider', 40)->default('gemini');
+            $table->string('model', 120)->nullable();
+            $table->text('api_key_encrypted')->nullable();
+            $table->string('fallback_provider', 40)->nullable();
+            $table->string('fallback_model', 120)->nullable();
+            $table->text('fallback_api_key_encrypted')->nullable();
+            $table->unsignedSmallInteger('daily_limit_per_user')->default(10);
+            $table->foreignId('updated_by')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('rpp_lesson_plans', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('academic_year_id')->nullable();
+            $table->foreignId('user_id')->nullable();
+            $table->foreignId('classroom_id')->nullable();
+            $table->string('unit', 120);
+            $table->string('jenjang', 40)->nullable();
+            $table->string('kelas', 80);
+            $table->string('fase', 20)->nullable();
+            $table->string('mapel', 150);
+            $table->string('topik_materi', 255);
+            $table->string('alokasi_waktu', 80)->default('2 JP (2 x 35 menit)');
+            $table->string('model_pembelajaran', 120)->nullable();
+            $table->string('guru_name', 150)->nullable();
+            $table->text('capaian_pembelajaran')->nullable();
+            $table->text('tujuan_pembelajaran');
+            $table->string('profil_pelajar', 255)->nullable();
+            $table->text('sarana_prasarana')->nullable();
+            $table->text('pemahaman_bermakna')->nullable();
+            $table->text('pertanyaan_pemantik')->nullable();
+            $table->text('kegiatan_pendahuluan');
+            $table->text('kegiatan_inti');
+            $table->text('kegiatan_penutup');
+            $table->text('asesmen');
+            $table->text('lkpd_ringkas')->nullable();
+            $table->text('refleksi_guru')->nullable();
+            $table->boolean('generated_by_ai')->default(false);
+            $table->string('ai_provider', 40)->nullable();
+            $table->string('ai_model', 120)->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('rpp_ai_usage_logs', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('user_id');
+            $table->date('usage_date');
+            $table->unsignedSmallInteger('count')->default(0);
+            $table->string('last_provider', 40)->nullable();
+            $table->timestamps();
+            $table->unique(['user_id', 'usage_date']);
+        });
+
+        Schema::create('role_permissions', function (Blueprint $table): void {
+            $table->id();
+            $table->string('role');
+            $table->string('feature_group');
+            $table->string('feature_name')->nullable();
+            $table->boolean('can_view')->default(false);
+            $table->boolean('can_create')->default(false);
+            $table->boolean('can_update')->default(false);
+            $table->boolean('can_delete')->default(false);
+            $table->boolean('can_export')->default(false);
+            $table->boolean('can_import')->default(false);
+            $table->timestamps();
+        });
+
+        Schema::create('employee_permits', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('employee_id')->nullable();
+            $table->string('status')->default('pending');
+            $table->timestamps();
+        });
+
+        $this->superadmin = User::create([
+            'name' => 'Admin Kurikulum',
+            'username' => 'adminrpp',
+            'email' => 'adminrpp@example.com',
+            'password' => Hash::make('secret123'),
+            'role' => 'superadmin',
+            'is_active' => true,
+        ]);
+
+        $this->teacher = User::create([
+            'name' => 'Ustadzah Fatimah',
+            'username' => 'fatimah',
+            'email' => 'fatimah@example.com',
+            'password' => Hash::make('secret123'),
+            'role' => 'guru',
+            'is_active' => true,
+        ]);
+
+        $this->academicYear = AcademicYear::create([
+            'name' => '2026/2027',
+            'semester' => 'Ganjil',
+            'start_date' => '2026-07-01',
+            'end_date' => '2026-12-31',
+            'is_active' => true,
+        ]);
+    }
+
+    public function test_pembelajaran_perangkat_loads_for_authenticated_users_only(): void
+    {
+        $this->get('/pembelajaran/perangkat')->assertRedirect('/');
+
+        $classroom = Classroom::create([
+            'academic_year_id' => $this->academicYear->id,
+            'unit' => 'SMPIT',
+            'jenjang' => 'SMP',
+            'grade' => 7,
+            'name' => '7A',
+        ]);
+
+        Classroom::create([
+            'academic_year_id' => $this->academicYear->id,
+            'unit' => 'PPTQ Ulil Albab',
+            'jenjang' => 'SMP',
+            'grade' => 7,
+            'name' => 'Halaqah 1',
+        ]);
+
+        $this->actingAs($this->teacher)
+            ->get('/pembelajaran/perangkat')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Pembelajaran/Index')
+                ->where('tablesReady', true)
+                ->where('isSuperadmin', false)
+                ->has('classrooms', 1)
+                ->where('classrooms.0.id', $classroom->id)
+                ->where('classrooms.0.fase', 'Fase D')
+            );
+    }
+
+    public function test_superadmin_can_configure_and_test_ai_settings_while_teachers_cannot(): void
+    {
+        $this->actingAs($this->teacher)
+            ->postJson('/pembelajaran/perangkat/rpp/settings', [
+                'is_enabled' => true,
+                'provider' => 'gemini',
+                'daily_limit_per_user' => 5,
+            ])
+            ->assertForbidden();
+
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'candidates' => [[
+                    'content' => [
+                        'parts' => [[
+                            'text' => json_encode(['status' => 'ok', 'pesan' => 'Koneksi RPP AI berhasil']),
+                        ]],
+                    ],
+                ]],
+            ], 200),
+        ]);
+
+        $this->actingAs($this->superadmin)
+            ->postJson('/pembelajaran/perangkat/rpp/settings', [
+                'is_enabled' => true,
+                'provider' => 'gemini',
+                'model' => 'gemini-2.5-flash',
+                'api_key' => 'AIzaFakeSecretKey123456',
+                'fallback_provider' => 'groq',
+                'fallback_model' => 'llama-3.3-70b-versatile',
+                'fallback_api_key' => 'gsk_FakeFallback123',
+                'daily_limit_per_user' => 3,
+            ])
+            ->assertOk()
+            ->assertJsonPath('has_api_key', true)
+            ->assertJsonPath('has_fallback_key', true);
+
+        $setting = RppAiSetting::firstOrFail();
+        $this->assertSame('AIzaFakeSecretKey123456', $setting->getDecryptedApiKey());
+        $this->assertSame('gsk_FakeFallback123', $setting->getDecryptedFallbackApiKey());
+
+        $this->actingAs($this->superadmin)
+            ->postJson('/pembelajaran/perangkat/rpp/test-ai', [
+                'provider' => 'gemini',
+                'model' => 'gemini-2.5-flash',
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+    }
+
+    public function test_ai_generation_supports_fallback_enforces_quota_and_crud_plans(): void
+    {
+        $setting = new RppAiSetting([
+            'is_enabled' => true,
+            'provider' => 'gemini',
+            'model' => 'gemini-2.5-flash',
+            'fallback_provider' => 'groq',
+            'fallback_model' => 'llama-3.3-70b-versatile',
+            'daily_limit_per_user' => 1,
+        ]);
+        $setting->setPlainApiKey('AIzaPrimaryKey');
+        $setting->setPlainFallbackApiKey('gsk_FallbackKey');
+        $setting->save();
+
+        $rppPayload = [
+            'capaian_pembelajaran' => 'Peserta didik memahami bilangan bulat.',
+            'tujuan_pembelajaran' => ['Menjelaskan konsep bilangan bulat', 'Menyelesaikan operasi penjumlahan'],
+            'profil_pelajar' => 'Bernalar Kritis, Mandiri',
+            'sarana_prasarana' => 'Papan tulis, kartu bilangan',
+            'pemahaman_bermakna' => 'Bilangan bulat membantu menyatakan suhu dan kedalaman.',
+            'pertanyaan_pemantik' => 'Mengapa suhu kulkas bertanda minus?',
+            'kegiatan_pendahuluan' => 'Salam, doa, apersepsi.',
+            'kegiatan_inti' => 'Diskusi kelompok menggunakan kartu bilangan.',
+            'kegiatan_penutup' => 'Kesimpulan dan doa penutup.',
+            'asesmen' => 'Tes formatif 5 soal uraian singkat.',
+            'lkpd_ringkas' => 'Hitunglah -5 + 8 = ...',
+            'refleksi_guru' => 'Evaluasi keterlibatan siswa.',
+        ];
+
+        // Primary Gemini hits 429 -> automatically falls back to Groq!
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response(['error' => ['message' => 'Quota exceeded']], 429),
+            'api.groq.com/*' => Http::response([
+                'choices' => [[
+                    'message' => ['content' => json_encode($rppPayload)],
+                ]],
+            ], 200),
+        ]);
+
+        $this->actingAs($this->teacher)
+            ->postJson('/pembelajaran/perangkat/rpp/generate', [
+                'unit' => 'SMPIT',
+                'jenjang' => 'SMP',
+                'kelas' => '7A',
+                'fase' => 'Fase D',
+                'mapel' => 'Matematika',
+                'topik_materi' => 'Bilangan Bulat',
+                'alokasi_waktu' => '2 JP (2 x 40 menit)',
+                'model_pembelajaran' => 'Problem Based Learning (PBL)',
+            ])
+            ->assertOk()
+            ->assertJsonPath('ai_provider', 'groq')
+            ->assertJsonPath('remaining_today', 0)
+            ->assertJsonPath('draft.tujuan_pembelajaran', "1. Menjelaskan konsep bilangan bulat\n2. Menyelesaikan operasi penjumlahan");
+
+        // Second AI attempt by teacher hits daily quota (limit = 1)
+        $this->actingAs($this->teacher)
+            ->postJson('/pembelajaran/perangkat/rpp/generate', [
+                'unit' => 'SMPIT',
+                'kelas' => '7A',
+                'mapel' => 'Matematika',
+                'topik_materi' => 'Pecahan',
+                'alokasi_waktu' => '2 JP',
+            ])
+            ->assertStatus(429);
+
+        // Save, update, and delete RPP
+        $createResp = $this->actingAs($this->teacher)
+            ->postJson('/pembelajaran/perangkat/rpp', [
+                'unit' => 'SMPIT',
+                'jenjang' => 'SMP',
+                'kelas' => '7A',
+                'fase' => 'Fase D',
+                'mapel' => 'Matematika',
+                'topik_materi' => 'Bilangan Bulat',
+                'alokasi_waktu' => '2 JP (2 x 40 menit)',
+                'guru_name' => 'Ustadzah Fatimah',
+                'tujuan_pembelajaran' => '1. Menjelaskan bilangan bulat',
+                'kegiatan_pendahuluan' => 'Salam dan doa',
+                'kegiatan_inti' => 'Diskusi kartu bilangan',
+                'kegiatan_penutup' => 'Refleksi',
+                'asesmen' => 'Tes tulis',
+                'generated_by_ai' => true,
+                'ai_provider' => 'groq',
+            ])
+            ->assertCreated();
+
+        $planId = $createResp->json('plan.id');
+
+        $otherTeacher = User::create([
+            'name' => 'Guru Lain',
+            'username' => 'gurulain',
+            'email' => 'gurulain@example.com',
+            'password' => Hash::make('secret123'),
+            'role' => 'guru',
+            'is_active' => true,
+        ]);
+
+        // Another teacher cannot update this RPP
+        $this->actingAs($otherTeacher)
+            ->putJson("/pembelajaran/perangkat/rpp/{$planId}", [
+                'unit' => 'SMPIT',
+                'kelas' => '7A',
+                'mapel' => 'Matematika',
+                'topik_materi' => 'Ubah Paksa',
+                'alokasi_waktu' => '2 JP',
+                'tujuan_pembelajaran' => 'TP',
+                'kegiatan_pendahuluan' => 'Awal',
+                'kegiatan_inti' => 'Inti',
+                'kegiatan_penutup' => 'Penutup',
+                'asesmen' => 'Asesmen',
+            ])
+            ->assertForbidden();
+
+        // Owner updates RPP
+        $this->actingAs($this->teacher)
+            ->putJson("/pembelajaran/perangkat/rpp/{$planId}", [
+                'unit' => 'SMPIT',
+                'kelas' => '7A',
+                'mapel' => 'Matematika',
+                'topik_materi' => 'Bilangan Bulat Revisi',
+                'alokasi_waktu' => '2 JP (2 x 40 menit)',
+                'tujuan_pembelajaran' => 'TP Revisi',
+                'kegiatan_pendahuluan' => 'Awal',
+                'kegiatan_inti' => 'Inti',
+                'kegiatan_penutup' => 'Penutup',
+                'asesmen' => 'Asesmen',
+            ])
+            ->assertOk()
+            ->assertJsonPath('plan.topik_materi', 'Bilangan Bulat Revisi');
+
+        // Delete
+        $this->actingAs($this->teacher)
+            ->deleteJson("/pembelajaran/perangkat/rpp/{$planId}")
+            ->assertOk()
+            ->assertJsonPath('deleted_id', $planId);
+
+        $this->assertNull(RppLessonPlan::find($planId));
+    }
+}

@@ -127,6 +127,14 @@ class SectionController extends Controller
                     'external' => false,
                 ],
                 [
+                    'title' => 'Pembelajaran',
+                    'subtitle' => 'Penyusunan RPP / Modul Ajar kurikulum guru dengan bantuan AI dan arsip perangkat.',
+                    'icon' => 'menu_book',
+                    'href' => '/pembelajaran/perangkat',
+                    'badge' => 'Susun RPP',
+                    'external' => false,
+                ],
+                [
                     'title' => 'Jurnal KBM',
                     'subtitle' => 'Catatan harian kegiatan belajar mengajar per unit dan kelas.',
                     'icon' => 'edit_note',

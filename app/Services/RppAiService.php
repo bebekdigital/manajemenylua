@@ -1,0 +1,386 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\RppAiSetting;
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
+
+class RppAiService
+{
+    /**
+     * @return array<string, array{label: string, default_model: string, suggested_models: array<int, string>, free_note: string}>
+     */
+    public static function providers(): array
+    {
+        return [
+            'gemini' => [
+                'label' => 'Google Gemini (Free Tier)',
+                'default_model' => 'gemini-2.5-flash',
+                'suggested_models' => ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite'],
+                'free_note' => 'API Key gratis dari Google AI Studio (aistudio.google.com). Respons cepat 3-8 detik.',
+            ],
+            'groq' => [
+                'label' => 'Groq Cloud (Free Tier)',
+                'default_model' => 'llama-3.3-70b-versatile',
+                'suggested_models' => ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'qwen/qwen3-32b'],
+                'free_note' => 'API Key gratis dari console.groq.com. Sangat cepat (2-5 detik).',
+            ],
+            'openrouter' => [
+                'label' => 'OpenRouter (Model Gratis)',
+                'default_model' => 'meta-llama/llama-3.3-70b-instruct:free',
+                'suggested_models' => [
+                    'meta-llama/llama-3.3-70b-instruct:free',
+                    'google/gemma-3-27b-it:free',
+                    'qwen/qwen3-14b:free',
+                ],
+                'free_note' => 'Gunakan model berakhiran :free dari openrouter.ai/keys.',
+            ],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     * @return array{data: array<string, string>, provider: string, model: string}
+     */
+    public function generate(RppAiSetting $setting, array $params): array
+    {
+        $primaryKey = $setting->getDecryptedApiKey();
+        if (empty($primaryKey)) {
+            throw new RuntimeException('API Key AI belum diatur pada tab Pengaturan AI.');
+        }
+
+        $primaryProvider = $setting->provider ?: 'gemini';
+        $primaryModel = $this->resolveModel($primaryProvider, $setting->model);
+        $prompt = $this->buildPrompt($params);
+
+        try {
+            $parsed = $this->callProvider($primaryProvider, $primaryModel, $primaryKey, $prompt);
+
+            return [
+                'data' => $parsed,
+                'provider' => $primaryProvider,
+                'model' => $primaryModel,
+            ];
+        } catch (RuntimeException $primaryException) {
+            $fallbackKey = $setting->getDecryptedFallbackApiKey();
+            $fallbackProvider = $setting->fallback_provider;
+
+            if (! empty($fallbackProvider) && ! empty($fallbackKey)) {
+                $fallbackModel = $this->resolveModel($fallbackProvider, $setting->fallback_model);
+                $parsed = $this->callProvider($fallbackProvider, $fallbackModel, $fallbackKey, $prompt);
+
+                return [
+                    'data' => $parsed,
+                    'provider' => $fallbackProvider,
+                    'model' => $fallbackModel,
+                ];
+            }
+
+            throw $primaryException;
+        }
+    }
+
+    /**
+     * @return array{ok: bool, message: string, model: string}
+     */
+    public function testConnection(string $provider, ?string $model, string $apiKey): array
+    {
+        $resolvedModel = $this->resolveModel($provider, $model);
+        $testPrompt = 'Balas hanya JSON valid berbentuk {"status":"ok","pesan":"Koneksi RPP AI berhasil"} tanpa teks tambahan.';
+
+        $text = $this->requestRawText($provider, $resolvedModel, $apiKey, $testPrompt, 15);
+        $decoded = $this->extractJsonObject($text);
+
+        return [
+            'ok' => true,
+            'model' => $resolvedModel,
+            'message' => $decoded['pesan'] ?? 'Koneksi ke layanan AI berhasil.',
+        ];
+    }
+
+    private function resolveModel(string $provider, ?string $configuredModel): string
+    {
+        $trimmed = trim((string) $configuredModel);
+        if ($trimmed !== '') {
+            return $trimmed;
+        }
+
+        $providers = self::providers();
+
+        return $providers[$provider]['default_model'] ?? 'gemini-2.5-flash';
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function callProvider(string $provider, string $model, string $apiKey, string $prompt): array
+    {
+        @set_time_limit(65);
+        $rawText = $this->requestRawText($provider, $model, $apiKey, $prompt, 45);
+        $json = $this->extractJsonObject($rawText);
+
+        return $this->normalizeRppPayload($json);
+    }
+
+    private function requestRawText(string $provider, string $model, string $apiKey, string $prompt, int $timeoutSeconds): string
+    {
+        if ($provider === 'gemini') {
+            return $this->callGemini($model, $apiKey, $prompt, $timeoutSeconds);
+        }
+
+        if ($provider === 'groq') {
+            return $this->callOpenAiCompatible(
+                'https://api.groq.com/openai/v1/chat/completions',
+                $model,
+                $apiKey,
+                $prompt,
+                $timeoutSeconds,
+                true
+            );
+        }
+
+        if ($provider === 'openrouter') {
+            return $this->callOpenAiCompatible(
+                'https://openrouter.ai/api/v1/chat/completions',
+                $model,
+                $apiKey,
+                $prompt,
+                $timeoutSeconds,
+                false,
+                [
+                    'HTTP-Referer' => config('app.url', 'https://data.ulilalbabkra.sch.id'),
+                    'X-Title' => config('app.name', 'Data Center YLUA'),
+                ]
+            );
+        }
+
+        throw new RuntimeException("Provider AI '{$provider}' tidak dikenali.");
+    }
+
+    private function callGemini(string $model, string $apiKey, string $prompt, int $timeoutSeconds): string
+    {
+        $url = sprintf(
+            'https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s',
+            urlencode($model),
+            urlencode($apiKey)
+        );
+
+        try {
+            $response = Http::timeout($timeoutSeconds)
+                ->acceptJson()
+                ->post($url, [
+                    'contents' => [
+                        [
+                            'role' => 'user',
+                            'parts' => [
+                                ['text' => $prompt],
+                            ],
+                        ],
+                    ],
+                    'generationConfig' => [
+                        'temperature' => 0.45,
+                        'responseMimeType' => 'application/json',
+                    ],
+                ]);
+        } catch (\Throwable $e) {
+            throw new RuntimeException('Gagal menghubungi Google Gemini API: '.$e->getMessage());
+        }
+
+        if (! $response->successful()) {
+            $errorMsg = $response->json('error.message') ?: ('HTTP '.$response->status());
+            if ($response->status() === 429) {
+                throw new RuntimeException("Kuota free tier Gemini sedang penuh (429): {$errorMsg}");
+            }
+
+            throw new RuntimeException("Google Gemini mengembalikan error ({$response->status()}): {$errorMsg}");
+        }
+
+        $text = $response->json('candidates.0.content.parts.0.text');
+        if (! is_string($text) || trim($text) === '') {
+            throw new RuntimeException('Respons dari Google Gemini kosong.');
+        }
+
+        return $text;
+    }
+
+    /**
+     * @param  array<string, string>  $extraHeaders
+     */
+    private function callOpenAiCompatible(
+        string $endpoint,
+        string $model,
+        string $apiKey,
+        string $prompt,
+        int $timeoutSeconds,
+        bool $forceJsonObject,
+        array $extraHeaders = []
+    ): string {
+        $payload = [
+            'model' => $model,
+            'temperature' => 0.45,
+            'messages' => [
+                [
+                    'role' => 'system',
+                    'content' => 'Anda adalah asisten kurikulum sekolah Islam Terpadu Indonesia yang menyusun RPP / Modul Ajar Kurikulum Merdeka dalam JSON valid berbahasa Indonesia.',
+                ],
+                [
+                    'role' => 'user',
+                    'content' => $prompt,
+                ],
+            ],
+        ];
+
+        if ($forceJsonObject) {
+            $payload['response_format'] = ['type' => 'json_object'];
+        }
+
+        try {
+            $request = Http::timeout($timeoutSeconds)
+                ->withToken($apiKey)
+                ->acceptJson();
+
+            if (! empty($extraHeaders)) {
+                $request = $request->withHeaders($extraHeaders);
+            }
+
+            $response = $request->post($endpoint, $payload);
+        } catch (\Throwable $e) {
+            throw new RuntimeException('Gagal menghubungi API AI: '.$e->getMessage());
+        }
+
+        if (! $response->successful()) {
+            $errorMsg = $response->json('error.message') ?: ('HTTP '.$response->status());
+            if ($response->status() === 429) {
+                throw new RuntimeException("Kuota permintaan AI sedang mencapai batas (429): {$errorMsg}");
+            }
+
+            throw new RuntimeException("Layanan AI mengembalikan error ({$response->status()}): {$errorMsg}");
+        }
+
+        $text = $response->json('choices.0.message.content');
+        if (! is_string($text) || trim($text) === '') {
+            throw new RuntimeException('Respons dari layanan AI kosong.');
+        }
+
+        return $text;
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     */
+    private function buildPrompt(array $params): string
+    {
+        $unit = (string) ($params['unit'] ?? 'Sekolah Islam Terpadu');
+        $jenjang = (string) ($params['jenjang'] ?? '');
+        $kelas = (string) ($params['kelas'] ?? '');
+        $fase = (string) ($params['fase'] ?? '');
+        $semester = (string) ($params['semester'] ?? 'Ganjil');
+        $mapel = (string) ($params['mapel'] ?? '');
+        $topik = (string) ($params['topik_materi'] ?? '');
+        $alokasi = (string) ($params['alokasi_waktu'] ?? '2 JP');
+        $model = (string) ($params['model_pembelajaran'] ?? 'Problem Based Learning');
+        $catatan = trim((string) ($params['catatan_tambahan'] ?? ''));
+
+        $extraLine = $catatan !== '' ? "\n- Konteks/Catatan Guru: {$catatan}" : '';
+
+        return <<<PROMPT
+Susunlah RPP / Modul Ajar Kurikulum Merdeka lengkap, praktis, dan siap ajar untuk Sekolah Islam Terpadu (Yayasan Li Ulil Albab) berdasarkan data berikut:
+- Unit/Satuan Pendidikan: {$unit} ({$jenjang})
+- Kelas / Fase: {$kelas} / {$fase}
+- Semester: {$semester}
+- Mata Pelajaran: {$mapel}
+- Topik / Materi Pokok: {$topik}
+- Alokasi Waktu: {$alokasi}
+- Model / Pendekatan Pembelajaran: {$model}{$extraLine}
+
+Kembalikan HANYA JSON valid (tanpa markdown fence, tanpa pengantar) dengan struktur key persis berikut:
+{
+  "capaian_pembelajaran": "Ringkasan Capaian Pembelajaran (CP) sesuai fase dan mapel",
+  "tujuan_pembelajaran": "Daftar Tujuan Pembelajaran (TP) operasional bernomor 1, 2, 3",
+  "profil_pelajar": "Dimensi Profil Pelajar Pancasila & nilai keislaman yang dikuatkan (1 baris ringkas)",
+  "sarana_prasarana": "Alat, bahan, media, dan sumber belajar yang dibutuhkan",
+  "pemahaman_bermakna": "Pemahaman bermakna yang dibawa siswa setelah belajar",
+  "pertanyaan_pemantik": "2-3 pertanyaan pemantik bernomor untuk membuka rasa ingin tahu",
+  "kegiatan_pendahuluan": "Langkah kegiatan awal (salam, doa/murajaah singkat, apersepsi, penyampaian tujuan) beserta estimasi menit",
+  "kegiatan_inti": "Langkah rinci kegiatan inti sesuai sintaks {$model} bernomor jelas beserta estimasi menit dan aktivitas guru-siswa",
+  "kegiatan_penutup": "Kesimpulan, refleksi siswa, umpan balik, doa penutup, dan estimasi menit",
+  "asesmen": "Asesmen diagnostik, formatif (sikap/pengetahuan/keterampilan), dan rubrik ringkas",
+  "lkpd_ringkas": "Instruksi atau 3-5 butir tugas/latihan singkat LKPD siap pakai",
+  "refleksi_guru": "2-3 poin pertanyaan refleksi guru setelah pembelajaran"
+}
+
+Setiap nilai field berupa teks string berbahasa Indonesia yang jelas, rapi dengan baris baru (\\n) jika bernomor.
+PROMPT;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function extractJsonObject(string $rawText): array
+    {
+        $cleaned = trim($rawText);
+        if (str_starts_with($cleaned, '```')) {
+            $cleaned = preg_replace('/^```(?:json)?\s*/i', '', $cleaned) ?? $cleaned;
+            $cleaned = preg_replace('/\s*```$/', '', $cleaned) ?? $cleaned;
+        }
+
+        $decoded = json_decode(trim($cleaned), true);
+        if (is_array($decoded)) {
+            return $decoded;
+        }
+
+        $start = strpos($cleaned, '{');
+        $end = strrpos($cleaned, '}');
+        if ($start !== false && $end !== false && $end > $start) {
+            $slice = substr($cleaned, $start, $end - $start + 1);
+            $decoded = json_decode($slice, true);
+            if (is_array($decoded)) {
+                return $decoded;
+            }
+        }
+
+        throw new RuntimeException('Format jawaban AI tidak berupa JSON yang valid. Silakan coba susun ulang.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $raw
+     * @return array<string, string>
+     */
+    private function normalizeRppPayload(array $raw): array
+    {
+        $fields = [
+            'capaian_pembelajaran',
+            'tujuan_pembelajaran',
+            'profil_pelajar',
+            'sarana_prasarana',
+            'pemahaman_bermakna',
+            'pertanyaan_pemantik',
+            'kegiatan_pendahuluan',
+            'kegiatan_inti',
+            'kegiatan_penutup',
+            'asesmen',
+            'lkpd_ringkas',
+            'refleksi_guru',
+        ];
+
+        $normalized = [];
+        foreach ($fields as $field) {
+            $val = $raw[$field] ?? '';
+            if (is_array($val)) {
+                $lines = [];
+                foreach ($val as $idx => $item) {
+                    $line = is_array($item) ? implode(' — ', array_map('strval', $item)) : trim((string) $item);
+                    if ($line !== '') {
+                        $lines[] = is_int($idx) ? ($idx + 1).'. '.$line : $idx.': '.$line;
+                    }
+                }
+                $normalized[$field] = implode("\n", $lines);
+            } else {
+                $normalized[$field] = trim((string) $val);
+            }
+        }
+
+        return $normalized;
+    }
+}

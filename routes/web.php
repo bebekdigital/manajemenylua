@@ -17,6 +17,7 @@ use App\Http\Controllers\PortalController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PsbController;
 use App\Http\Controllers\RolePermissionController;
+use App\Http\Controllers\RppController;
 use App\Http\Controllers\SchoolClassController;
 use App\Http\Controllers\SchoolLevelController;
 use App\Http\Controllers\SchoolProgramController;
@@ -222,6 +223,14 @@ Route::middleware('auth')->group(function () {
     Route::delete('/pembelajaran/kelas/{classroom}', [PembelajaranController::class, 'destroyClassroom'])->name('pembelajaran.classrooms.destroy');
     Route::post('/pembelajaran/kelas/add-students', [PembelajaranController::class, 'addStudents'])->name('pembelajaran.classrooms.add-students');
     Route::post('/pembelajaran/kelas/remove-students', [PembelajaranController::class, 'removeStudents'])->name('pembelajaran.classrooms.remove-students');
+
+    Route::get('/pembelajaran/perangkat', [RppController::class, 'index'])->name('pembelajaran.perangkat');
+    Route::post('/pembelajaran/perangkat/rpp/generate', [RppController::class, 'generateAi'])->name('pembelajaran.perangkat.rpp.generate');
+    Route::post('/pembelajaran/perangkat/rpp', [RppController::class, 'store'])->name('pembelajaran.perangkat.rpp.store');
+    Route::put('/pembelajaran/perangkat/rpp/{rppLessonPlan}', [RppController::class, 'update'])->name('pembelajaran.perangkat.rpp.update');
+    Route::delete('/pembelajaran/perangkat/rpp/{rppLessonPlan}', [RppController::class, 'destroy'])->name('pembelajaran.perangkat.rpp.destroy');
+    Route::post('/pembelajaran/perangkat/rpp/settings', [RppController::class, 'updateSettings'])->name('pembelajaran.perangkat.rpp.settings');
+    Route::post('/pembelajaran/perangkat/rpp/test-ai', [RppController::class, 'testSettings'])->name('pembelajaran.perangkat.rpp.test');
 
     Route::get('/pembelajaran/jurnal-kbm', [KbmJournalController::class, 'index'])->name('pembelajaran.jurnal-kbm');
     Route::post('/pembelajaran/jurnal-kbm', [KbmJournalController::class, 'store'])->name('pembelajaran.jurnal-kbm.store');
