@@ -511,11 +511,13 @@ class RppTest extends TestCase
                 'kegiatan_inti' => $refinedPayload['kegiatan_inti'],
                 'kegiatan_penutup' => $refinedPayload['kegiatan_penutup'],
                 'asesmen' => $refinedPayload['asesmen']."\n\n| Aspek Penilaian | Skor 4 | Skor 3 |\n| --- | --- | --- |\n| Pemahaman | Lengkap dengan rumus \$\\frac{a}{b} \\times \\sqrt{x^2 + 1}\$ | Cukup tepat |",
-                'lkpd_ringkas' => $refinedPayload['lkpd_ringkas']."\n\nHitunglah \$\$\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\$\$",
+                'lkpd_ringkas' => $refinedPayload['lkpd_ringkas']."\n\n1. Hitunglah \\int 6x² dx\n2. \$\$\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\$\$",
             ]);
 
         $pdfResponse->assertOk();
         $this->assertStringContainsString('application/pdf', (string) $pdfResponse->headers->get('Content-Type'));
-        $this->assertTrue(str_starts_with((string) $pdfResponse->getContent(), '%PDF-1.'));
+        $pdfBytes = (string) $pdfResponse->getContent();
+        $this->assertTrue(str_starts_with($pdfBytes, '%PDF-1.'));
+        $this->assertStringContainsString('/BaseFont /Symbol', $pdfBytes);
     }
 }

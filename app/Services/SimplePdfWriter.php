@@ -74,6 +74,104 @@ class SimplePdfWriter
     ];
 
     /**
+     * UTF-8 math/Greek symbols mapped to Adobe Standard Symbol font byte codes (/F4).
+     *
+     * @var array<string, int>
+     */
+    private const SYMBOL_FONT_MAP = [
+        "\u{2200}" => 0x22, // ∀
+        "\u{2203}" => 0x24, // ∃
+        "\u{2245}" => 0x40, // ≅
+        "\u{0394}" => 0x44, // Δ
+        "\u{25B3}" => 0x44, // △ (render via Delta glyph)
+        "\u{03A6}" => 0x46, // Φ
+        "\u{0393}" => 0x47, // Γ
+        "\u{039B}" => 0x4C, // Λ
+        "\u{03A0}" => 0x50, // Π
+        "\u{0398}" => 0x51, // Θ
+        "\u{03A3}" => 0x53, // Σ
+        "\u{03A9}" => 0x57, // Ω
+        "\u{039E}" => 0x58, // Ξ
+        "\u{03A8}" => 0x59, // Ψ
+        "\u{22A5}" => 0x5E, // ⊥
+        "\u{03B1}" => 0x61, // α
+        "\u{03B2}" => 0x62, // β
+        "\u{03C7}" => 0x63, // χ
+        "\u{03B4}" => 0x64, // δ
+        "\u{03B5}" => 0x65, // ε
+        "\u{03C6}" => 0x66, // φ
+        "\u{03B3}" => 0x67, // γ
+        "\u{03B7}" => 0x68, // η
+        "\u{03B9}" => 0x69, // ι
+        "\u{03BA}" => 0x6B, // κ
+        "\u{03BB}" => 0x6C, // λ
+        "\u{03BC}" => 0x6D, // μ
+        "\u{03BD}" => 0x6E, // ν
+        "\u{03BF}" => 0x6F, // ο
+        "\u{03C0}" => 0x70, // π
+        "\u{03B8}" => 0x71, // θ
+        "\u{03C1}" => 0x72, // ρ
+        "\u{03C3}" => 0x73, // σ
+        "\u{03C4}" => 0x74, // τ
+        "\u{03C5}" => 0x75, // υ
+        "\u{03C9}" => 0x77, // ω
+        "\u{03BE}" => 0x78, // ξ
+        "\u{03C8}" => 0x79, // ψ
+        "\u{03B6}" => 0x7A, // ζ
+        "\u{2264}" => 0xA3, // ≤
+        "\u{221E}" => 0xA5, // ∞
+        "\u{2194}" => 0xAB, // ↔
+        "\u{2190}" => 0xAC, // ←
+        "\u{2192}" => 0xAE, // →
+        "\u{2265}" => 0xB3, // ≥
+        "\u{221D}" => 0xB5, // ∝
+        "\u{2202}" => 0xB6, // ∂
+        "\u{2260}" => 0xB9, // ≠
+        "\u{2261}" => 0xBA, // ≡
+        "\u{2248}" => 0xBB, // ≈
+        "\u{2205}" => 0xC6, // ∅
+        "\u{2229}" => 0xC7, // ∩
+        "\u{222A}" => 0xC8, // ∪
+        "\u{2283}" => 0xC9, // ⊃
+        "\u{2287}" => 0xCA, // ⊇
+        "\u{2284}" => 0xCB, // ⊄
+        "\u{2282}" => 0xCC, // ⊂
+        "\u{2286}" => 0xCD, // ⊆
+        "\u{2208}" => 0xCE, // ∈
+        "\u{2209}" => 0xCF, // ∉
+        "\u{2220}" => 0xD0, // ∠
+        "\u{2207}" => 0xD1, // ∇
+        "\u{220F}" => 0xD5, // ∏
+        "\u{221A}" => 0xD6, // √
+        "\u{22C5}" => 0xD7, // ⋅
+        "\u{21D4}" => 0xDB, // ⇔
+        "\u{21D0}" => 0xDC, // ⇐
+        "\u{21D2}" => 0xDE, // ⇒
+        "\u{2211}" => 0xE5, // ∑
+        "\u{222B}" => 0xF2, // ∫
+    ];
+
+    /**
+     * Approximate Adobe AFM widths (1/1000 em) for key Symbol font codes.
+     *
+     * @var array<int, int>
+     */
+    private const WIDTHS_SYMBOL = [
+        0x22 => 713, 0x24 => 549, 0x40 => 549, 0x44 => 612, 0x46 => 763, 0x47 => 603,
+        0x4C => 686, 0x50 => 768, 0x51 => 741, 0x53 => 592, 0x57 => 768, 0x58 => 645,
+        0x59 => 795, 0x5E => 658, 0x61 => 631, 0x62 => 549, 0x63 => 549, 0x64 => 494,
+        0x65 => 439, 0x66 => 521, 0x67 => 411, 0x68 => 603, 0x69 => 329, 0x6B => 549,
+        0x6C => 549, 0x6D => 576, 0x6E => 521, 0x6F => 549, 0x70 => 549, 0x71 => 521,
+        0x72 => 549, 0x73 => 603, 0x74 => 439, 0x75 => 576, 0x77 => 686, 0x78 => 493,
+        0x79 => 686, 0x7A => 494, 0xA3 => 549, 0xA5 => 713, 0xAB => 1042, 0xAC => 987,
+        0xAE => 987, 0xB3 => 549, 0xB5 => 713, 0xB6 => 494, 0xB9 => 549, 0xBA => 549,
+        0xBB => 549, 0xC6 => 823, 0xC7 => 768, 0xC8 => 768, 0xC9 => 713, 0xCA => 713,
+        0xCB => 713, 0xCC => 713, 0xCD => 713, 0xCE => 713, 0xCF => 713, 0xD0 => 768,
+        0xD1 => 713, 0xD5 => 823, 0xD6 => 549, 0xD7 => 250, 0xDB => 1042, 0xDC => 987,
+        0xDE => 987, 0xE5 => 713, 0xF2 => 274,
+    ];
+
+    /**
      * Add a new A4 portrait page to the document.
      */
     public function addPage(): void
@@ -163,19 +261,12 @@ class SimplePdfWriter
      */
     public function getStringWidth(string $text, string $fontKey = 'F1', float $sizePt = 10.0): float
     {
-        $encoded = $this->toWinAnsi($text);
-        $widths = ($fontKey === 'F2') ? self::WIDTHS_TIMES_BOLD : self::WIDTHS_TIMES;
-        $totalThousandths = 0;
-
-        $len = strlen($encoded);
-        for ($i = 0; $i < $len; $i++) {
-            $ord = ord($encoded[$i]);
-            $totalThousandths += $widths[$ord] ?? 500;
+        $totalMm = 0.0;
+        foreach ($this->buildFontSegments($text, $fontKey) as $seg) {
+            $totalMm += $this->getSegmentWidthMm($seg['font'], $seg['bytes'], $sizePt);
         }
 
-        $widthPt = ($totalThousandths / 1000.0) * $sizePt;
-
-        return $widthPt / self::PT_PER_MM;
+        return $totalMm;
     }
 
     /**
@@ -203,18 +294,21 @@ class SimplePdfWriter
         $this->currentFont = $fontKey;
         $this->currentFontSize = $sizePt;
 
-        $escaped = $this->escapePdfString($this->toWinAnsi($text));
+        $segments = $this->buildFontSegments($text, $fontKey);
+        if (empty($segments)) {
+            return;
+        }
+
         $xPt = $this->mmToPt($drawX);
         $yPt = $this->yToPdfPt($yMm);
+        $tjCommands = [];
 
-        $this->appendRaw(sprintf(
-            "BT /%s %.2f Tf %.4f %.4f Td (%s) Tj ET\n",
-            $fontKey,
-            $sizePt,
-            $xPt,
-            $yPt,
-            $escaped
-        ));
+        foreach ($segments as $seg) {
+            $escaped = $this->escapePdfString($seg['bytes']);
+            $tjCommands[] = sprintf('/%s %.2f Tf (%s) Tj', $seg['font'], $sizePt, $escaped);
+        }
+
+        $this->appendRaw(sprintf("BT %.4f %.4f Td %s ET\n", $xPt, $yPt, implode(' ', $tjCommands)));
 
         if ($underline && trim($text) !== '') {
             $lineY = $yMm + ($sizePt * 0.14 / self::PT_PER_MM) + 0.4;
@@ -458,10 +552,11 @@ class SimplePdfWriter
         $catalogId = $addObj('');
         $pagesId = $addObj('');
 
-        // 3, 4, 5: Built-in Base-14 Times fonts
+        // 3, 4, 5, 6: Built-in Base-14 Times + Symbol fonts
         $f1Id = $addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>');
         $f2Id = $addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>');
         $f3Id = $addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic /Encoding /WinAnsiEncoding >>');
+        $f4Id = $addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Symbol >>');
 
         // Image XObjects
         $xObjectEntries = [];
@@ -479,10 +574,11 @@ class SimplePdfWriter
 
         $xObjectDict = ! empty($xObjectEntries) ? ' /XObject << '.implode(' ', $xObjectEntries).' >>' : '';
         $resourcesDict = sprintf(
-            '<< /Font << /F1 %d 0 R /F2 %d 0 R /F3 %d 0 R >>%s >>',
+            '<< /Font << /F1 %d 0 R /F2 %d 0 R /F3 %d 0 R /F4 %d 0 R >>%s >>',
             $f1Id,
             $f2Id,
             $f3Id,
+            $f4Id,
             $xObjectDict
         );
 
@@ -563,11 +659,86 @@ class SimplePdfWriter
         $this->pages[$this->currentPage] .= $cmd;
     }
 
+    /**
+     * Split UTF-8 text into contiguous font segments switching between Times (/F1-/F3) and Symbol (/F4).
+     *
+     * @return array<int, array{font: string, bytes: string}>
+     */
+    private function buildFontSegments(string $text, string $baseFontKey): array
+    {
+        if ($text === '') {
+            return [];
+        }
+
+        $chars = preg_split('//u', $text, -1, PREG_SPLIT_NO_EMPTY);
+        if (! is_array($chars)) {
+            $encoded = $this->toWinAnsi($text);
+
+            return $encoded !== '' ? [['font' => $baseFontKey, 'bytes' => $encoded]] : [];
+        }
+
+        $segments = [];
+        $currentFont = null;
+        $buffer = '';
+
+        foreach ($chars as $ch) {
+            if (isset(self::SYMBOL_FONT_MAP[$ch])) {
+                $targetFont = 'F4';
+                $bytes = chr(self::SYMBOL_FONT_MAP[$ch]);
+            } else {
+                $targetFont = $baseFontKey;
+                $bytes = $this->toWinAnsi($ch);
+            }
+
+            if ($bytes === '') {
+                continue;
+            }
+
+            if ($currentFont !== $targetFont) {
+                if ($buffer !== '' && $currentFont !== null) {
+                    $segments[] = ['font' => $currentFont, 'bytes' => $buffer];
+                }
+                $currentFont = $targetFont;
+                $buffer = $bytes;
+            } else {
+                $buffer .= $bytes;
+            }
+        }
+
+        if ($buffer !== '' && $currentFont !== null) {
+            $segments[] = ['font' => $currentFont, 'bytes' => $buffer];
+        }
+
+        return $segments;
+    }
+
+    private function getSegmentWidthMm(string $fontKey, string $bytes, float $sizePt): float
+    {
+        if ($fontKey === 'F4') {
+            $widths = self::WIDTHS_SYMBOL;
+        } elseif ($fontKey === 'F2') {
+            $widths = self::WIDTHS_TIMES_BOLD;
+        } else {
+            $widths = self::WIDTHS_TIMES;
+        }
+
+        $totalThousandths = 0;
+        $len = strlen($bytes);
+        for ($i = 0; $i < $len; $i++) {
+            $ord = ord($bytes[$i]);
+            $totalThousandths += $widths[$ord] ?? 500;
+        }
+
+        $widthPt = ($totalThousandths / 1000.0) * $sizePt;
+
+        return $widthPt / self::PT_PER_MM;
+    }
+
     private function toWinAnsi(string $text): string
     {
         $normalized = str_replace(
-            ["\u{2018}", "\u{2019}", "\u{201C}", "\u{201D}", "\u{2013}", "\u{2014}", "\u{2022}", "\u{00A0}"],
-            ["'", "'", '"', '"', '-', '-', '-', ' '],
+            ["\u{2018}", "\u{2019}", "\u{201C}", "\u{201D}", "\u{2013}", "\u{2014}", "\u{2022}", "\u{00A0}", "\u{2225}"],
+            ["'", "'", '"', '"', '-', '-', '-', ' ', '||'],
             $text
         );
 
@@ -578,7 +749,20 @@ class SimplePdfWriter
 
     private function escapePdfString(string $str): string
     {
-        return str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], $str);
+        $out = '';
+        $len = strlen($str);
+        for ($i = 0; $i < $len; $i++) {
+            $ch = $str[$i];
+            $ord = ord($ch);
+            if ($ch === '\\' || $ch === '(' || $ch === ')') {
+                $out .= '\\'.$ch;
+            } elseif ($ord < 32 || $ord >= 127) {
+                $out .= sprintf('\\%03o', $ord);
+            } else {
+                $out .= $ch;
+            }
+        }
+
+        return $out;
     }
 }
-

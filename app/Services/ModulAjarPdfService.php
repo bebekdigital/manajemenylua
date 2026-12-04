@@ -472,7 +472,7 @@ class ModulAjarPdfService
     {
         $clean = str_replace('\$', '__ESCAPED_DOLLAR__', $text);
 
-        // Convert $$...$$ and $...$ math segments into WinAnsi-safe mathematical notation
+        // Convert $$...$$, $...$, \[...\], and \(...\) math segments
         $clean = preg_replace_callback('/\$\$([\s\S]+?)\$\$|\$(?!\s)([^\n$]+?)(?<!\s)\$|\\\\\[([\s\S]+?)\\\\\]|\\\\\(([\s\S]+?)\\\\\)/', function (array $matches): string {
             foreach ([1, 2, 3, 4] as $groupIdx) {
                 if (isset($matches[$groupIdx]) && $matches[$groupIdx] !== '') {
@@ -483,6 +483,11 @@ class ModulAjarPdfService
             return '';
         }, $clean) ?? $clean;
 
+        // Also handle bare LaTeX commands written without $...$ delimiters (e.g. "\int 6x² dx")
+        if (str_contains($clean, '\\')) {
+            $clean = $this->replaceBareLatex($clean);
+        }
+
         $clean = str_replace('__ESCAPED_DOLLAR__', '$', $clean);
         $clean = preg_replace('/^\s*#{1,4}\s+/m', '', $clean) ?? $clean;
         $clean = preg_replace('/\*\*([^*\n]+?)\*\*/', '$1', $clean) ?? $clean;
@@ -490,6 +495,101 @@ class ModulAjarPdfService
         $clean = preg_replace('/`([^`\n]+?)`/', '$1', $clean) ?? $clean;
 
         return trim($clean);
+    }
+
+    private function replaceBareLatex(string $text): string
+    {
+        $out = $text;
+        for ($pass = 0; $pass < 3; $pass++) {
+            $out = preg_replace('/\\\\d?frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/', '($1)/($2)', $out) ?? $out;
+            $out = preg_replace('/\\\\sqrt\s*\[([^\]]+)\]\s*\{([^{}]+)\}/', 'akar[$1]($2)', $out) ?? $out;
+            $out = preg_replace('/\\\\sqrt\s*\{([^{}]+)\}/', '√($1)', $out) ?? $out;
+        }
+
+        $symbolReplacements = $this->latexSymbolMap();
+        $out = strtr($out, $symbolReplacements);
+
+        return preg_replace('/\\\\(lim|sin|cos|tan|cot|sec|csc|log|ln|exp)\b/', '$1', $out) ?? $out;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function latexSymbolMap(): array
+    {
+        return [
+            '\\int' => '∫',
+            '\\sum' => '∑',
+            '\\prod' => '∏',
+            '\\times' => '×',
+            '\\cdot' => '·',
+            '\\div' => '÷',
+            '\\pm' => '±',
+            '\\mp' => '+/-',
+            '\\leq' => '≤',
+            '\\le' => '≤',
+            '\\geq' => '≥',
+            '\\ge' => '≥',
+            '\\neq' => '≠',
+            '\\ne' => '≠',
+            '\\approx' => '≈',
+            '\\equiv' => '≡',
+            '\\cong' => '≅',
+            '\\propto' => '∝',
+            '\\infty' => '∞',
+            '\\partial' => '∂',
+            '\\nabla' => '∇',
+            '\\forall' => '∀',
+            '\\exists' => '∃',
+            '\\notin' => '∉',
+            '\\in' => '∈',
+            '\\subseteq' => '⊆',
+            '\\subset' => '⊂',
+            '\\supseteq' => '⊇',
+            '\\supset' => '⊃',
+            '\\cup' => '∪',
+            '\\cap' => '∩',
+            '\\emptyset' => '∅',
+            '\\angle' => '∠',
+            '\\triangle' => '△',
+            '\\perp' => '⊥',
+            '\\parallel' => '∥',
+            '\\leftrightarrow' => '↔',
+            '\\rightarrow' => '→',
+            '\\to' => '→',
+            '\\leftarrow' => '←',
+            '\\Leftrightarrow' => '⇔',
+            '\\Rightarrow' => '⇒',
+            '\\Leftarrow' => '⇐',
+            '\\alpha' => 'α',
+            '\\beta' => 'β',
+            '\\gamma' => 'γ',
+            '\\delta' => 'δ',
+            '\\varepsilon' => 'ε',
+            '\\epsilon' => 'ε',
+            '\\theta' => 'θ',
+            '\\lambda' => 'λ',
+            '\\mu' => 'μ',
+            '\\pi' => 'π',
+            '\\rho' => 'ρ',
+            '\\sigma' => 'σ',
+            '\\varphi' => 'φ',
+            '\\phi' => 'φ',
+            '\\omega' => 'ω',
+            '\\Delta' => 'Δ',
+            '\\Theta' => 'Θ',
+            '\\Sigma' => 'Σ',
+            '\\Omega' => 'Ω',
+            '\\Phi' => 'Φ',
+            '\\degree' => '°',
+            '\\circ' => '°',
+            '\\ldots' => '...',
+            '\\cdots' => '...',
+            '\\dots' => '...',
+            '\\quad' => ' ',
+            '\\qquad' => '  ',
+            '\\%' => '%',
+        ];
     }
 
     private function latexToPlainMath(string $expr): string
@@ -500,51 +600,16 @@ class ModulAjarPdfService
 
         for ($pass = 0; $pass < 4; $pass++) {
             $out = preg_replace('/\\\\d?frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/', '($1)/($2)', $out) ?? $out;
-            $out = preg_replace('/\\\\sqrt\s*\{([^{}]+)\}/', 'sqrt($1)', $out) ?? $out;
+            $out = preg_replace('/\\\\sqrt\s*\[([^\]]+)\]\s*\{([^{}]+)\}/', '^($1)√($2)', $out) ?? $out;
+            $out = preg_replace('/\\\\sqrt\s*\{([^{}]+)\}/', '√($1)', $out) ?? $out;
         }
 
-        $replacements = [
-            '\\times' => '×',
-            '\\cdot' => '·',
-            '\\div' => '÷',
-            '\\pm' => '±',
-            '\\leq' => '<=',
-            '\\le' => '<=',
-            '\\geq' => '>=',
-            '\\ge' => '>=',
-            '\\neq' => '!=',
-            '\\ne' => '!=',
-            '\\approx' => '~=',
-            '\\equiv' => '===',
-            '\\rightarrow' => '->',
-            '\\to' => '->',
-            '\\leftarrow' => '<-',
-            '\\Rightarrow' => '=>',
-            '\\infty' => 'tak hingga',
-            '\\alpha' => 'alpha',
-            '\\beta' => 'beta',
-            '\\gamma' => 'gamma',
-            '\\delta' => 'delta',
-            '\\theta' => 'theta',
-            '\\lambda' => 'lambda',
-            '\\mu' => 'mu',
-            '\\pi' => 'pi',
-            '\\sigma' => 'sigma',
-            '\\omega' => 'omega',
-            '\\Delta' => 'Delta',
-            '\\Sigma' => 'Sigma',
-            '\\degree' => '°',
-            '\\circ' => '°',
-            '\\ldots' => '...',
-            '\\dots' => '...',
-            '\\quad' => ' ',
-            '\\qquad' => '  ',
-            '\\%' => '%',
-        ];
-
-        $out = strtr($out, $replacements);
+        $out = strtr($out, $this->latexSymbolMap());
+        $out = preg_replace('/\\\\(lim|sin|cos|tan|cot|sec|csc|log|ln|exp)\b/', '$1', $out) ?? $out;
+        $out = preg_replace('/\^\s*\{1\}/', '¹', $out) ?? $out;
         $out = preg_replace('/\^\s*\{2\}/', '²', $out) ?? $out;
         $out = preg_replace('/\^\s*\{3\}/', '³', $out) ?? $out;
+        $out = preg_replace('/\^1(?![0-9])/', '¹', $out) ?? $out;
         $out = preg_replace('/\^2(?![0-9])/', '²', $out) ?? $out;
         $out = preg_replace('/\^3(?![0-9])/', '³', $out) ?? $out;
         $out = preg_replace('/\^\s*\{([^{}]+)\}/', '^($1)', $out) ?? $out;

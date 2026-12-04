@@ -240,10 +240,10 @@ export function escapeHtml(text) {
 
 export function hasMathExpression(text) {
     const src = String(text ?? '');
-    if (!src.includes('$') && !src.includes('\\(') && !src.includes('\\[')) {
-        return false;
+    if (/\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\s)([^\n$]+?)(?<!\s)\$/.test(src)) {
+        return true;
     }
-    return /\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\s)([^\n$]+?)(?<!\s)\$/.test(src);
+    return /\\(?:d?frac|sqrt|int|sum|prod|lim|times|div|pm|leq?|geq?|neq?|approx|infty|alpha|beta|gamma|delta|theta|pi|sigma|omega|Delta|Sigma|Omega|angle|triangle|perp|parallel|in|notin|subset|cup|cap|rightarrow|Rightarrow)\b/.test(src);
 }
 
 const LATEX_SYMBOLS = {
@@ -409,6 +409,7 @@ export function renderMathToWordHtml(latex, displayMode = false) {
 
     html = replaceCommandWithTwoArgs(html, 'frac', (num, den) => `<sup>${num}</sup>&frasl;<sub>${den}</sub>`);
     html = replaceCommandWithTwoArgs(html, 'dfrac', (num, den) => `<sup>${num}</sup>&frasl;<sub>${den}</sub>`);
+    html = html.replace(/\\sqrt\s*\[([^\]]+)\]\s*\{([^{}]+)\}/g, '<sup>$1</sup>√($2)');
     html = replaceCommandWithArg(html, 'sqrt', (inner) => `√(${inner})`);
     html = replaceCommandWithArg(html, 'overline', (inner) => `<span style="text-decoration:overline;">${inner}</span>`);
 
@@ -417,6 +418,8 @@ export function renderMathToWordHtml(latex, displayMode = false) {
     for (const cmd of sortedCmds) {
         html = html.split(cmd).join(LATEX_SYMBOLS[cmd]);
     }
+
+    html = html.replace(/\\(lim|sin|cos|tan|cot|sec|csc|log|ln|exp)\b/g, '$1');
 
     // Superscripts & subscripts (braced then single char)
     html = html
@@ -483,6 +486,11 @@ export function renderInlineRichHtml(text, mathMode = 'katex') {
     // 2. Inline math \(...\) and $...$ (single line, non-space boundary)
     working = working.replace(/\\\(([\s\S]+?)\\\)/g, (_, expr) => storeMath(expr, false));
     working = working.replace(/\$(?!\s)([^\n$]+?)(?<!\s)\$/g, (_, expr) => storeMath(expr, false));
+
+    // 3. Fallback: bare LaTeX commands written without $...$ (e.g. "\int 6x² dx" or "\frac{1}{2}")
+    if (working.includes('\\')) {
+        working = working.replace(/\\d?frac\s*\{[^{}]+\}\s*\{[^{}]+\}|\\sqrt(?:\s*\[[^\]]+\])?\s*\{[^{}]+\}|\\(?:int|sum|prod)(?:\s*_(?:\{[^{}]+\}|[A-Za-z0-9]))?(?:\s*\^(?:\{[^{}]+\}|[A-Za-z0-9]))?|\\(?:lim|times|div|pm|leq?|geq?|neq?|approx|equiv|propto|infty|partial|nabla|forall|exists|notin|in|subseteq|subset|supseteq|supset|cup|cap|emptyset|angle|triangle|perp|parallel|leftrightarrow|rightarrow|to|leftarrow|Leftrightarrow|Rightarrow|Leftarrow|alpha|beta|gamma|delta|varepsilon|epsilon|theta|lambda|mu|pi|rho|sigma|varphi|phi|omega|Delta|Theta|Sigma|Omega|Phi)\b/g, (match) => storeMath(match, false));
+    }
 
     // Escape remaining plain text
     let html = escapeHtml(working);
@@ -601,6 +609,79 @@ function renderTableBlockHtml(block, mathMode) {
 
     return `<div class="modul-table-wrap"><table class="modul-table"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`;
 }
+
+export const MATH_SYMBOL_GROUPS = [
+    {
+        category: 'Dasar & Perbandingan',
+        items: [
+            { label: '×', insert: '×', title: 'Kali' },
+            { label: '÷', insert: '÷', title: 'Bagi' },
+            { label: '±', insert: '±', title: 'Plus Minus' },
+            { label: '≠', insert: '≠', title: 'Tidak Sama Dengan' },
+            { label: '≤', insert: '≤', title: 'Kurang Dari Sama Dengan' },
+            { label: '≥', insert: '≥', title: 'Lebih Dari Sama Dengan' },
+            { label: '≈', insert: '≈', title: 'Kira-kira Sama Dengan' },
+            { label: '°', insert: '°', title: 'Derajat' },
+        ],
+    },
+    {
+        category: 'Pangkat, Akar & Pecahan',
+        items: [
+            { label: 'x²', insert: '²', title: 'Pangkat Dua' },
+            { label: 'x³', insert: '³', title: 'Pangkat Tiga' },
+            { label: 'xⁿ', insert: '$x^{n}$', title: 'Pangkat n (LaTeX)' },
+            { label: 'a/b', insert: '$\\frac{a}{b}$', title: 'Pecahan (LaTeX)' },
+            { label: '√x', insert: '$\\sqrt{x}$', title: 'Akar Kuadrat (LaTeX)' },
+            { label: 'ⁿ√x', insert: '$\\sqrt[n]{x}$', title: 'Akar Pangkat n (LaTeX)' },
+            { label: '½', insert: '½', title: 'Setengah' },
+            { label: '¼', insert: '¼', title: 'Seperempat' },
+        ],
+    },
+    {
+        category: 'Kalkulus & Aljabar',
+        items: [
+            { label: '∫', insert: '$\\int f(x)\\,dx$', title: 'Integral Tak Tentu' },
+            { label: '∫ₐᵇ', insert: '$\\int_{a}^{b} f(x)\\,dx$', title: 'Integral Tentu' },
+            { label: '∑', insert: '$\\sum_{i=1}^{n} x_i$', title: 'Sigma / Penjumlahan' },
+            { label: 'lim', insert: '$\\lim_{x \\to 0} f(x)$', title: 'Limit Fungsi' },
+            { label: '∞', insert: '∞', title: 'Tak Hingga' },
+            { label: 'Δ', insert: 'Δ', title: 'Delta / Selisih' },
+            { label: '∂', insert: '∂', title: 'Turunan Parsial' },
+        ],
+    },
+    {
+        category: 'Geometri & Himpunan',
+        items: [
+            { label: '∠', insert: '∠', title: 'Sudut' },
+            { label: '△', insert: '△', title: 'Segitiga' },
+            { label: '⊥', insert: '⊥', title: 'Tegak Lurus' },
+            { label: '∥', insert: '∥', title: 'Sejajar' },
+            { label: '∈', insert: '∈', title: 'Anggota Himpunan' },
+            { label: '∉', insert: '∉', title: 'Bukan Anggota' },
+            { label: '⊂', insert: '⊂', title: 'Himpunan Bagian' },
+            { label: '∪', insert: '∪', title: 'Gabungan (Union)' },
+            { label: '∩', insert: '∩', title: 'Irisan (Intersection)' },
+            { label: '∅', insert: '∅', title: 'Himpunan Kosong' },
+            { label: '→', insert: '→', title: 'Panah / Maka' },
+            { label: '⇒', insert: '⇒', title: 'Implikasi' },
+        ],
+    },
+    {
+        category: 'Huruf Yunani',
+        items: [
+            { label: 'π', insert: 'π', title: 'Pi' },
+            { label: 'α', insert: 'α', title: 'Alpha' },
+            { label: 'β', insert: 'β', title: 'Beta' },
+            { label: 'γ', insert: 'γ', title: 'Gamma' },
+            { label: 'θ', insert: 'θ', title: 'Theta' },
+            { label: 'λ', insert: 'λ', title: 'Lambda' },
+            { label: 'μ', insert: 'μ', title: 'Mu' },
+            { label: 'σ', insert: 'σ', title: 'Sigma' },
+            { label: 'ω', insert: 'ω', title: 'Omega Kecil' },
+            { label: 'Ω', insert: 'Ω', title: 'Omega Besar / Ohm' },
+        ],
+    },
+];
 
 /**
  * Render an entire Modul Ajar section string (including Markdown tables, lists, bold, and LaTeX math)

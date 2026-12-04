@@ -1,6 +1,7 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import {
+    MATH_SYMBOL_GROUPS,
     hasMathExpression,
     parseRichBlocks,
     renderRichSectionHtml,
@@ -33,8 +34,105 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue']);
 
 const rawMode = ref(false);
+const showSymbolPalette = ref(false);
+const activeSymbolCat = ref(0);
 const blocks = ref([]);
 let lastEmitted = null;
+let lastTarget = null;
+
+function trackTarget(event, meta) {
+    const el = event?.target;
+    if (!el) return;
+    lastTarget = {
+        ...meta,
+        el,
+        start: typeof el.selectionStart === 'number' ? el.selectionStart : (el.value?.length ?? 0),
+        end: typeof el.selectionEnd === 'number' ? el.selectionEnd : (el.value?.length ?? 0),
+    };
+}
+
+async function insertMathSymbol(snippet) {
+    const token = String(snippet ?? '');
+    if (!token) return;
+
+    const targetEl = lastTarget?.el && document.body.contains(lastTarget.el) ? lastTarget.el : null;
+
+    if (rawMode.value) {
+        const current = String(props.modelValue ?? '');
+        const start = targetEl ? (targetEl.selectionStart ?? current.length) : current.length;
+        const end = targetEl ? (targetEl.selectionEnd ?? current.length) : current.length;
+        const nextVal = current.slice(0, start) + token + current.slice(end);
+        handleRawInput(nextVal);
+        await nextTick();
+        if (targetEl) {
+            targetEl.focus();
+            const pos = start + token.length;
+            targetEl.setSelectionRange(pos, pos);
+        }
+        return;
+    }
+
+    if (lastTarget?.kind === 'header') {
+        const table = blocks.value[lastTarget.bIdx];
+        if (table?.type === 'table' && table.headers?.[lastTarget.cIdx] !== undefined) {
+            const cur = String(table.headers[lastTarget.cIdx] ?? '');
+            const start = targetEl ? (targetEl.selectionStart ?? cur.length) : cur.length;
+            const end = targetEl ? (targetEl.selectionEnd ?? cur.length) : cur.length;
+            table.headers[lastTarget.cIdx] = cur.slice(0, start) + token + cur.slice(end);
+            commitBlocks();
+            await nextTick();
+            if (targetEl) {
+                targetEl.focus();
+                const pos = start + token.length;
+                targetEl.setSelectionRange(pos, pos);
+            }
+            return;
+        }
+    }
+
+    if (lastTarget?.kind === 'cell') {
+        const table = blocks.value[lastTarget.bIdx];
+        const row = table?.rows?.[lastTarget.rIdx];
+        if (table?.type === 'table' && row && row[lastTarget.cIdx] !== undefined) {
+            const cur = String(row[lastTarget.cIdx] ?? '');
+            const start = targetEl ? (targetEl.selectionStart ?? cur.length) : cur.length;
+            const end = targetEl ? (targetEl.selectionEnd ?? cur.length) : cur.length;
+            row[lastTarget.cIdx] = cur.slice(0, start) + token + cur.slice(end);
+            commitBlocks();
+            await nextTick();
+            if (targetEl) {
+                targetEl.focus();
+                const pos = start + token.length;
+                targetEl.setSelectionRange(pos, pos);
+            }
+            return;
+        }
+    }
+
+    // Fallback or active text block
+    let textIdx = lastTarget?.kind === 'text' ? lastTarget.bIdx : -1;
+    if (textIdx < 0 || !blocks.value[textIdx] || blocks.value[textIdx].type !== 'text') {
+        textIdx = blocks.value.findIndex((b) => b.type === 'text');
+    }
+    if (textIdx < 0) {
+        blocks.value.push({ type: 'text', content: '' });
+        textIdx = blocks.value.length - 1;
+    }
+
+    const block = blocks.value[textIdx];
+    const cur = String(block.content ?? '');
+    const start = targetEl && lastTarget?.kind === 'text' ? (targetEl.selectionStart ?? cur.length) : cur.length;
+    const end = targetEl && lastTarget?.kind === 'text' ? (targetEl.selectionEnd ?? cur.length) : cur.length;
+    block.content = cur.slice(0, start) + token + cur.slice(end);
+    commitBlocks();
+
+    await nextTick();
+    if (targetEl && lastTarget?.kind === 'text') {
+        targetEl.focus();
+        const pos = start + token.length;
+        targetEl.setSelectionRange(pos, pos);
+    }
+}
 
 function syncBlocksFromProp(value) {
     const parsed = parseRichBlocks(value);
@@ -168,6 +266,17 @@ function serializeSingleTable(table) {
             <div class="flex items-center gap-1.5">
                 <button
                     type="button"
+                    @mousedown.prevent
+                    @click="showSymbolPalette = !showSymbolPalette"
+                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10.5px] font-bold transition-colors"
+                    :class="showSymbolPalette ? 'border-sky-500 bg-sky-100 text-sky-900' : 'border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800'"
+                    title="Sisipkan simbol & rumus matematika langsung ke kursor"
+                >
+                    <span class="material-symbols-outlined text-[13px]">functions</span>
+                    Simbol MTK
+                </button>
+                <button
+                    type="button"
                     @click="insertTableBlock"
                     class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[10.5px] font-bold transition-colors"
                     title="Tambahkan tabel interaktif ke bagian ini"
@@ -188,11 +297,61 @@ function serializeSingleTable(table) {
             </div>
         </div>
 
+        <!-- Panel Pilihan Simbol & Rumus Matematika -->
+        <div
+            v-if="showSymbolPalette"
+            class="rounded-xl border border-sky-200 bg-sky-50/80 p-2.5 space-y-2"
+        >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-1">
+                    <button
+                        v-for="(grp, gIdx) in MATH_SYMBOL_GROUPS"
+                        :key="grp.category"
+                        type="button"
+                        @mousedown.prevent
+                        @click="activeSymbolCat = gIdx"
+                        class="px-2 py-0.5 rounded-full text-[10.5px] font-bold transition-colors"
+                        :class="activeSymbolCat === gIdx ? 'bg-sky-700 text-white' : 'bg-white text-slate-700 border border-sky-200 hover:bg-sky-100'"
+                    >
+                        {{ grp.category }}
+                    </button>
+                </div>
+                <button
+                    type="button"
+                    @click="showSymbolPalette = false"
+                    class="text-slate-400 hover:text-slate-700 p-0.5"
+                    title="Tutup panel simbol"
+                >
+                    <span class="material-symbols-outlined text-[15px] leading-none">close</span>
+                </button>
+            </div>
+
+            <div class="flex flex-wrap gap-1.5">
+                <button
+                    v-for="item in (MATH_SYMBOL_GROUPS[activeSymbolCat]?.items || [])"
+                    :key="`${item.label}-${item.title}`"
+                    type="button"
+                    @mousedown.prevent
+                    @click="insertMathSymbol(item.insert)"
+                    class="px-2.5 py-1 rounded-lg bg-white hover:bg-sky-100 border border-sky-200 text-xs font-bold text-slate-800 shadow-2xs transition-colors"
+                    :title="`${item.title} — klik untuk sisipkan`"
+                >
+                    {{ item.label }}
+                </button>
+            </div>
+            <p class="text-[10px] text-sky-800/80">
+                Letakkan kursor pada kotak teks atau sel tabel lalu klik simbol/rumus di atas untuk langsung menyisipkan. Rumus ber-tag <code>$...$</code> dirender otomatis di Pratinjau &amp; Cetak.
+            </p>
+        </div>
+
         <!-- Mode Teks Mentah -->
         <textarea
             v-if="rawMode"
             :value="modelValue"
-            @input="handleRawInput($event.target.value)"
+            @focus="trackTarget($event, { kind: 'raw' })"
+            @click="trackTarget($event, { kind: 'raw' })"
+            @keyup="trackTarget($event, { kind: 'raw' })"
+            @input="trackTarget($event, { kind: 'raw' }); handleRawInput($event.target.value)"
             :rows="Math.max(rows, 5)"
             :placeholder="placeholder"
             class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
@@ -206,7 +365,10 @@ function serializeSingleTable(table) {
                     <div class="relative group">
                         <textarea
                             v-model="block.content"
-                            @input="commitBlocks"
+                            @focus="trackTarget($event, { kind: 'text', bIdx })"
+                            @click="trackTarget($event, { kind: 'text', bIdx })"
+                            @keyup="trackTarget($event, { kind: 'text', bIdx })"
+                            @input="trackTarget($event, { kind: 'text', bIdx }); commitBlocks()"
                             :rows="estimateRows(block.content, blocks.length === 1 ? rows : 2)"
                             :placeholder="placeholder || 'Tulis uraian atau rumus LaTeX seperti $x^2 + y^2 = r^2$...'"
                             class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
@@ -291,7 +453,10 @@ function serializeSingleTable(table) {
                                         <div class="flex items-center gap-1">
                                             <input
                                                 v-model="block.headers[cIdx]"
-                                                @input="commitBlocks"
+                                                @focus="trackTarget($event, { kind: 'header', bIdx, cIdx })"
+                                                @click="trackTarget($event, { kind: 'header', bIdx, cIdx })"
+                                                @keyup="trackTarget($event, { kind: 'header', bIdx, cIdx })"
+                                                @input="trackTarget($event, { kind: 'header', bIdx, cIdx }); commitBlocks()"
                                                 type="text"
                                                 :placeholder="`Header ${cIdx + 1}`"
                                                 class="w-full px-2 py-1 rounded border border-slate-200 focus:border-emerald-600 focus:outline-none bg-white text-[11.5px] font-bold text-slate-800"
@@ -323,7 +488,10 @@ function serializeSingleTable(table) {
                                     >
                                         <textarea
                                             v-model="row[cIdx]"
-                                            @input="commitBlocks"
+                                            @focus="trackTarget($event, { kind: 'cell', bIdx, rIdx, cIdx })"
+                                            @click="trackTarget($event, { kind: 'cell', bIdx, rIdx, cIdx })"
+                                            @keyup="trackTarget($event, { kind: 'cell', bIdx, rIdx, cIdx })"
+                                            @input="trackTarget($event, { kind: 'cell', bIdx, rIdx, cIdx }); commitBlocks()"
                                             rows="2"
                                             placeholder="Isi sel..."
                                             class="w-full px-2 py-1 rounded border border-slate-200 focus:border-emerald-600 focus:outline-none bg-white text-[11.5px] text-slate-800 leading-snug resize-y"
