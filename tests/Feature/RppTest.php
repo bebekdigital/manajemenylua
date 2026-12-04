@@ -267,7 +267,7 @@ class RppTest extends TestCase
             ->postJson('/pembelajaran/perangkat/rpp/settings', [
                 'is_enabled' => true,
                 'provider' => 'gemini',
-                'model' => 'gemini-2.5-flash',
+                'model' => 'gemini-3.5-flash-lite',
                 'api_key' => 'AIzaFakeSecretKey123456',
                 'fallback_provider' => 'groq',
                 'fallback_model' => 'llama-3.3-70b-versatile',
@@ -285,7 +285,7 @@ class RppTest extends TestCase
         $this->actingAs($this->superadmin)
             ->postJson('/pembelajaran/perangkat/rpp/test-ai', [
                 'provider' => 'gemini',
-                'model' => 'gemini-2.5-flash',
+                'model' => 'gemini-3.5-flash-lite',
             ])
             ->assertOk()
             ->assertJsonPath('ok', true);

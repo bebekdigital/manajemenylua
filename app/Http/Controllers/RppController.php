@@ -131,7 +131,7 @@ class RppController extends Controller
             'is_enabled' => $setting ? (bool) $setting->is_enabled : true,
             'has_api_key' => $hasPrimaryKey,
             'provider' => $setting?->provider ?? 'gemini',
-            'model' => $setting?->model ?? 'gemini-2.5-flash',
+            'model' => $setting?->model ?? 'gemini-3.5-flash-lite',
             'daily_limit_per_user' => $dailyLimit,
             'used_today' => $todayUsage,
             'remaining_today' => max(0, $dailyLimit - $todayUsage),

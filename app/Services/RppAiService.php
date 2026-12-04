@@ -16,9 +16,9 @@ class RppAiService
         return [
             'gemini' => [
                 'label' => 'Google Gemini (Free Tier)',
-                'default_model' => 'gemini-2.5-flash',
-                'suggested_models' => ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite'],
-                'free_note' => 'API Key gratis dari Google AI Studio (aistudio.google.com). Respons cepat 3-8 detik.',
+                'default_model' => 'gemini-3.5-flash-lite',
+                'suggested_models' => ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash-lite'],
+                'free_note' => 'API Key gratis dari Google AI Studio (aistudio.google.com). Respons cepat & mendukung Free Tier.',
             ],
             'groq' => [
                 'label' => 'Groq Cloud (Free Tier)',
@@ -102,13 +102,16 @@ class RppAiService
     private function resolveModel(string $provider, ?string $configuredModel): string
     {
         $trimmed = trim((string) $configuredModel);
+        if (str_starts_with($trimmed, 'models/')) {
+            $trimmed = substr($trimmed, strlen('models/'));
+        }
         if ($trimmed !== '') {
             return $trimmed;
         }
 
         $providers = self::providers();
 
-        return $providers[$provider]['default_model'] ?? 'gemini-2.5-flash';
+        return $providers[$provider]['default_model'] ?? 'gemini-3.5-flash-lite';
     }
 
     /**

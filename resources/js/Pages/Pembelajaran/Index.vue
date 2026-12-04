@@ -135,7 +135,7 @@ const aiState = reactive({
     is_enabled: Boolean(props.aiConfig?.is_enabled ?? true),
     has_api_key: Boolean(props.aiConfig?.has_api_key),
     provider: props.aiConfig?.provider || 'gemini',
-    model: props.aiConfig?.model || 'gemini-2.5-flash',
+    model: props.aiConfig?.model || 'gemini-3.5-flash-lite',
     daily_limit_per_user: Number(props.aiConfig?.daily_limit_per_user ?? 10),
     used_today: Number(props.aiConfig?.used_today ?? 0),
     remaining_today: Number(props.aiConfig?.remaining_today ?? 10),
