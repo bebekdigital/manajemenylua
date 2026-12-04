@@ -2,8 +2,6 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
-import KbmJournalModal from './KbmJournalModal.vue';
-import { getUnitBadgeClass } from '@/Utils/studentBadges';
 
 defineOptions({
     layout: AppLayout,
@@ -49,6 +47,7 @@ const props = defineProps({
 });
 
 const page = usePage();
+const DEFAULT_ROW_COUNT = 6;
 const jamOptions = Array.from({ length: 12 }, (_, idx) => idx + 1);
 
 // Toast notification
@@ -163,11 +162,11 @@ function normalizeRow(entry) {
     const jamSelesai = entry.jam_selesai ?? (jamMulai !== '' ? jamMulai : '');
     return {
         ...entry,
+        _isNew: false,
         jam_mulai: jamMulai,
         jam_selesai: jamSelesai,
         employee_id: entry.employee_id || '',
         guru_name: hasEmp ? '' : (entry.guru_name || ''),
-        display_guru_name: entry.guru_name || '',
         useManualGuru: !hasEmp && Boolean(entry.guru_name),
         mapel: entry.mapel || '',
         materi: entry.materi || '',
@@ -181,23 +180,18 @@ function normalizeRow(entry) {
     };
 }
 
-// Local reactive journals & per-classroom drafts
+// Local reactive journals & per-classroom multi-slot drafts
 const localJournals = ref([]);
-const drafts = reactive({});
+const draftPool = reactive({});
+const extraSlotsByClass = reactive({});
 
-function buildDraftForClass(cls, existingEntries = []) {
-    let nextJam = 1;
-    for (const r of existingEntries) {
-        const end = Number(r.jam_selesai || r.jam_mulai || 0);
-        if (end >= nextJam) {
-            nextJam = Math.min(12, end + 1);
-        }
-    }
-
+function buildEmptyDraft(cls, slotNumber) {
     return {
+        _isNew: true,
+        _slotKey: `draft-${cls.id}-${slotNumber}`,
         classroom_id: cls.id,
-        jam_mulai: existingEntries.length > 0 && nextJam <= 12 ? nextJam : (existingEntries.length === 0 ? 1 : ''),
-        jam_selesai: existingEntries.length > 0 && nextJam <= 12 ? nextJam : (existingEntries.length === 0 ? 1 : ''),
+        jam_mulai: '',
+        jam_selesai: '',
         employee_id: '',
         guru_name: '',
         useManualGuru: false,
@@ -211,15 +205,23 @@ function buildDraftForClass(cls, existingEntries = []) {
     };
 }
 
+function ensureDraftSlot(cls, slotIndex) {
+    if (!draftPool[cls.id]) {
+        draftPool[cls.id] = {};
+    }
+    if (!draftPool[cls.id][slotIndex]) {
+        draftPool[cls.id][slotIndex] = buildEmptyDraft(cls, slotIndex);
+    }
+    return draftPool[cls.id][slotIndex];
+}
+
 function syncFromProps() {
     localJournals.value = (props.dailyJournals || []).map(normalizeRow);
-    const grouped = {};
-    for (const r of localJournals.value) {
-        if (!grouped[r.classroom_id]) grouped[r.classroom_id] = [];
-        grouped[r.classroom_id].push(r);
+    for (const key of Object.keys(draftPool)) {
+        delete draftPool[key];
     }
-    for (const cls of props.classrooms) {
-        drafts[cls.id] = buildDraftForClass(cls, grouped[cls.id] || []);
+    for (const key of Object.keys(extraSlotsByClass)) {
+        delete extraSlotsByClass[key];
     }
 }
 
@@ -230,15 +232,6 @@ watch(
     },
     { immediate: true, deep: true }
 );
-
-function getDraft(cls) {
-    if (!cls) return null;
-    if (!drafts[cls.id]) {
-        const existing = journalsByClassroom.value[cls.id] || [];
-        drafts[cls.id] = buildDraftForClass(cls, existing);
-    }
-    return drafts[cls.id];
-}
 
 const allMapelSuggestions = computed(() => {
     const set = new Set(props.mapelSuggestions || []);
@@ -271,7 +264,6 @@ const journalsByClassroom = computed(() => {
 const UNIT_ORDER = ['KBIT', 'TKIT', 'SDIT', 'SMPIT', 'SMAIT'];
 const selectedUnit = ref('');
 const selectedClassroomId = ref(null);
-const searchQuery = ref('');
 
 const unitTabs = computed(() => {
     const counts = new Map();
@@ -337,24 +329,49 @@ const activeClassroom = computed(() => {
     );
 });
 
-const activeClassEntries = computed(() => {
-    if (!activeClassroom.value) return [];
-    const entries = journalsByClassroom.value[activeClassroom.value.id] || [];
-    const q = searchQuery.value.trim().toLowerCase();
-    if (!q) return entries;
-
-    return entries.filter((entry) => {
-        const guruText = entry.employee_id
-            ? props.employees.find((e) => Number(e.id) === Number(entry.employee_id))?.name || ''
-            : entry.guru_name || entry.display_guru_name || '';
-        return (
-            guruText.toLowerCase().includes(q) ||
-            (entry.mapel || '').toLowerCase().includes(q) ||
-            (entry.materi || '').toLowerCase().includes(q) ||
-            (entry.catatan || '').toLowerCase().includes(q)
-        );
-    });
+const activeClassroomHeading = computed(() => {
+    if (!activeClassroom.value) return '';
+    const name = String(activeClassroom.value.name || '').trim();
+    if (/^kelas\s+/i.test(name)) return name;
+    return `Kelas ${name}`;
 });
+
+// Unified Table Rows: saved entries + default 6 rows + any "+ Sesi" added
+const activeTableRows = computed(() => {
+    const cls = activeClassroom.value;
+    if (!cls) return [];
+
+    const saved = journalsByClassroom.value[cls.id] || [];
+    const extra = extraSlotsByClass[cls.id] || 0;
+    const totalRows = Math.max(DEFAULT_ROW_COUNT, saved.length) + extra;
+
+    const rows = [];
+    for (let i = 0; i < totalRows; i++) {
+        if (i < saved.length) {
+            rows.push({
+                key: `saved-${saved[i].id}`,
+                rowNumber: i + 1,
+                slotIndex: i,
+                row: saved[i],
+            });
+        } else {
+            const draft = ensureDraftSlot(cls, i);
+            rows.push({
+                key: draft._slotKey,
+                rowNumber: i + 1,
+                slotIndex: i,
+                row: draft,
+            });
+        }
+    }
+    return rows;
+});
+
+function addExtraSessionSlot() {
+    if (!activeClassroom.value) return;
+    const cid = activeClassroom.value.id;
+    extraSlotsByClass[cid] = (extraSlotsByClass[cid] || 0) + 1;
+}
 
 const activeClassTotalJp = computed(() => {
     if (!activeClassroom.value) return 0;
@@ -362,12 +379,20 @@ const activeClassTotalJp = computed(() => {
     return entries.reduce((sum, r) => sum + (computeDurasiJp(r.jam_mulai, r.jam_selesai) || 0), 0);
 });
 
-const unitFilledCount = computed(() => {
-    return classroomsInUnit.value.filter((cls) => (journalsByClassroom.value[cls.id] || []).length > 0).length;
-});
-
 function classroomEntryCount(classroomId) {
     return (journalsByClassroom.value[classroomId] || []).length;
+}
+
+function hasDraftInput(row) {
+    return Boolean(
+        row.jam_mulai ||
+        row.jam_selesai ||
+        row.employee_id ||
+        (row.guru_name || '').trim() ||
+        (row.mapel || '').trim() ||
+        (row.materi || '').trim() ||
+        (row.catatan || '').trim()
+    );
 }
 
 // Inline jam sync & guru select handlers
@@ -377,7 +402,7 @@ function onJamMulaiChange(row) {
     if (start && (!end || end < start)) {
         row.jam_selesai = start;
     }
-    if ('_dirty' in row) {
+    if (!row._isNew) {
         row._dirty = true;
     }
 }
@@ -388,31 +413,33 @@ function onJamSelesaiChange(row) {
     if (end && (!start || end < start)) {
         row.jam_mulai = end;
     }
-    if ('_dirty' in row) {
+    if (!row._isNew) {
         row._dirty = true;
     }
 }
 
-function onGuruSelectChange(row, value, autoSave = false) {
+function onGuruSelectChange(row, value) {
     if (value === '__manual__') {
         row.useManualGuru = true;
         row.employee_id = '';
-        if ('_dirty' in row) row._dirty = true;
+        if (!row._isNew) row._dirty = true;
         return;
     }
     row.useManualGuru = false;
     row.employee_id = value ? Number(value) : '';
     row.guru_name = '';
-    if ('_dirty' in row) row._dirty = true;
-    if (autoSave && row.employee_id) {
-        saveExistingRow(row);
+    if (!row._isNew) {
+        row._dirty = true;
+        if (row.employee_id) {
+            saveExistingRow(row, false);
+        }
     }
 }
 
 function switchBackToEmployeeSelect(row) {
     row.useManualGuru = false;
     row.guru_name = '';
-    if ('_dirty' in row) row._dirty = true;
+    if (!row._isNew) row._dirty = true;
 }
 
 // CSRF token helper for inline JSON fetch
@@ -462,8 +489,7 @@ function extractValidationError(data, fallbackMsg) {
     return data?.message || fallbackMsg;
 }
 
-async function saveDraftRow(cls) {
-    const draft = getDraft(cls);
+async function saveDraftRow(cls, draft, slotIndex) {
     if (!draft || draft._saving) return;
 
     draft._error = '';
@@ -500,12 +526,23 @@ async function saveDraftRow(cls) {
             return;
         }
 
-        if (data?.journal) {
-            localJournals.value.push(normalizeRow(data.journal));
+        if (draftPool[cls.id]?.[slotIndex]) {
+            delete draftPool[cls.id][slotIndex];
+        }
+        if ((extraSlotsByClass[cls.id] || 0) > 0) {
+            extraSlotsByClass[cls.id] = Math.max(0, extraSlotsByClass[cls.id] - 1);
         }
 
-        const updatedEntries = journalsByClassroom.value[cls.id] || [];
-        drafts[cls.id] = buildDraftForClass(cls, updatedEntries);
+        if (data?.journal) {
+            const created = normalizeRow(data.journal);
+            created._savedNotice = true;
+            localJournals.value.push(created);
+            setTimeout(() => {
+                const found = localJournals.value.find((item) => Number(item.id) === Number(created.id));
+                if (found) found._savedNotice = false;
+            }, 1800);
+        }
+
         showToast('success', data?.message || `Jurnal KBM ${cls.name} berhasil dicatat.`);
     } catch {
         draft._error = 'Koneksi terputus saat menyimpan.';
@@ -566,19 +603,12 @@ async function saveExistingRow(row, force = false) {
     }
 }
 
-// Modal fallback (optional "+ Catat via Modal")
-const modalOpen = ref(false);
-const editingEntry = ref(null);
-const presetClassroom = ref(null);
-
-function openCreateModal(classroom = null) {
-    editingEntry.value = null;
-    presetClassroom.value = classroom || activeClassroom.value;
-    modalOpen.value = true;
-}
-
-function handleModalSuccess(msg) {
-    showToast('success', msg);
+function handleSaveClick(item) {
+    if (item.row._isNew) {
+        saveDraftRow(activeClassroom.value, item.row, item.slotIndex);
+    } else {
+        saveExistingRow(item.row, true);
+    }
 }
 
 // Confirm delete modal
@@ -639,7 +669,7 @@ onUnmounted(() => {
             <option v-for="m in allMapelSuggestions" :key="m" :value="m" />
         </datalist>
 
-        <div class="max-w-[1440px] mx-auto space-y-5">
+        <div class="max-w-[1440px] mx-auto space-y-4 sm:space-y-5">
             <!-- Toast -->
             <Teleport to="body">
                 <Transition
@@ -693,28 +723,16 @@ onUnmounted(() => {
             </div>
 
             <!-- Page Header -->
-            <div class="pt-6 sm:pt-7 md:pt-0 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-                <div>
-                    <h1 ref="mainTitleRef" class="text-2xl md:text-[26px] font-extrabold md:font-bold text-slate-900 tracking-tight leading-tight">
-                        Jurnal KBM
-                    </h1>
-                    <p class="text-xs sm:text-[13.5px] text-slate-500 mt-1 font-medium">
-                        Catat kegiatan belajar mengajar harian langsung per kelas
-                        <template v-if="activeAcademicYear">
-                            • <strong class="text-slate-700">{{ activeAcademicYear.name }} ({{ activeAcademicYear.semester }})</strong>
-                        </template>
-                    </p>
-                </div>
-
-                <button
-                    v-if="tableReady && activeClassroom"
-                    type="button"
-                    @click="openCreateModal(activeClassroom)"
-                    class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-emerald-900 hover:bg-emerald-800 text-xs sm:text-[13px] font-bold text-yellow-200 cursor-pointer transition-colors shadow-xs shrink-0 self-start sm:self-auto"
-                >
-                    <span class="material-symbols-outlined text-[18px]">add_circle</span>
-                    <span>Catat via Modal</span>
-                </button>
+            <div class="pt-6 sm:pt-7 md:pt-0">
+                <h1 ref="mainTitleRef" class="text-2xl md:text-[26px] font-extrabold md:font-bold text-slate-900 tracking-tight leading-tight">
+                    Jurnal KBM
+                </h1>
+                <p class="text-xs sm:text-[13.5px] text-slate-500 mt-1 font-medium">
+                    Catat kegiatan belajar mengajar harian langsung per kelas
+                    <template v-if="activeAcademicYear">
+                        • <strong class="text-slate-700">{{ activeAcademicYear.name }} ({{ activeAcademicYear.semester }})</strong>
+                    </template>
+                </p>
             </div>
 
             <!-- Warning jika migrasi belum dijalankan -->
@@ -845,117 +863,90 @@ onUnmounted(() => {
                         </button>
                     </div>
 
-                    <!-- Search Toolbar -->
-                    <div class="relative max-w-md">
-                        <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[18px] pointer-events-none">
-                            search
-                        </span>
-                        <input
-                            v-model="searchQuery"
-                            type="text"
-                            placeholder="Cari guru, mapel, materi, atau catatan di kelas ini..."
-                            class="w-full pl-9 pr-8 py-2.5 bg-white border border-slate-300 rounded-xl text-xs sm:text-[13.5px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
-                        />
-                        <button
-                            v-if="searchQuery"
-                            type="button"
-                            @click="searchQuery = ''"
-                            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
-                        >
-                            <span class="material-symbols-outlined text-[16px]">close</span>
-                        </button>
-                    </div>
-
-                    <!-- Summary Bar Subpage Kelas Aktif (identik dengan Jurnal Halaqah) -->
+                    <!-- Toolbar Kelas Aktif (Sederhana & Menekankan Nama Kelas) -->
                     <div
                         v-if="activeClassroom"
-                        class="w-full rounded-2xl bg-emerald-50/80 border border-emerald-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-[13px]"
+                        class="w-full rounded-2xl bg-emerald-50/80 border border-emerald-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2"
                     >
-                        <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                            <span class="inline-flex items-center gap-1.5 font-extrabold text-emerald-950">
-                                <span class="material-symbols-outlined text-[16px] text-emerald-700">meeting_room</span>
-                                <span>Kelas {{ activeClassroom.name }}</span>
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <span class="inline-flex items-center gap-2 text-base sm:text-lg font-extrabold text-emerald-950 tracking-tight">
+                                <span class="material-symbols-outlined text-[20px] text-emerald-700">meeting_room</span>
+                                <span>{{ activeClassroomHeading }}</span>
                             </span>
-                            <span :class="['px-2 py-0.5 rounded-full text-[10.5px] font-bold border', getUnitBadgeClass(activeClassroom.unit)]">
-                                {{ activeClassroom.unit }}
+                            <span class="text-xs sm:text-[13px] font-semibold text-slate-600">
+                                • {{ activeClassroom.total_siswa }} siswa
+                                <template v-if="activeClassroom.homeroom_teacher_name">
+                                    • Wali: <span class="text-slate-800">{{ activeClassroom.homeroom_teacher_name }}</span>
+                                </template>
                             </span>
-                            <span class="text-emerald-300 font-bold">•</span>
-                            <span class="font-bold text-slate-700">{{ activeClassroom.total_siswa }} siswa aktif</span>
-                            <template v-if="activeClassroom.homeroom_teacher_name">
-                                <span class="text-emerald-300 font-bold">•</span>
-                                <span class="font-semibold text-slate-700">Wali: {{ activeClassroom.homeroom_teacher_name }}</span>
-                            </template>
                         </div>
 
-                        <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                            <span class="font-extrabold text-emerald-900">
-                                {{ classroomEntryCount(activeClassroom.id) }} sesi • {{ activeClassTotalJp }} JP
-                            </span>
-                            <span class="text-emerald-300 font-bold">•</span>
-                            <span class="font-semibold text-slate-600">
-                                Unit {{ selectedUnit }}: {{ unitFilledCount }}/{{ classroomsInUnit.length }} kelas terisi
-                            </span>
-                        </div>
+                        <span class="px-3 py-1 rounded-full bg-white border border-emerald-200 text-xs font-extrabold text-emerald-900 shrink-0">
+                            {{ classroomEntryCount(activeClassroom.id) }} sesi • {{ activeClassTotalJp }} JP
+                        </span>
                     </div>
 
                     <!-- SUBPAGE KELAS AKTIF -->
                     <template v-if="activeClassroom">
-                        <!-- DESKTOP VIEW: Tabel Kelas Aktif (Style Identik Submenu Lainnya) -->
+                        <!-- DESKTOP VIEW: Tabel Kelas Aktif (Style Identik Submenu Lainnya, Baris Longgar, 6 Baris Default) -->
                         <div class="hidden md:block bg-white rounded-xl border border-emerald-800 shadow-[0_4px_25px_rgba(0,40,20,0.08)] overflow-hidden">
                             <div class="overflow-x-auto">
                                 <table class="w-full text-left border-collapse">
                                     <thead>
                                         <tr class="bg-emerald-800 text-white border-b border-emerald-900 text-[11.5px] font-bold uppercase tracking-wider">
-                                            <th class="py-3.5 px-2.5 w-10 text-center">No</th>
+                                            <th class="py-3.5 px-2.5 w-11 text-center">No</th>
                                             <th class="py-3.5 px-3 w-44 whitespace-nowrap">Jam Ke ... s.d. ...</th>
                                             <th class="py-3.5 px-2.5 w-20 text-center whitespace-nowrap">Durasi</th>
                                             <th class="py-3.5 px-3 w-48">Guru</th>
                                             <th class="py-3.5 px-3 w-40">Mapel</th>
-                                            <th class="py-3.5 px-3 min-w-[210px]">Materi</th>
+                                            <th class="py-3.5 px-3 min-w-[230px]">Materi</th>
                                             <th class="py-3.5 px-2.5 w-28 text-center whitespace-nowrap">Jml Hadir</th>
                                             <th class="py-3.5 px-3 w-44">Catatan</th>
                                             <th class="py-3.5 px-3 w-24 text-center">Aksi</th>
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-slate-200 text-xs">
-                                        <!-- Saved Entries Rows (Inline Editable) -->
                                         <tr
-                                            v-for="(entry, idx) in activeClassEntries"
-                                            :key="entry.id"
+                                            v-for="item in activeTableRows"
+                                            :key="item.key"
                                             :class="[
                                                 'transition-colors align-top',
-                                                entry._dirty ? 'bg-amber-50/40' : 'hover:bg-slate-50/90',
+                                                !item.row._isNew && item.row._dirty
+                                                    ? 'bg-amber-50/40'
+                                                    : item.row._isNew
+                                                        ? 'bg-slate-50/35 hover:bg-emerald-50/25'
+                                                        : 'hover:bg-slate-50/90',
                                             ]"
                                         >
-                                            <td class="py-2.5 px-2.5 text-center font-bold text-slate-500 pt-3.5">
-                                                {{ idx + 1 }}
+                                            <td class="py-4 px-2.5 text-center font-bold text-slate-600 pt-5">
+                                                {{ item.rowNumber }}
                                             </td>
 
                                             <!-- Jam Ke ... s.d. ... -->
-                                            <td class="py-2 px-3">
-                                                <div class="flex items-center gap-1">
+                                            <td class="py-3.5 px-3">
+                                                <div class="flex items-center gap-1.5">
                                                     <select
-                                                        v-model="entry.jam_mulai"
-                                                        @change="onJamMulaiChange(entry); saveExistingRow(entry, false);"
-                                                        class="w-16 px-1.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                                        v-model="item.row.jam_mulai"
+                                                        @change="onJamMulaiChange(item.row); !item.row._isNew && saveExistingRow(item.row, false);"
+                                                        class="w-16 px-2 py-2.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-600 min-h-[40px]"
                                                         aria-label="Jam mulai"
                                                     >
                                                         <option value="">-</option>
-                                                        <option v-for="j in jamOptions" :key="`em-${j}`" :value="j">{{ j }}</option>
+                                                        <option v-for="j in jamOptions" :key="`jm-${item.key}-${j}`" :value="j">{{ j }}</option>
                                                     </select>
                                                     <span class="text-[11px] font-bold text-slate-500">s.d.</span>
                                                     <select
-                                                        v-model="entry.jam_selesai"
-                                                        @change="onJamSelesaiChange(entry); saveExistingRow(entry, false);"
-                                                        class="w-16 px-1.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                                        v-model="item.row.jam_selesai"
+                                                        @change="onJamSelesaiChange(item.row); !item.row._isNew && saveExistingRow(item.row, false);"
+                                                        class="w-16 px-2 py-2.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-600 min-h-[40px]"
                                                         aria-label="Jam selesai"
                                                     >
                                                         <option value="">-</option>
                                                         <option
                                                             v-for="j in jamOptions"
-                                                            :key="`es-${j}`"
+                                                            :key="`js-${item.key}-${j}`"
                                                             :value="j"
-                                                            :disabled="entry.jam_mulai && j < Number(entry.jam_mulai)"
+                                                            :disabled="item.row.jam_mulai && j < Number(item.row.jam_mulai)"
                                                         >
                                                             {{ j }}
                                                         </option>
@@ -964,23 +955,23 @@ onUnmounted(() => {
                                             </td>
 
                                             <!-- Durasi (Auto JP) -->
-                                            <td class="py-2.5 px-2.5 text-center pt-3">
+                                            <td class="py-4 px-2.5 text-center pt-5">
                                                 <span
-                                                    v-if="computeDurasiJp(entry.jam_mulai, entry.jam_selesai)"
-                                                    class="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-extrabold whitespace-nowrap"
+                                                    v-if="computeDurasiJp(item.row.jam_mulai, item.row.jam_selesai)"
+                                                    class="inline-flex items-center px-2.5 py-1 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-extrabold whitespace-nowrap"
                                                 >
-                                                    {{ computeDurasiJp(entry.jam_mulai, entry.jam_selesai) }} JP
+                                                    {{ computeDurasiJp(item.row.jam_mulai, item.row.jam_selesai) }} JP
                                                 </span>
                                                 <span v-else class="text-slate-400 font-medium">-</span>
                                             </td>
 
                                             <!-- Guru (Inline Dropdown / Manual) -->
-                                            <td class="py-2 px-3">
+                                            <td class="py-3.5 px-3">
                                                 <select
-                                                    v-if="!entry.useManualGuru"
-                                                    :value="entry.employee_id"
-                                                    @change="onGuruSelectChange(entry, $event.target.value, true)"
-                                                    class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                                    v-if="!item.row.useManualGuru"
+                                                    :value="item.row.employee_id"
+                                                    @change="onGuruSelectChange(item.row, $event.target.value)"
+                                                    class="w-full px-2.5 py-2.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600 min-h-[40px]"
                                                 >
                                                     <option value="">-- Pilih Guru --</option>
                                                     <option v-for="emp in employees" :key="emp.id" :value="emp.id">
@@ -990,67 +981,67 @@ onUnmounted(() => {
                                                 </select>
                                                 <div v-else class="flex items-center gap-1">
                                                     <input
-                                                        v-model="entry.guru_name"
+                                                        v-model="item.row.guru_name"
                                                         type="text"
                                                         placeholder="Nama guru..."
-                                                        @input="entry._dirty = true"
-                                                        @blur="saveExistingRow(entry, false)"
-                                                        @keydown.enter.prevent="saveExistingRow(entry, true)"
-                                                        class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                                        @input="!item.row._isNew && (item.row._dirty = true)"
+                                                        @blur="!item.row._isNew && saveExistingRow(item.row, false)"
+                                                        @keydown.enter.prevent="handleSaveClick(item)"
+                                                        class="w-full px-2.5 py-2.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600 min-h-[40px]"
                                                     />
                                                     <button
                                                         type="button"
-                                                        @click="switchBackToEmployeeSelect(entry)"
-                                                        class="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
+                                                        @click="switchBackToEmployeeSelect(item.row)"
+                                                        class="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
                                                         title="Pilih dari daftar pegawai"
                                                     >
-                                                        <span class="material-symbols-outlined text-[15px]">list</span>
+                                                        <span class="material-symbols-outlined text-[16px]">list</span>
                                                     </button>
                                                 </div>
                                             </td>
 
                                             <!-- Mapel -->
-                                            <td class="py-2 px-3">
+                                            <td class="py-3.5 px-3">
                                                 <input
-                                                    v-model="entry.mapel"
+                                                    v-model="item.row.mapel"
                                                     type="text"
                                                     list="kbm-mapel-suggestions"
-                                                    placeholder="Mata pelajaran..."
-                                                    @input="entry._dirty = true"
-                                                    @blur="saveExistingRow(entry, false)"
-                                                    @keydown.enter.prevent="saveExistingRow(entry, true)"
-                                                    class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                                    placeholder="Pilih / isi mapel..."
+                                                    @input="!item.row._isNew && (item.row._dirty = true)"
+                                                    @blur="!item.row._isNew && saveExistingRow(item.row, false)"
+                                                    @keydown.enter.prevent="handleSaveClick(item)"
+                                                    class="w-full px-2.5 py-2.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600 min-h-[40px]"
                                                 />
                                             </td>
 
                                             <!-- Materi -->
-                                            <td class="py-2 px-3">
+                                            <td class="py-3.5 px-3">
                                                 <textarea
-                                                    v-model="entry.materi"
-                                                    rows="1"
-                                                    placeholder="Materi pembelajaran..."
-                                                    @input="entry._dirty = true"
-                                                    @blur="saveExistingRow(entry, false)"
-                                                    class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:border-emerald-600 resize-y min-h-[32px]"
+                                                    v-model="item.row.materi"
+                                                    rows="2"
+                                                    placeholder="Isi materi pembelajaran..."
+                                                    @input="!item.row._isNew && (item.row._dirty = true)"
+                                                    @blur="!item.row._isNew && saveExistingRow(item.row, false)"
+                                                    class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600 resize-y min-h-[54px]"
                                                 ></textarea>
-                                                <p v-if="entry._error" class="text-[10.5px] text-rose-600 font-semibold mt-1">
-                                                    {{ entry._error }}
+                                                <p v-if="item.row._error" class="text-[10.5px] text-rose-600 font-semibold mt-1">
+                                                    {{ item.row._error }}
                                                 </p>
                                             </td>
 
                                             <!-- Jumlah Hadir -->
-                                            <td class="py-2 px-2.5">
-                                                <div class="flex items-center justify-center gap-1">
+                                            <td class="py-3.5 px-2.5">
+                                                <div class="flex items-center justify-center gap-1 pt-0.5">
                                                     <input
-                                                        v-model="entry.jumlah_hadir"
+                                                        v-model="item.row.jumlah_hadir"
                                                         type="number"
                                                         min="0"
                                                         max="1000"
                                                         placeholder="0"
-                                                        @input="entry._dirty = true"
-                                                        @blur="saveExistingRow(entry, false)"
-                                                        @keydown.enter.prevent="saveExistingRow(entry, true)"
-                                                        class="w-14 px-1.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-center text-slate-900 focus:outline-none focus:border-emerald-600"
+                                                        @input="!item.row._isNew && (item.row._dirty = true)"
+                                                        @blur="!item.row._isNew && saveExistingRow(item.row, false)"
+                                                        @keydown.enter.prevent="handleSaveClick(item)"
+                                                        class="w-16 px-2 py-2.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-center text-slate-900 focus:outline-none focus:border-emerald-600 min-h-[40px]"
                                                     />
                                                     <span v-if="activeClassroom.total_siswa > 0" class="text-[11px] font-semibold text-slate-500 whitespace-nowrap">
                                                         /{{ activeClassroom.total_siswa }}
@@ -1059,43 +1050,47 @@ onUnmounted(() => {
                                             </td>
 
                                             <!-- Catatan -->
-                                            <td class="py-2 px-3">
-                                                <input
-                                                    v-model="entry.catatan"
-                                                    type="text"
+                                            <td class="py-3.5 px-3">
+                                                <textarea
+                                                    v-model="item.row.catatan"
+                                                    rows="2"
                                                     placeholder="Catatan opsional..."
-                                                    @input="entry._dirty = true"
-                                                    @blur="saveExistingRow(entry, false)"
-                                                    @keydown.enter.prevent="saveExistingRow(entry, true)"
-                                                    class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-emerald-600"
-                                                />
+                                                    @input="!item.row._isNew && (item.row._dirty = true)"
+                                                    @blur="!item.row._isNew && saveExistingRow(item.row, false)"
+                                                    class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 leading-relaxed focus:outline-none focus:border-emerald-600 resize-y min-h-[54px]"
+                                                ></textarea>
                                             </td>
 
                                             <!-- Aksi -->
-                                            <td class="py-2 px-3 text-center">
-                                                <div class="inline-flex items-center justify-center gap-1">
+                                            <td class="py-3.5 px-3 text-center pt-4">
+                                                <div class="inline-flex items-center justify-center gap-1.5">
                                                     <button
                                                         type="button"
-                                                        :disabled="entry._saving"
-                                                        @click="saveExistingRow(entry, true)"
+                                                        :disabled="item.row._saving"
+                                                        @click="handleSaveClick(item)"
                                                         :class="[
-                                                            'w-7 h-7 rounded-lg border flex items-center justify-center transition-colors cursor-pointer',
-                                                            entry._dirty
-                                                                ? 'bg-emerald-900 border-emerald-950 text-yellow-200 hover:bg-emerald-800'
-                                                                : entry._savedNotice
-                                                                    ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
-                                                                    : 'bg-white border-slate-200 text-slate-500 hover:text-emerald-800 hover:bg-emerald-50',
+                                                            'h-9 px-2.5 rounded-lg border flex items-center justify-center gap-1 transition-colors cursor-pointer text-[11px] font-bold',
+                                                            item.row._isNew
+                                                                ? hasDraftInput(item.row)
+                                                                    ? 'bg-emerald-900 border-emerald-950 text-yellow-200 hover:bg-emerald-800'
+                                                                    : 'bg-white border-emerald-300 text-emerald-800 hover:bg-emerald-50'
+                                                                : item.row._dirty
+                                                                    ? 'bg-emerald-900 border-emerald-950 text-yellow-200 hover:bg-emerald-800'
+                                                                    : item.row._savedNotice
+                                                                        ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
+                                                                        : 'bg-white border-slate-200 text-slate-500 hover:text-emerald-800 hover:bg-emerald-50',
                                                         ]"
-                                                        :title="entry._saving ? 'Menyimpan...' : entry._dirty ? 'Simpan perubahan' : 'Simpan'"
+                                                        :title="item.row._saving ? 'Menyimpan...' : 'Simpan baris'"
                                                     >
                                                         <span class="material-symbols-outlined text-[16px]">
-                                                            {{ entry._saving ? 'sync' : entry._savedNotice ? 'check_circle' : 'save' }}
+                                                            {{ item.row._saving ? 'sync' : item.row._savedNotice ? 'check_circle' : 'save' }}
                                                         </span>
                                                     </button>
                                                     <button
+                                                        v-if="!item.row._isNew"
                                                         type="button"
-                                                        @click="confirmDeleteJournal(entry)"
-                                                        class="w-7 h-7 rounded-lg bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-rose-500 hover:text-rose-700 flex items-center justify-center transition-colors cursor-pointer"
+                                                        @click="confirmDeleteJournal(item.row)"
+                                                        class="w-9 h-9 rounded-lg bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-rose-500 hover:text-rose-700 flex items-center justify-center transition-colors cursor-pointer"
                                                         title="Hapus baris"
                                                     >
                                                         <span class="material-symbols-outlined text-[16px]">delete</span>
@@ -1103,229 +1098,80 @@ onUnmounted(() => {
                                                 </div>
                                             </td>
                                         </tr>
-
-                                        <!-- Inline New Row (Langsung Bisa Diisi untuk Kelas Aktif) -->
-                                        <tr class="bg-emerald-50/35 align-top">
-                                            <td class="py-2.5 px-2.5 text-center pt-3">
-                                                <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-emerald-900 text-yellow-200 text-[11px] font-bold">
-                                                    +
-                                                </span>
-                                            </td>
-
-                                            <!-- Jam Ke ... s.d. ... -->
-                                            <td class="py-2 px-3">
-                                                <div class="flex items-center gap-1">
-                                                    <select
-                                                        v-model="getDraft(activeClassroom).jam_mulai"
-                                                        @change="onJamMulaiChange(getDraft(activeClassroom))"
-                                                        class="w-16 px-1.5 py-1.5 rounded-lg border border-emerald-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-600"
-                                                        aria-label="Jam mulai baru"
-                                                    >
-                                                        <option value="">-</option>
-                                                        <option v-for="j in jamOptions" :key="`dm-${j}`" :value="j">{{ j }}</option>
-                                                    </select>
-                                                    <span class="text-[11px] font-bold text-slate-500">s.d.</span>
-                                                    <select
-                                                        v-model="getDraft(activeClassroom).jam_selesai"
-                                                        @change="onJamSelesaiChange(getDraft(activeClassroom))"
-                                                        class="w-16 px-1.5 py-1.5 rounded-lg border border-emerald-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-600"
-                                                        aria-label="Jam selesai baru"
-                                                    >
-                                                        <option value="">-</option>
-                                                        <option
-                                                            v-for="j in jamOptions"
-                                                            :key="`ds-${j}`"
-                                                            :value="j"
-                                                            :disabled="getDraft(activeClassroom).jam_mulai && j < Number(getDraft(activeClassroom).jam_mulai)"
-                                                        >
-                                                            {{ j }}
-                                                        </option>
-                                                    </select>
-                                                </div>
-                                            </td>
-
-                                            <!-- Durasi (Auto JP) -->
-                                            <td class="py-2.5 px-2.5 text-center pt-3">
-                                                <span
-                                                    v-if="computeDurasiJp(getDraft(activeClassroom).jam_mulai, getDraft(activeClassroom).jam_selesai)"
-                                                    class="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-900 text-yellow-200 text-[11px] font-extrabold whitespace-nowrap"
-                                                >
-                                                    {{ computeDurasiJp(getDraft(activeClassroom).jam_mulai, getDraft(activeClassroom).jam_selesai) }} JP
-                                                </span>
-                                                <span v-else class="text-slate-400 font-medium">-</span>
-                                            </td>
-
-                                            <!-- Guru -->
-                                            <td class="py-2 px-3">
-                                                <select
-                                                    v-if="!getDraft(activeClassroom).useManualGuru"
-                                                    :value="getDraft(activeClassroom).employee_id"
-                                                    @change="onGuruSelectChange(getDraft(activeClassroom), $event.target.value, false)"
-                                                    class="w-full px-2 py-1.5 rounded-lg border border-emerald-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
-                                                >
-                                                    <option value="">-- Pilih Guru --</option>
-                                                    <option v-for="emp in employees" :key="emp.id" :value="emp.id">
-                                                        {{ emp.name }}
-                                                    </option>
-                                                    <option value="__manual__">+ Ketik Manual...</option>
-                                                </select>
-                                                <div v-else class="flex items-center gap-1">
-                                                    <input
-                                                        v-model="getDraft(activeClassroom).guru_name"
-                                                        type="text"
-                                                        placeholder="Ketik nama guru..."
-                                                        @keydown.enter.prevent="saveDraftRow(activeClassroom)"
-                                                        class="w-full px-2 py-1.5 rounded-lg border border-emerald-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
-                                                    />
-                                                    <button
-                                                        type="button"
-                                                        @click="switchBackToEmployeeSelect(getDraft(activeClassroom))"
-                                                        class="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
-                                                        title="Pilih dari daftar pegawai"
-                                                    >
-                                                        <span class="material-symbols-outlined text-[15px]">list</span>
-                                                    </button>
-                                                </div>
-                                            </td>
-
-                                            <!-- Mapel -->
-                                            <td class="py-2 px-3">
-                                                <input
-                                                    v-model="getDraft(activeClassroom).mapel"
-                                                    type="text"
-                                                    list="kbm-mapel-suggestions"
-                                                    placeholder="Isi mapel..."
-                                                    @keydown.enter.prevent="saveDraftRow(activeClassroom)"
-                                                    class="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
-                                                />
-                                            </td>
-
-                                            <!-- Materi -->
-                                            <td class="py-2 px-3">
-                                                <textarea
-                                                    v-model="getDraft(activeClassroom).materi"
-                                                    rows="1"
-                                                    placeholder="Isi materi hari ini..."
-                                                    class="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:border-emerald-600 resize-y min-h-[32px]"
-                                                ></textarea>
-                                                <p v-if="getDraft(activeClassroom)._error" class="text-[10.5px] text-rose-600 font-semibold mt-1">
-                                                    {{ getDraft(activeClassroom)._error }}
-                                                </p>
-                                            </td>
-
-                                            <!-- Jumlah Hadir -->
-                                            <td class="py-2 px-2.5">
-                                                <div class="flex items-center justify-center gap-1">
-                                                    <input
-                                                        v-model="getDraft(activeClassroom).jumlah_hadir"
-                                                        type="number"
-                                                        min="0"
-                                                        max="1000"
-                                                        placeholder="0"
-                                                        @keydown.enter.prevent="saveDraftRow(activeClassroom)"
-                                                        class="w-14 px-1.5 py-1.5 rounded-lg border border-emerald-300 bg-white text-xs font-bold text-center text-slate-900 focus:outline-none focus:border-emerald-600"
-                                                    />
-                                                    <span v-if="activeClassroom.total_siswa > 0" class="text-[11px] font-semibold text-slate-500 whitespace-nowrap">
-                                                        /{{ activeClassroom.total_siswa }}
-                                                    </span>
-                                                </div>
-                                            </td>
-
-                                            <!-- Catatan -->
-                                            <td class="py-2 px-3">
-                                                <input
-                                                    v-model="getDraft(activeClassroom).catatan"
-                                                    type="text"
-                                                    placeholder="Catatan opsional..."
-                                                    @keydown.enter.prevent="saveDraftRow(activeClassroom)"
-                                                    class="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-emerald-600"
-                                                />
-                                            </td>
-
-                                            <!-- Aksi Tambah -->
-                                            <td class="py-2 px-3 text-center">
-                                                <button
-                                                    type="button"
-                                                    :disabled="getDraft(activeClassroom)._saving"
-                                                    @click="saveDraftRow(activeClassroom)"
-                                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 disabled:opacity-60 text-yellow-200 text-[11px] font-bold cursor-pointer transition-colors whitespace-nowrap"
-                                                >
-                                                    <span class="material-symbols-outlined text-[14px]">
-                                                        {{ getDraft(activeClassroom)._saving ? 'sync' : 'add_task' }}
-                                                    </span>
-                                                    <span>Simpan</span>
-                                                </button>
-                                            </td>
-                                        </tr>
                                     </tbody>
                                 </table>
                             </div>
                         </div>
 
-                        <!-- MOBILE VIEW: Cards Inline Kelas Aktif -->
-                        <div class="md:hidden space-y-2.5">
-                            <!-- Saved Cards -->
+                        <!-- MOBILE VIEW: Cards Inline Kelas Aktif (6 Default Baris) -->
+                        <div class="md:hidden space-y-3">
                             <div
-                                v-for="(entry, idx) in activeClassEntries"
-                                :key="`m-entry-${entry.id}`"
-                                class="rounded-2xl border border-emerald-800/30 bg-white p-3.5 shadow-2xs space-y-2.5"
+                                v-for="item in activeTableRows"
+                                :key="`m-${item.key}`"
+                                :class="[
+                                    'rounded-2xl border p-4 shadow-2xs space-y-3',
+                                    item.row._isNew ? 'border-slate-200 bg-white' : 'border-emerald-800/35 bg-white',
+                                ]"
                             >
                                 <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
                                     <div class="flex items-center gap-2">
-                                        <span class="px-2 py-0.5 rounded-md bg-emerald-800 text-white text-[10.5px] font-bold">
-                                            #{{ idx + 1 }}
+                                        <span class="px-2.5 py-0.5 rounded-md bg-emerald-800 text-white text-xs font-bold">
+                                            No. {{ item.rowNumber }}
                                         </span>
                                         <span
-                                            v-if="computeDurasiJp(entry.jam_mulai, entry.jam_selesai)"
+                                            v-if="computeDurasiJp(item.row.jam_mulai, item.row.jam_selesai)"
                                             class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-extrabold"
                                         >
-                                            {{ computeDurasiJp(entry.jam_mulai, entry.jam_selesai) }} JP
+                                            {{ computeDurasiJp(item.row.jam_mulai, item.row.jam_selesai) }} JP
                                         </span>
                                     </div>
-                                    <div class="flex items-center gap-1">
+                                    <div class="flex items-center gap-1.5">
                                         <button
                                             type="button"
-                                            :disabled="entry._saving"
-                                            @click="saveExistingRow(entry, true)"
-                                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-900 text-yellow-200 text-[11px] font-bold cursor-pointer"
+                                            :disabled="item.row._saving"
+                                            @click="handleSaveClick(item)"
+                                            class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-900 text-yellow-200 text-xs font-bold cursor-pointer"
                                         >
-                                            <span class="material-symbols-outlined text-[14px]">save</span>
+                                            <span class="material-symbols-outlined text-[15px]">
+                                                {{ item.row._saving ? 'sync' : item.row._savedNotice ? 'check_circle' : 'save' }}
+                                            </span>
                                             <span>Simpan</span>
                                         </button>
                                         <button
+                                            v-if="!item.row._isNew"
                                             type="button"
-                                            @click="confirmDeleteJournal(entry)"
-                                            class="w-7 h-7 rounded-lg bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center cursor-pointer"
+                                            @click="confirmDeleteJournal(item.row)"
+                                            class="w-8 h-8 rounded-lg bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center cursor-pointer"
                                         >
-                                            <span class="material-symbols-outlined text-[15px]">delete</span>
+                                            <span class="material-symbols-outlined text-[16px]">delete</span>
                                         </button>
                                     </div>
                                 </div>
 
-                                <div class="grid grid-cols-2 gap-2">
+                                <div class="grid grid-cols-2 gap-2.5">
                                     <div class="col-span-2">
                                         <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Jam Ke s.d. Jam Ke</label>
                                         <div class="flex items-center gap-1.5">
                                             <select
-                                                v-model="entry.jam_mulai"
-                                                @change="onJamMulaiChange(entry); saveExistingRow(entry, false);"
-                                                class="flex-1 px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900"
+                                                v-model="item.row.jam_mulai"
+                                                @change="onJamMulaiChange(item.row); !item.row._isNew && saveExistingRow(item.row, false);"
+                                                class="flex-1 px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900"
                                             >
                                                 <option value="">-</option>
-                                                <option v-for="j in jamOptions" :key="`mem-${j}`" :value="j">Jam {{ j }}</option>
+                                                <option v-for="j in jamOptions" :key="`mjm-${item.key}-${j}`" :value="j">Jam {{ j }}</option>
                                             </select>
                                             <span class="text-xs font-bold text-slate-600">s.d.</span>
                                             <select
-                                                v-model="entry.jam_selesai"
-                                                @change="onJamSelesaiChange(entry); saveExistingRow(entry, false);"
-                                                class="flex-1 px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900"
+                                                v-model="item.row.jam_selesai"
+                                                @change="onJamSelesaiChange(item.row); !item.row._isNew && saveExistingRow(item.row, false);"
+                                                class="flex-1 px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900"
                                             >
                                                 <option value="">-</option>
                                                 <option
                                                     v-for="j in jamOptions"
-                                                    :key="`mes-${j}`"
+                                                    :key="`mjs-${item.key}-${j}`"
                                                     :value="j"
-                                                    :disabled="entry.jam_mulai && j < Number(entry.jam_mulai)"
+                                                    :disabled="item.row.jam_mulai && j < Number(item.row.jam_mulai)"
                                                 >
                                                     Jam {{ j }}
                                                 </option>
@@ -1336,10 +1182,10 @@ onUnmounted(() => {
                                     <div class="col-span-2">
                                         <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Guru</label>
                                         <select
-                                            v-if="!entry.useManualGuru"
-                                            :value="entry.employee_id"
-                                            @change="onGuruSelectChange(entry, $event.target.value, true)"
-                                            class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900"
+                                            v-if="!item.row.useManualGuru"
+                                            :value="item.row.employee_id"
+                                            @change="onGuruSelectChange(item.row, $event.target.value)"
+                                            class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900"
                                         >
                                             <option value="">-- Pilih Guru --</option>
                                             <option v-for="emp in employees" :key="emp.id" :value="emp.id">{{ emp.name }}</option>
@@ -1347,13 +1193,14 @@ onUnmounted(() => {
                                         </select>
                                         <div v-else class="flex items-center gap-1">
                                             <input
-                                                v-model="entry.guru_name"
+                                                v-model="item.row.guru_name"
                                                 type="text"
-                                                @input="entry._dirty = true"
-                                                @blur="saveExistingRow(entry, false)"
-                                                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900"
+                                                placeholder="Ketik nama guru..."
+                                                @input="!item.row._isNew && (item.row._dirty = true)"
+                                                @blur="!item.row._isNew && saveExistingRow(item.row, false)"
+                                                class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900"
                                             />
-                                            <button type="button" @click="switchBackToEmployeeSelect(entry)" class="p-1.5 rounded-lg bg-slate-100 text-slate-600">
+                                            <button type="button" @click="switchBackToEmployeeSelect(item.row)" class="p-2 rounded-lg bg-slate-100 text-slate-600">
                                                 <span class="material-symbols-outlined text-[15px]">list</span>
                                             </button>
                                         </div>
@@ -1362,185 +1209,73 @@ onUnmounted(() => {
                                     <div>
                                         <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Mapel</label>
                                         <input
-                                            v-model="entry.mapel"
+                                            v-model="item.row.mapel"
                                             type="text"
                                             list="kbm-mapel-suggestions"
-                                            @input="entry._dirty = true"
-                                            @blur="saveExistingRow(entry, false)"
-                                            class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900"
+                                            placeholder="Mapel..."
+                                            @input="!item.row._isNew && (item.row._dirty = true)"
+                                            @blur="!item.row._isNew && saveExistingRow(item.row, false)"
+                                            class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900"
                                         />
                                     </div>
 
                                     <div>
                                         <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-                                            Hadir <span v-if="activeClassroom.total_siswa > 0">/ {{ activeClassroom.total_siswa }}</span>
+                                            Jml Hadir <span v-if="activeClassroom.total_siswa > 0">/ {{ activeClassroom.total_siswa }}</span>
                                         </label>
                                         <input
-                                            v-model="entry.jumlah_hadir"
+                                            v-model="item.row.jumlah_hadir"
                                             type="number"
                                             min="0"
-                                            @input="entry._dirty = true"
-                                            @blur="saveExistingRow(entry, false)"
-                                            class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900"
+                                            @input="!item.row._isNew && (item.row._dirty = true)"
+                                            @blur="!item.row._isNew && saveExistingRow(item.row, false)"
+                                            class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900"
                                         />
                                     </div>
 
                                     <div class="col-span-2">
                                         <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Materi</label>
                                         <textarea
-                                            v-model="entry.materi"
+                                            v-model="item.row.materi"
                                             rows="2"
-                                            @input="entry._dirty = true"
-                                            @blur="saveExistingRow(entry, false)"
-                                            class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-900"
+                                            placeholder="Materi pembelajaran..."
+                                            @input="!item.row._isNew && (item.row._dirty = true)"
+                                            @blur="!item.row._isNew && saveExistingRow(item.row, false)"
+                                            class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-900 leading-relaxed"
                                         ></textarea>
                                     </div>
 
                                     <div class="col-span-2">
                                         <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Catatan</label>
                                         <input
-                                            v-model="entry.catatan"
+                                            v-model="item.row.catatan"
                                             type="text"
-                                            placeholder="Opsional..."
-                                            @input="entry._dirty = true"
-                                            @blur="saveExistingRow(entry, false)"
-                                            class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-900"
+                                            placeholder="Catatan opsional..."
+                                            @input="!item.row._isNew && (item.row._dirty = true)"
+                                            @blur="!item.row._isNew && saveExistingRow(item.row, false)"
+                                            class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-900"
                                         />
                                     </div>
                                 </div>
 
-                                <p v-if="entry._error" class="text-[11px] font-semibold text-rose-600">{{ entry._error }}</p>
+                                <p v-if="item.row._error" class="text-[11px] font-semibold text-rose-600">{{ item.row._error }}</p>
                             </div>
+                        </div>
 
-                            <!-- Mobile Inline Draft Card -->
-                            <div class="rounded-2xl border border-emerald-800/50 bg-emerald-50/45 p-3.5 space-y-2.5">
-                                <div class="flex items-center justify-between gap-2">
-                                    <span class="text-xs font-extrabold text-emerald-950">+ Tambah Catatan {{ activeClassroom.name }}</span>
-                                    <span
-                                        v-if="computeDurasiJp(getDraft(activeClassroom).jam_mulai, getDraft(activeClassroom).jam_selesai)"
-                                        class="px-2 py-0.5 rounded-md bg-emerald-900 text-yellow-200 text-[10.5px] font-extrabold"
-                                    >
-                                        {{ computeDurasiJp(getDraft(activeClassroom).jam_mulai, getDraft(activeClassroom).jam_selesai) }} JP
-                                    </span>
-                                </div>
-
-                                <div class="grid grid-cols-2 gap-2">
-                                    <div class="col-span-2 flex items-center gap-1.5">
-                                        <select
-                                            v-model="getDraft(activeClassroom).jam_mulai"
-                                            @change="onJamMulaiChange(getDraft(activeClassroom))"
-                                            class="flex-1 px-2 py-1.5 rounded-lg border border-emerald-300 bg-white text-xs font-bold text-slate-900"
-                                        >
-                                            <option value="">-</option>
-                                            <option v-for="j in jamOptions" :key="`mdm-${j}`" :value="j">Jam {{ j }}</option>
-                                        </select>
-                                        <span class="text-xs font-bold text-slate-600">s.d.</span>
-                                        <select
-                                            v-model="getDraft(activeClassroom).jam_selesai"
-                                            @change="onJamSelesaiChange(getDraft(activeClassroom))"
-                                            class="flex-1 px-2 py-1.5 rounded-lg border border-emerald-300 bg-white text-xs font-bold text-slate-900"
-                                        >
-                                            <option value="">-</option>
-                                            <option
-                                                v-for="j in jamOptions"
-                                                :key="`mds-${j}`"
-                                                :value="j"
-                                                :disabled="getDraft(activeClassroom).jam_mulai && j < Number(getDraft(activeClassroom).jam_mulai)"
-                                            >
-                                                Jam {{ j }}
-                                            </option>
-                                        </select>
-                                    </div>
-
-                                    <div class="col-span-2">
-                                        <select
-                                            v-if="!getDraft(activeClassroom).useManualGuru"
-                                            :value="getDraft(activeClassroom).employee_id"
-                                            @change="onGuruSelectChange(getDraft(activeClassroom), $event.target.value, false)"
-                                            class="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-white text-xs font-semibold text-slate-900"
-                                        >
-                                            <option value="">-- Pilih Guru --</option>
-                                            <option v-for="emp in employees" :key="emp.id" :value="emp.id">{{ emp.name }}</option>
-                                            <option value="__manual__">+ Ketik Manual...</option>
-                                        </select>
-                                        <div v-else class="flex items-center gap-1">
-                                            <input
-                                                v-model="getDraft(activeClassroom).guru_name"
-                                                type="text"
-                                                placeholder="Ketik nama guru..."
-                                                class="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-white text-xs font-semibold text-slate-900"
-                                            />
-                                            <button type="button" @click="switchBackToEmployeeSelect(getDraft(activeClassroom))" class="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-600">
-                                                <span class="material-symbols-outlined text-[15px]">list</span>
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    <input
-                                        v-model="getDraft(activeClassroom).mapel"
-                                        type="text"
-                                        list="kbm-mapel-suggestions"
-                                        placeholder="Mapel..."
-                                        class="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-white text-xs font-semibold text-slate-900"
-                                    />
-
-                                    <input
-                                        v-model="getDraft(activeClassroom).jumlah_hadir"
-                                        type="number"
-                                        min="0"
-                                        :placeholder="activeClassroom.total_siswa ? `Hadir (/${activeClassroom.total_siswa})` : 'Jml hadir'"
-                                        class="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-white text-xs font-bold text-slate-900"
-                                    />
-
-                                    <textarea
-                                        v-model="getDraft(activeClassroom).materi"
-                                        rows="2"
-                                        placeholder="Materi pembelajaran..."
-                                        class="col-span-2 w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-white text-xs font-medium text-slate-900"
-                                    ></textarea>
-
-                                    <input
-                                        v-model="getDraft(activeClassroom).catatan"
-                                        type="text"
-                                        placeholder="Catatan (opsional)..."
-                                        class="col-span-2 w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-white text-xs font-medium text-slate-900"
-                                    />
-                                </div>
-
-                                <p v-if="getDraft(activeClassroom)._error" class="text-[11px] font-semibold text-rose-600">{{ getDraft(activeClassroom)._error }}</p>
-
-                                <button
-                                    type="button"
-                                    :disabled="getDraft(activeClassroom)._saving"
-                                    @click="saveDraftRow(activeClassroom)"
-                                    class="w-full py-2 rounded-xl bg-emerald-900 text-yellow-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-                                >
-                                    <span class="material-symbols-outlined text-[16px]">
-                                        {{ getDraft(activeClassroom)._saving ? 'sync' : 'add_task' }}
-                                    </span>
-                                    <span>{{ getDraft(activeClassroom)._saving ? 'Menyimpan...' : `Simpan Jurnal ${activeClassroom.name}` }}</span>
-                                </button>
-                            </div>
+                        <!-- Tab / Tombol + Sesi di Bawah Tabel -->
+                        <div class="flex items-center justify-start pt-1">
+                            <button
+                                type="button"
+                                @click="addExtraSessionSlot"
+                                class="inline-flex items-center gap-1 px-4 py-2 rounded-full bg-slate-100 hover:bg-emerald-50 border border-slate-300 hover:border-emerald-400 text-xs font-bold text-slate-700 hover:text-emerald-900 cursor-pointer transition-colors"
+                            >
+                                <span>+ Sesi</span>
+                            </button>
                         </div>
                     </template>
                 </template>
             </template>
         </div>
-
-        <!-- Modal Form KBM (Opsional) -->
-        <Teleport to="body">
-            <KbmJournalModal
-                :show="modalOpen"
-                :editing="editingEntry"
-                :preset-classroom="presetClassroom"
-                :selected-date="currentDate"
-                :classrooms="classrooms"
-                :employees="employees"
-                :mapel-suggestions="allMapelSuggestions"
-                @close="modalOpen = false"
-                @success="handleModalSuccess"
-            />
-        </Teleport>
 
         <!-- Confirm Delete Modal -->
         <Teleport to="body">
