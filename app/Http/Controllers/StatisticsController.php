@@ -10,6 +10,7 @@ use App\Models\Student;
 use App\Models\StudentAcademicRecord;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -315,45 +316,105 @@ class StatisticsController extends Controller
             abort(403, 'Akses ditolak: Anda tidak memiliki izin untuk melihat statistik pegawai.');
         }
 
-        $totalEmployees = Employee::count();
-        $activeEmployees = Employee::where('status_keaktifan', 'aktif')->count();
-        $inactiveEmployees = Employee::where('status_keaktifan', '!=', 'aktif')->count();
+        $with = [];
+        if (Schema::hasTable('employee_positions')) {
+            $with[] = 'positions';
+        }
+        if (Schema::hasTable('employee_records')) {
+            $with[] = 'records';
+        }
+        if (Schema::hasTable('employee_education_histories')) {
+            $with[] = 'educationHistories';
+        }
+
+        $employeeCollection = Employee::with($with)
+            ->orderBy('nama')
+            ->get();
+
+        $totalEmployees = $employeeCollection->count();
+        $activeEmployees = $employeeCollection
+            ->filter(fn (Employee $e): bool => strtolower(trim((string) ($e->status_keaktifan ?? 'aktif'))) === 'aktif')
+            ->count();
+        $inactiveEmployees = $totalEmployees - $activeEmployees;
 
         // Rekap Jenis Kelamin
-        $genderL = Employee::where('jk', 'L')->count();
-        $genderP = Employee::where('jk', 'P')->count();
+        $genderL = $employeeCollection->filter(fn (Employee $e): bool => strtoupper(trim((string) $e->jk)) === 'L')->count();
+        $genderP = $employeeCollection->filter(fn (Employee $e): bool => strtoupper(trim((string) $e->jk)) === 'P')->count();
 
         // Rekap per Unit Kerja dari EmployeePosition
-        $unitPositions = DB::table('employee_positions')
-            ->select('unit_kerja', DB::raw('COUNT(DISTINCT employee_id) as total'))
-            ->whereNotNull('unit_kerja')
-            ->where('unit_kerja', '!=', '')
-            ->groupBy('unit_kerja')
-            ->orderByDesc('total')
-            ->get()
-            ->map(function ($row) {
-                return [
+        $unitPositions = Schema::hasTable('employee_positions')
+            ? DB::table('employee_positions')
+                ->select('unit_kerja', DB::raw('COUNT(DISTINCT employee_id) as total'))
+                ->whereNotNull('unit_kerja')
+                ->where('unit_kerja', '!=', '')
+                ->groupBy('unit_kerja')
+                ->orderByDesc('total')
+                ->get()
+                ->map(fn ($row) => [
                     'unit' => $row->unit_kerja,
                     'total' => (int) $row->total,
-                ];
-            });
+                ])
+            : collect();
 
-        // Rekap Jenis Kepegawaian (GTY, GTT, PTT, dsb)
-        $employmentTypes = DB::table('employee_positions')
-            ->select('jenis_kepegawaian', DB::raw('COUNT(DISTINCT employee_id) as total'))
-            ->whereNotNull('jenis_kepegawaian')
-            ->where('jenis_kepegawaian', '!=', '')
-            ->groupBy('jenis_kepegawaian')
-            ->orderByDesc('total')
-            ->get()
-            ->map(function ($row) {
-                return [
+        // Rekap Jenis Kepegawaian (Tenaga Pendidik, Tenaga Kependidikan, dsb)
+        $employmentTypes = Schema::hasTable('employee_positions')
+            ? DB::table('employee_positions')
+                ->select('jenis_kepegawaian', DB::raw('COUNT(DISTINCT employee_id) as total'))
+                ->whereNotNull('jenis_kepegawaian')
+                ->where('jenis_kepegawaian', '!=', '')
+                ->groupBy('jenis_kepegawaian')
+                ->orderByDesc('total')
+                ->get()
+                ->map(fn ($row) => [
                     'type' => $row->jenis_kepegawaian,
                     'total' => (int) $row->total,
+                ])
+            : collect();
+
+        $employees = $employeeCollection
+            ->map(function (Employee $e): array {
+                $activePositions = $e->relationLoaded('positions') ? $e->activePositions() : collect();
+                $primaryPos = $activePositions->first();
+                $latestRecord = $e->relationLoaded('records')
+                    ? $e->records->sortByDesc('tmt_kenaikan_jenjang')->first()
+                    : null;
+                $latestEducation = $e->relationLoaded('educationHistories')
+                    ? $e->educationHistories->sortByDesc('tahun_lulus')->first()
+                    : null;
+
+                $units = $activePositions
+                    ->pluck('unit_kerja')
+                    ->map(fn ($u) => trim((string) $u))
+                    ->filter()
+                    ->unique()
+                    ->values()
+                    ->all();
+
+                $tmtDate = $e->tmt_pengangkatan ? $e->tmt_pengangkatan->format('Y-m-d') : null;
+                $tahunMasuk = $e->tmt_pengangkatan ? (string) $e->tmt_pengangkatan->format('Y') : null;
+
+                return [
+                    'id' => $e->id,
+                    'nipy' => $e->nipy,
+                    'nama' => $e->nama,
+                    'nama_lengkap_gelar' => $e->nama_lengkap_gelar,
+                    'jk' => $e->jk ? strtoupper(trim((string) $e->jk)) : null,
+                    'status_keaktifan' => $e->status_keaktifan ?: 'Aktif',
+                    'tmt_pengangkatan' => $tmtDate,
+                    'tahun_masuk' => $tahunMasuk,
+                    'unit_kerja' => $primaryPos?->unit_kerja ?: ($units[0] ?? null),
+                    'units' => $units,
+                    'jabatan' => $primaryPos?->jabatan,
+                    'jenis_kepegawaian' => $primaryPos?->jenis_kepegawaian,
+                    'jenjang_kepegawaian' => $latestRecord?->jenjang_kepegawaian,
+                    'pendidikan_terakhir' => $latestEducation?->jenjang_pendidikan,
                 ];
-            });
+            })
+            ->values()
+            ->all();
 
         return Inertia::render('Statistics/EmployeeStatistics', [
+            'employees' => $employees,
             'metrics' => [
                 'total' => $totalEmployees,
                 'active' => $activeEmployees,
