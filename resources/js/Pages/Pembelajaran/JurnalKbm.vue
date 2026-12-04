@@ -1193,8 +1193,8 @@ onUnmounted(() => {
                                                 Belum Dipetakan
                                             </span>
                                         </div>
-                                        <p v-if="latestByStudent[student.id]" class="text-[11px] text-slate-400 mt-0.5">
-                                            Terakhir: {{ formatLatestText(latestByStudent[student.id]) }} ({{ latestByStudent[student.id].tanggal_human }})
+                                        <p v-if="latestByStudent[student.id]" class="text-[11px] text-slate-900 font-medium mt-0.5">
+                                            <span class="font-bold">Terakhir:</span> {{ formatLatestText(latestByStudent[student.id]) }} ({{ latestByStudent[student.id].tanggal_human }})
                                         </p>
                                     </div>
 
@@ -1293,7 +1293,8 @@ onUnmounted(() => {
                 <!-- TAB 2: REKAP BULANAN                                         -->
                 <!-- ============================================================ -->
                 <template v-else>
-                    <div class="bg-white rounded-xl border border-emerald-800 shadow-[0_4px_25px_rgba(0,40,20,0.08)] overflow-hidden">
+                    <!-- Desktop Table -->
+                    <div class="hidden md:block bg-white rounded-xl border border-emerald-800 shadow-[0_4px_25px_rgba(0,40,20,0.08)] overflow-hidden">
                         <div class="overflow-x-auto">
                             <table class="w-full text-left border-collapse">
                                 <thead>
@@ -1396,6 +1397,132 @@ onUnmounted(() => {
                                     </tr>
                                 </tbody>
                             </table>
+                        </div>
+                    </div>
+
+                    <!-- Mobile Cards (md:hidden) -->
+                    <div class="md:hidden pb-16 space-y-3">
+                        <template v-if="filteredRekapRoster.length > 0">
+                            <div
+                                v-for="(student, idx) in filteredRekapRoster"
+                                :key="`rekap-m-${student.id}`"
+                                class="bg-white rounded-2xl border border-slate-200/90 p-3.5 shadow-2xs space-y-2.5"
+                            >
+                                <div class="flex items-start justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <span class="text-[11px] font-bold text-slate-400">#{{ idx + 1 }}</span>
+                                            <button
+                                                type="button"
+                                                @click="openStudentHistory(student)"
+                                                class="text-sm font-extrabold text-slate-900 hover:text-emerald-800 text-left cursor-pointer"
+                                            >
+                                                {{ student.nama }}
+                                            </button>
+                                            <span
+                                                v-if="student.jk"
+                                                :class="['px-1.5 py-0.2 rounded text-[9.5px] font-bold border shrink-0', getGenderBadgeClass(student.jk)]"
+                                            >
+                                                {{ student.jk }}
+                                            </span>
+                                            <span v-if="student.kelas" class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-700">
+                                                {{ student.kelas }}
+                                            </span>
+                                            <span v-else class="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[10px] font-semibold text-amber-800">
+                                                Belum Dipetakan
+                                            </span>
+                                        </div>
+                                        <p v-if="student.nisn" class="text-[10.5px] text-slate-500 font-mono mt-0.5">{{ student.nisn }}</p>
+                                    </div>
+
+                                    <button
+                                        type="button"
+                                        @click="openStudentHistory(student)"
+                                        class="p-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-600 cursor-pointer shrink-0"
+                                        title="Lihat riwayat hafalan"
+                                    >
+                                        <span class="material-symbols-outlined text-[16px] block">history</span>
+                                    </button>
+                                </div>
+
+                                <!-- Tahsin / Setoran Hafalan -->
+                                <div class="p-2.5 rounded-xl bg-slate-50/90 border border-slate-200/80 space-y-1">
+                                    <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                        Tahsin / Setoran Hafalan
+                                    </div>
+                                    <div
+                                        v-if="monthlyRekapByStudent[student.id]?.hafalan_summary || (monthlyRekapByStudent[student.id]?.tahsin_count || 0) > 0"
+                                        class="space-y-1 text-xs"
+                                    >
+                                        <div v-if="monthlyRekapByStudent[student.id]?.hafalan_summary" class="space-y-0.5">
+                                            <p class="font-bold text-slate-900 leading-snug">
+                                                {{ formatSurahRange({ hadir: true, ...monthlyRekapByStudent[student.id].hafalan_summary }) }}
+                                            </p>
+                                            <p class="text-[11px] font-semibold text-emerald-700">
+                                                {{ monthlyRekapByStudent[student.id].hafalan_count }}x setoran hafalan
+                                            </p>
+                                        </div>
+                                        <div v-if="(monthlyRekapByStudent[student.id]?.tahsin_count || 0) > 0">
+                                            <span class="inline-flex px-1.5 py-0.5 rounded border text-[10px] font-bold bg-indigo-50 text-indigo-800 border-indigo-200">
+                                                Tahsin ({{ monthlyRekapByStudent[student.id].tahsin_count }}x)
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <p v-else class="text-xs text-slate-400 italic">Belum ada setoran pada bulan ini</p>
+                                </div>
+
+                                <!-- Ringkasan Halaman, Total Juz, Juziyah, Keterangan -->
+                                <div class="grid grid-cols-2 gap-2 text-xs">
+                                    <div class="px-2.5 py-2 rounded-xl bg-emerald-50/60 border border-emerald-200/80">
+                                        <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-800/80">
+                                            Jumlah Halaman
+                                        </div>
+                                        <div class="font-extrabold text-emerald-950 mt-0.5">
+                                            <template v-if="(monthlyRekapByStudent[student.id]?.jumlah_halaman || 0) > 0">
+                                                {{ Number(monthlyRekapByStudent[student.id].jumlah_halaman).toLocaleString('id-ID', { maximumFractionDigits: 1 }) }} halaman
+                                            </template>
+                                            <template v-else-if="(monthlyRekapByStudent[student.id]?.jumlah_baris || 0) > 0">
+                                                {{ monthlyRekapByStudent[student.id].jumlah_baris }} baris
+                                            </template>
+                                            <span v-else class="text-slate-400 font-semibold">-</span>
+                                        </div>
+                                    </div>
+
+                                    <div class="px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200/80">
+                                        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                            Total Juz
+                                        </div>
+                                        <div class="font-extrabold text-slate-900 mt-0.5">
+                                            {{ formatTotalJuzLabel(rekapTotalJuzByStudent[student.id]) }}
+                                        </div>
+                                        <div
+                                            v-if="rekapTotalJuzByStudent[student.id]?.completedSurahs > 0"
+                                            class="text-[10px] text-slate-600"
+                                        >
+                                            {{ rekapTotalJuzByStudent[student.id].completedSurahs }} surat selesai
+                                        </div>
+                                        <div
+                                            v-else-if="rekapTotalJuzByStudent[student.id]?.partialSurahs > 0"
+                                            class="text-[10px] text-amber-700"
+                                        >
+                                            {{ rekapTotalJuzByStudent[student.id].partialSurahs }} surat berjalan
+                                        </div>
+                                    </div>
+
+                                    <div class="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200/80">
+                                        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Juziyah</div>
+                                        <div class="text-[11px] text-slate-400 min-h-[16px]"></div>
+                                    </div>
+
+                                    <div class="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200/80">
+                                        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Keterangan</div>
+                                        <div class="text-[11px] text-slate-400 min-h-[16px]"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+                        <div v-else class="py-10 text-center text-xs text-slate-400">
+                            Tidak ada data santri pada kelas atau pencarian ini.
                         </div>
                     </div>
                 </template>
