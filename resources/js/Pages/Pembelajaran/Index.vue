@@ -1263,9 +1263,9 @@ onUnmounted(() => {
 
                     <!-- STEP 3: HASIL MODUL AJAR (EDIT MANUAL / PRATINJAU / DOWNLOAD / CETAK / AI LANJUTAN / ULANGI) -->
                     <div v-else-if="susunStep === 'result'" class="space-y-4">
-                        <!-- Perintah AI Lanjutan Card -->
+                        <!-- Perintah AI Lanjutan Card (hanya tampil pada mode Buat dengan AI) -->
                         <div
-                            v-if="aiState.is_enabled && aiState.has_api_key"
+                            v-if="modulForm.generated_by_ai && aiState.is_enabled && aiState.has_api_key"
                             class="bg-emerald-50/70 rounded-2xl border border-emerald-200 p-4 space-y-3"
                         >
                             <div class="flex flex-wrap items-center justify-between gap-2">
