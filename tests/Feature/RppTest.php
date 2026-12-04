@@ -510,8 +510,8 @@ class RppTest extends TestCase
                 'kegiatan_pendahuluan' => $refinedPayload['kegiatan_pendahuluan'],
                 'kegiatan_inti' => $refinedPayload['kegiatan_inti'],
                 'kegiatan_penutup' => $refinedPayload['kegiatan_penutup'],
-                'asesmen' => $refinedPayload['asesmen'],
-                'lkpd_ringkas' => $refinedPayload['lkpd_ringkas'],
+                'asesmen' => $refinedPayload['asesmen']."\n\n| Aspek Penilaian | Skor 4 | Skor 3 |\n| --- | --- | --- |\n| Pemahaman | Lengkap dengan rumus \$\\frac{a}{b} \\times \\sqrt{x^2 + 1}\$ | Cukup tepat |",
+                'lkpd_ringkas' => $refinedPayload['lkpd_ringkas']."\n\nHitunglah \$\$\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\$\$",
             ]);
 
         $pdfResponse->assertOk();

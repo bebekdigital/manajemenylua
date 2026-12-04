@@ -329,7 +329,7 @@ Kembalikan HANYA JSON valid (tanpa markdown fence, tanpa pengantar) dengan struk
   "refleksi_guru": "2-3 poin pertanyaan refleksi guru setelah pembelajaran"
 }
 
-Setiap nilai field berupa teks string berbahasa Indonesia yang jelas, rapi dengan baris baru (\\n) jika bernomor.
+Setiap nilai field berupa teks string berbahasa Indonesia yang jelas, rapi dengan baris baru (\\n) jika bernomor. Jika menyertakan rubrik penilaian atau matriks kegiatan berbentuk tabel, gunakan format tabel Markdown standar (`| Kolom 1 | Kolom 2 |` dengan baris pemisah `| --- | --- |`). Untuk rumus matematika atau IPA, tuliskan menggunakan notasi LaTeX `$...$` (inline) atau `$$...$$` (blok) agar tampil rapi.
 PROMPT;
     }
 
@@ -384,7 +384,7 @@ PERINTAH LANJUTAN DARI GURU:
 
 {$focusLine}
 
-Kembalikan HANYA JSON valid (tanpa markdown fence, tanpa teks lain) dengan KE-12 key yang sama persis (`capaian_pembelajaran`, `tujuan_pembelajaran`, `profil_pelajar`, `sarana_prasarana`, `pemahaman_bermakna`, `pertanyaan_pemantik`, `kegiatan_pendahuluan`, `kegiatan_inti`, `kegiatan_penutup`, `asesmen`, `lkpd_ringkas`, `refleksi_guru`). Pertahankan isi bagian yang tidak diminta diubah agar tidak hilang, dan tingkatkan bagian yang diminta secara detail, operasional, serta siap ajar.
+Kembalikan HANYA JSON valid (tanpa markdown fence, tanpa teks lain) dengan KE-12 key yang sama persis (`capaian_pembelajaran`, `tujuan_pembelajaran`, `profil_pelajar`, `sarana_prasarana`, `pemahaman_bermakna`, `pertanyaan_pemantik`, `kegiatan_pendahuluan`, `kegiatan_inti`, `kegiatan_penutup`, `asesmen`, `lkpd_ringkas`, `refleksi_guru`). Pertahankan isi bagian yang tidak diminta diubah agar tidak hilang, dan tingkatkan bagian yang diminta secara detail, operasional, serta siap ajar. Jika menyajikan tabel gunakan tabel Markdown (`| ... |` dengan baris pemisah `| --- |`), dan jika ada rumus matematika/IPA gunakan notasi LaTeX `$...$` atau `$$...$$`.
 PROMPT;
     }
 

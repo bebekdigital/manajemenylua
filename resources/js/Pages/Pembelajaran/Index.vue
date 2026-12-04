@@ -4,6 +4,9 @@ import { Head, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { getUnitBadgeClass } from '@/Utils/studentBadges';
 import { downloadModulAjarAsPdf, downloadRppAsWord, openRppPrintWindow } from '@/Utils/rppExport';
+import { renderRichSectionHtml } from '@/Utils/modulRichText';
+import ModulSectionEditor from '@/Pages/Pembelajaran/ModulSectionEditor.vue';
+import 'katex/dist/katex.min.css';
 
 defineOptions({
     layout: AppLayout,
@@ -1467,9 +1470,10 @@ onUnmounted(() => {
                                     <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald-900 bg-emerald-50 border-l-4 border-emerald-700 px-3 py-1.5 rounded-r-lg">
                                         {{ sec[0] }}
                                     </h3>
-                                    <p class="text-xs sm:text-[13px] text-slate-800 whitespace-pre-line leading-relaxed px-2">
-                                        {{ sec[1] || '-' }}
-                                    </p>
+                                    <div
+                                        class="modul-rich-content text-xs sm:text-[13px] text-slate-800 leading-relaxed px-2"
+                                        v-html="renderRichSectionHtml(sec[1], { mathMode: 'katex' })"
+                                    ></div>
                                 </div>
                             </div>
 
@@ -1560,26 +1564,21 @@ onUnmounted(() => {
                                 </div>
 
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div>
-                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                            Capaian Pembelajaran (CP)
-                                        </label>
-                                        <textarea
+                                    <div class="md:col-span-2">
+                                        <ModulSectionEditor
                                             v-model="modulForm.capaian_pembelajaran"
-                                            rows="3"
-                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
-                                        ></textarea>
+                                            label="Capaian Pembelajaran (CP)"
+                                            :rows="3"
+                                        />
                                     </div>
 
-                                    <div>
-                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                            Tujuan Pembelajaran (TP) <span class="text-rose-500">*</span>
-                                        </label>
-                                        <textarea
+                                    <div class="md:col-span-2">
+                                        <ModulSectionEditor
                                             v-model="modulForm.tujuan_pembelajaran"
-                                            rows="3"
-                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
-                                        ></textarea>
+                                            label="Tujuan Pembelajaran (TP)"
+                                            :required="true"
+                                            :rows="3"
+                                        />
                                     </div>
 
                                     <div>
@@ -1605,96 +1604,64 @@ onUnmounted(() => {
                                     </div>
 
                                     <div>
-                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                            Pemahaman Bermakna
-                                        </label>
-                                        <textarea
+                                        <ModulSectionEditor
                                             v-model="modulForm.pemahaman_bermakna"
-                                            rows="2"
-                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
-                                        ></textarea>
+                                            label="Pemahaman Bermakna"
+                                            :rows="2"
+                                        />
                                     </div>
 
                                     <div>
-                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                            Pertanyaan Pemantik
-                                        </label>
-                                        <textarea
+                                        <ModulSectionEditor
                                             v-model="modulForm.pertanyaan_pemantik"
-                                            rows="2"
-                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
-                                        ></textarea>
+                                            label="Pertanyaan Pemantik"
+                                            :rows="2"
+                                        />
                                     </div>
                                 </div>
 
-                                <div class="space-y-3.5 pt-2 border-t border-slate-100">
-                                    <div>
-                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                            Kegiatan Pendahuluan <span class="text-rose-500">*</span>
-                                        </label>
-                                        <textarea
-                                            v-model="modulForm.kegiatan_pendahuluan"
-                                            rows="3"
-                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
-                                        ></textarea>
-                                    </div>
+                                <div class="space-y-4 pt-2 border-t border-slate-100">
+                                    <ModulSectionEditor
+                                        v-model="modulForm.kegiatan_pendahuluan"
+                                        label="Kegiatan Pendahuluan"
+                                        :required="true"
+                                        :rows="3"
+                                    />
 
-                                    <div>
-                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                            Kegiatan Inti <span class="text-rose-500">*</span>
-                                        </label>
-                                        <textarea
-                                            v-model="modulForm.kegiatan_inti"
-                                            rows="6"
-                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
-                                        ></textarea>
-                                    </div>
+                                    <ModulSectionEditor
+                                        v-model="modulForm.kegiatan_inti"
+                                        label="Kegiatan Inti"
+                                        :required="true"
+                                        :rows="6"
+                                    />
 
-                                    <div>
-                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                            Kegiatan Penutup <span class="text-rose-500">*</span>
-                                        </label>
-                                        <textarea
-                                            v-model="modulForm.kegiatan_penutup"
-                                            rows="3"
-                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
-                                        ></textarea>
-                                    </div>
+                                    <ModulSectionEditor
+                                        v-model="modulForm.kegiatan_penutup"
+                                        label="Kegiatan Penutup"
+                                        :required="true"
+                                        :rows="3"
+                                    />
                                 </div>
 
-                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
-                                    <div>
-                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                            Asesmen & Rubrik <span class="text-rose-500">*</span>
-                                        </label>
-                                        <textarea
-                                            v-model="modulForm.asesmen"
-                                            rows="4"
-                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
-                                        ></textarea>
-                                    </div>
+                                <div class="space-y-4 pt-2 border-t border-slate-100">
+                                    <ModulSectionEditor
+                                        v-model="modulForm.asesmen"
+                                        label="Asesmen & Rubrik"
+                                        :required="true"
+                                        :rows="4"
+                                    />
 
-                                    <div>
-                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                            LKPD Ringkas (Siap Pakai)
-                                        </label>
-                                        <textarea
-                                            v-model="modulForm.lkpd_ringkas"
-                                            rows="4"
-                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
-                                        ></textarea>
-                                    </div>
+                                    <ModulSectionEditor
+                                        v-model="modulForm.lkpd_ringkas"
+                                        label="LKPD Ringkas (Siap Pakai)"
+                                        :rows="4"
+                                    />
 
-                                    <div class="md:col-span-2">
-                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                            Refleksi Guru
-                                        </label>
-                                        <textarea
-                                            v-model="modulForm.refleksi_guru"
-                                            rows="2"
-                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
-                                        ></textarea>
-                                    </div>
+                                    <ModulSectionEditor
+                                        v-model="modulForm.refleksi_guru"
+                                        label="Refleksi Guru"
+                                        :rows="2"
+                                    />
                                 </div>
                             </div>
                         </div>
@@ -2142,3 +2109,61 @@ onUnmounted(() => {
         </Teleport>
     </div>
 </template>
+
+<style>
+.modul-rich-content .modul-line {
+    margin: 2px 0;
+}
+.modul-rich-content .modul-spacer {
+    height: 6px;
+}
+.modul-rich-content .modul-subheading {
+    font-weight: 700;
+    color: #064e3b;
+    margin: 8px 0 4px;
+}
+.modul-rich-content .modul-list {
+    list-style: disc;
+    padding-left: 1.25rem;
+    margin: 4px 0 6px;
+}
+.modul-rich-content .modul-list li {
+    margin: 2px 0;
+}
+.modul-rich-content .modul-inline-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: #f1f5f9;
+    padding: 1px 4px;
+    border-radius: 4px;
+    font-size: 0.9em;
+}
+.modul-rich-content .modul-math-block {
+    overflow-x: auto;
+    padding: 4px 0;
+}
+.modul-rich-content .modul-table-wrap {
+    overflow-x: auto;
+    margin: 8px 0;
+}
+.modul-rich-content table.modul-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    background: #ffffff;
+}
+.modul-rich-content table.modul-table th,
+.modul-rich-content table.modul-table td {
+    border: 1px solid #cbd5e1;
+    padding: 6px 9px;
+    vertical-align: top;
+    line-height: 1.45;
+}
+.modul-rich-content table.modul-table thead th {
+    background-color: #ecfdf5;
+    color: #064e3b;
+    font-weight: 700;
+}
+.modul-rich-content table.modul-table tbody tr:nth-child(even) {
+    background-color: #f8fafc;
+}
+</style>

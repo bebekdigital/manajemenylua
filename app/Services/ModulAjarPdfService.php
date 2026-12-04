@@ -148,9 +148,12 @@ class ModulAjarPdfService
 
     private function renderSection(SimplePdfWriter $pdf, string $title, string $body, float $y): float
     {
-        $lines = $pdf->wrapText($body, self::CONTENT_WIDTH - 6.0, 'F1', 10.0);
+        $blocks = $this->parseBlocks($body);
+        if (empty($blocks)) {
+            return $y;
+        }
 
-        // Start on a new page if the heading + first 2 lines cannot fit
+        // Start on a new page if the heading + first few lines cannot fit
         if ($y + 18.0 > self::PAGE_BOTTOM_Y) {
             $pdf->addPage();
             $y = 18.0;
@@ -165,21 +168,390 @@ class ModulAjarPdfService
         $pdf->textAligned(self::MARGIN_X + 3.5, $y + 4.6, self::CONTENT_WIDTH - 5.0, strtoupper($title), 'F2', 9.5, 'L');
         $y += 10.5;
 
-        $pdf->setTextColor(15, 23, 42);
-        foreach ($lines as $line) {
-            if ($y > self::PAGE_BOTTOM_Y) {
-                $pdf->addPage();
-                $y = 18.0;
-                $pdf->setTextColor(15, 23, 42);
-            }
+        foreach ($blocks as $block) {
+            if ($block['type'] === 'table') {
+                $y = $this->renderMarkdownTable($pdf, $block['headers'], $block['rows'], $y);
+            } else {
+                $readable = $this->toPdfReadableText($block['content']);
+                $lines = $pdf->wrapText($readable, self::CONTENT_WIDTH - 6.0, 'F1', 10.0);
 
-            if ($line !== '') {
-                $pdf->textAligned(self::MARGIN_X + 3.0, $y, self::CONTENT_WIDTH - 6.0, $line, 'F1', 10.0, 'L');
+                $pdf->setTextColor(15, 23, 42);
+                foreach ($lines as $line) {
+                    if ($y > self::PAGE_BOTTOM_Y) {
+                        $pdf->addPage();
+                        $y = 18.0;
+                        $pdf->setTextColor(15, 23, 42);
+                    }
+
+                    if ($line !== '') {
+                        $pdf->textAligned(self::MARGIN_X + 3.0, $y, self::CONTENT_WIDTH - 6.0, $line, 'F1', 10.0, 'L');
+                    }
+                    $y += self::LINE_HEIGHT;
+                }
             }
-            $y += self::LINE_HEIGHT;
         }
 
         return $y + 3.5;
+    }
+
+    /**
+     * Parse raw section body into alternating 'text' and 'table' blocks.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function parseBlocks(string $rawText): array
+    {
+        $normalized = str_replace(["\r\n", "\r"], "\n", $rawText);
+        if (trim($normalized) === '') {
+            return [];
+        }
+
+        $lines = explode("\n", $normalized);
+        $blocks = [];
+        $textBuffer = [];
+        $count = count($lines);
+        $i = 0;
+
+        $flushText = static function () use (&$textBuffer, &$blocks): void {
+            if (empty($textBuffer)) {
+                return;
+            }
+            $joined = trim(implode("\n", $textBuffer), "\n");
+            if ($joined !== '') {
+                $blocks[] = ['type' => 'text', 'content' => $joined];
+            }
+            $textBuffer = [];
+        };
+
+        while ($i < $count) {
+            $line = $lines[$i];
+            $nextLine = $i + 1 < $count ? $lines[$i + 1] : '';
+
+            if (str_contains($line, '|') && $this->isSeparatorLine($nextLine)) {
+                $flushText();
+
+                $headers = array_map(
+                    fn (string $cell): string => $this->toPdfReadableText(str_ireplace(['<br>', '<br/>', '<br />'], "\n", $cell)),
+                    $this->splitPipeRow($line)
+                );
+                $sepCount = count($this->splitPipeRow($nextLine));
+                $colCount = max(count($headers), $sepCount);
+                while (count($headers) < $colCount) {
+                    $headers[] = 'Kolom '.(count($headers) + 1);
+                }
+
+                $rows = [];
+                $i += 2;
+
+                while ($i < $count) {
+                    $rowLine = $lines[$i];
+                    if (trim($rowLine) === '' || ! str_contains($rowLine, '|')) {
+                        break;
+                    }
+                    if ($i + 1 < $count && $this->isSeparatorLine($lines[$i + 1])) {
+                        break;
+                    }
+                    $cells = array_map(
+                        fn (string $cell): string => $this->toPdfReadableText(str_ireplace(['<br>', '<br/>', '<br />'], "\n", $cell)),
+                        $this->splitPipeRow($rowLine)
+                    );
+                    while (count($cells) < $colCount) {
+                        $cells[] = '';
+                    }
+                    $rows[] = array_slice($cells, 0, $colCount);
+                    $i++;
+                }
+
+                $blocks[] = [
+                    'type' => 'table',
+                    'headers' => $headers,
+                    'rows' => $rows,
+                ];
+
+                continue;
+            }
+
+            $textBuffer[] = $line;
+            $i++;
+        }
+
+        $flushText();
+
+        return $blocks;
+    }
+
+    private function isSeparatorLine(string $line): bool
+    {
+        $trimmed = trim($line);
+        if ($trimmed === '' || (! str_contains($trimmed, '|') && ! preg_match('/^:?-{2,}:?$/', $trimmed))) {
+            return false;
+        }
+
+        $cells = $this->splitPipeRow($trimmed);
+        if (empty($cells)) {
+            return false;
+        }
+
+        foreach ($cells as $cell) {
+            if (! preg_match('/^:?-{2,}:?$/', trim($cell))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function splitPipeRow(string $line): array
+    {
+        $trimmed = trim($line);
+        if (str_starts_with($trimmed, '|')) {
+            $trimmed = substr($trimmed, 1);
+        }
+        if (str_ends_with($trimmed, '|') && ! str_ends_with($trimmed, '\\|')) {
+            $trimmed = substr($trimmed, 0, -1);
+        }
+
+        $cells = [];
+        $current = '';
+        $inInlineMath = false;
+        $inDisplayMath = false;
+        $len = strlen($trimmed);
+
+        for ($i = 0; $i < $len; $i++) {
+            $ch = $trimmed[$i];
+            $next = $trimmed[$i + 1] ?? '';
+
+            if ($ch === '\\' && $next === '|') {
+                $current .= '|';
+                $i++;
+
+                continue;
+            }
+
+            if ($ch === '\\' && $next === '$') {
+                $current .= '\\$';
+                $i++;
+
+                continue;
+            }
+
+            if ($ch === '$' && $next === '$') {
+                $inDisplayMath = ! $inDisplayMath;
+                $current .= '$$';
+                $i++;
+
+                continue;
+            }
+
+            if ($ch === '$' && ! $inDisplayMath) {
+                $inInlineMath = ! $inInlineMath;
+                $current .= '$';
+
+                continue;
+            }
+
+            if ($ch === '|' && ! $inInlineMath && ! $inDisplayMath) {
+                $cells[] = trim($current);
+                $current = '';
+
+                continue;
+            }
+
+            $current .= $ch;
+        }
+
+        $cells[] = trim($current);
+
+        return $cells;
+    }
+
+    /**
+     * @param  array<int, string>  $headers
+     * @param  array<int, array<int, string>>  $rows
+     */
+    private function renderMarkdownTable(SimplePdfWriter $pdf, array $headers, array $rows, float $y): float
+    {
+        $colCount = count($headers);
+        if ($colCount === 0) {
+            return $y;
+        }
+
+        $tableX = self::MARGIN_X + 2.0;
+        $tableW = self::CONTENT_WIDTH - 4.0;
+
+        // Calculate proportional column widths clamped so narrow columns stay readable
+        $weights = [];
+        for ($c = 0; $c < $colCount; $c++) {
+            $maxLen = max(8, mb_strlen($headers[$c]));
+            foreach ($rows as $row) {
+                $maxLen = max($maxLen, mb_strlen((string) ($row[$c] ?? '')));
+            }
+            $weights[$c] = min(90, max(12, $maxLen));
+        }
+
+        $totalWeight = max(1, array_sum($weights));
+        $colWidths = [];
+        foreach ($weights as $w) {
+            $colWidths[] = ($w / $totalWeight) * $tableW;
+        }
+
+        $drawTableRow = function (array $cells, bool $isHeader) use ($pdf, $tableX, $colWidths, &$y): void {
+            $fontKey = $isHeader ? 'F2' : 'F1';
+            $fontSize = 8.5;
+            $lineStep = 3.9;
+            $wrappedCols = [];
+            $maxLines = 1;
+
+            foreach ($colWidths as $cIdx => $colW) {
+                $cellText = (string) ($cells[$cIdx] ?? '');
+                $lines = $pdf->wrapText($cellText, max(8.0, $colW - 3.6), $fontKey, $fontSize);
+                if (empty($lines)) {
+                    $lines = [''];
+                }
+                $wrappedCols[$cIdx] = $lines;
+                $maxLines = max($maxLines, count($lines));
+            }
+
+            $rowHeight = max(6.2, ($maxLines * $lineStep) + 2.6);
+
+            if ($y + $rowHeight > self::PAGE_BOTTOM_Y) {
+                $pdf->addPage();
+                $y = 18.0;
+            }
+
+            $x = $tableX;
+            $pdf->setDrawColor(203, 213, 225);
+            $pdf->setLineWidth(0.2);
+
+            foreach ($colWidths as $cIdx => $colW) {
+                if ($isHeader) {
+                    $pdf->setFillColor(236, 253, 245);
+                    $pdf->rect($x, $y, $colW, $rowHeight, 'B');
+                    $pdf->setTextColor(6, 78, 59);
+                } else {
+                    $pdf->setFillColor(255, 255, 255);
+                    $pdf->rect($x, $y, $colW, $rowHeight, 'D');
+                    $pdf->setTextColor(15, 23, 42);
+                }
+
+                foreach ($wrappedCols[$cIdx] as $lIdx => $line) {
+                    if ($line !== '') {
+                        $pdf->textAligned(
+                            $x + 1.8,
+                            $y + 4.1 + ($lIdx * $lineStep),
+                            max(6.0, $colW - 3.6),
+                            $line,
+                            $fontKey,
+                            $fontSize,
+                            'L'
+                        );
+                    }
+                }
+
+                $x += $colW;
+            }
+
+            $y += $rowHeight;
+        };
+
+        $drawTableRow($headers, true);
+        foreach ($rows as $row) {
+            $drawTableRow($row, false);
+        }
+
+        return $y + 3.0;
+    }
+
+    /**
+     * Normalize Markdown emphasis and LaTeX math into clean WinAnsi-safe text for PDF output.
+     */
+    private function toPdfReadableText(string $text): string
+    {
+        $clean = str_replace('\$', '__ESCAPED_DOLLAR__', $text);
+
+        // Convert $$...$$ and $...$ math segments into WinAnsi-safe mathematical notation
+        $clean = preg_replace_callback('/\$\$([\s\S]+?)\$\$|\$(?!\s)([^\n$]+?)(?<!\s)\$|\\\\\[([\s\S]+?)\\\\\]|\\\\\(([\s\S]+?)\\\\\)/', function (array $matches): string {
+            foreach ([1, 2, 3, 4] as $groupIdx) {
+                if (isset($matches[$groupIdx]) && $matches[$groupIdx] !== '') {
+                    return $this->latexToPlainMath($matches[$groupIdx]);
+                }
+            }
+
+            return '';
+        }, $clean) ?? $clean;
+
+        $clean = str_replace('__ESCAPED_DOLLAR__', '$', $clean);
+        $clean = preg_replace('/^\s*#{1,4}\s+/m', '', $clean) ?? $clean;
+        $clean = preg_replace('/\*\*([^*\n]+?)\*\*/', '$1', $clean) ?? $clean;
+        $clean = preg_replace('/__([^_\n]+?)__/', '$1', $clean) ?? $clean;
+        $clean = preg_replace('/`([^`\n]+?)`/', '$1', $clean) ?? $clean;
+
+        return trim($clean);
+    }
+
+    private function latexToPlainMath(string $expr): string
+    {
+        $out = trim($expr);
+        $out = str_replace(['\\left', '\\right'], '', $out);
+        $out = preg_replace('/\\\\(?:text|mathrm|textbf|mathbf)\s*\{([^{}]*)\}/', '$1', $out) ?? $out;
+
+        for ($pass = 0; $pass < 4; $pass++) {
+            $out = preg_replace('/\\\\d?frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/', '($1)/($2)', $out) ?? $out;
+            $out = preg_replace('/\\\\sqrt\s*\{([^{}]+)\}/', 'sqrt($1)', $out) ?? $out;
+        }
+
+        $replacements = [
+            '\\times' => '×',
+            '\\cdot' => '·',
+            '\\div' => '÷',
+            '\\pm' => '±',
+            '\\leq' => '<=',
+            '\\le' => '<=',
+            '\\geq' => '>=',
+            '\\ge' => '>=',
+            '\\neq' => '!=',
+            '\\ne' => '!=',
+            '\\approx' => '~=',
+            '\\equiv' => '===',
+            '\\rightarrow' => '->',
+            '\\to' => '->',
+            '\\leftarrow' => '<-',
+            '\\Rightarrow' => '=>',
+            '\\infty' => 'tak hingga',
+            '\\alpha' => 'alpha',
+            '\\beta' => 'beta',
+            '\\gamma' => 'gamma',
+            '\\delta' => 'delta',
+            '\\theta' => 'theta',
+            '\\lambda' => 'lambda',
+            '\\mu' => 'mu',
+            '\\pi' => 'pi',
+            '\\sigma' => 'sigma',
+            '\\omega' => 'omega',
+            '\\Delta' => 'Delta',
+            '\\Sigma' => 'Sigma',
+            '\\degree' => '°',
+            '\\circ' => '°',
+            '\\ldots' => '...',
+            '\\dots' => '...',
+            '\\quad' => ' ',
+            '\\qquad' => '  ',
+            '\\%' => '%',
+        ];
+
+        $out = strtr($out, $replacements);
+        $out = preg_replace('/\^\s*\{2\}/', '²', $out) ?? $out;
+        $out = preg_replace('/\^\s*\{3\}/', '³', $out) ?? $out;
+        $out = preg_replace('/\^2(?![0-9])/', '²', $out) ?? $out;
+        $out = preg_replace('/\^3(?![0-9])/', '³', $out) ?? $out;
+        $out = preg_replace('/\^\s*\{([^{}]+)\}/', '^($1)', $out) ?? $out;
+        $out = preg_replace('/_\s*\{([^{}]+)\}/', '_$1', $out) ?? $out;
+        $out = preg_replace('/\{([^{}]+)\}/', '$1', $out) ?? $out;
+
+        return trim($out);
     }
 
     /**

@@ -1,18 +1,7 @@
-function escapeHtml(text) {
-    return String(text ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-}
+import { escapeHtml, renderRichSectionHtml } from './modulRichText';
 
-function formatTextHtml(text) {
-    const safe = escapeHtml(text).trim();
-    if (!safe) return '<span style="color:#64748b;">-</span>';
-    return safe.replace(/\r?\n/g, '<br/>');
-}
-
-export function buildRppHtmlDocument(plan, activeAcademicYear = null) {
+export function buildRppHtmlDocument(plan, activeAcademicYear = null, options = {}) {
+    const mathMode = options.mathMode === 'katex' ? 'katex' : 'word';
     const tahunAjaran = activeAcademicYear
         ? `${activeAcademicYear.name} (${activeAcademicYear.semester})`
         : '-';
@@ -38,16 +27,19 @@ export function buildRppHtmlDocument(plan, activeAcademicYear = null) {
             ([label, content]) => `
             <div class="section-block">
                 <div class="section-title">${escapeHtml(label)}</div>
-                <div class="section-body">${formatTextHtml(content)}</div>
+                <div class="section-body">${renderRichSectionHtml(content, { mathMode })}</div>
             </div>`
         )
         .join('');
+
+    const headStyles = Array.isArray(options.extraStyles) ? options.extraStyles.join('\n') : '';
 
     return `<!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="utf-8" />
     <title>Modul Ajar - ${escapeHtml(plan.mapel)} (${escapeHtml(plan.kelas)})</title>
+    ${headStyles}
     <style>
         @page { size: A4; margin: 16mm 18mm; }
         body {
@@ -115,6 +107,48 @@ export function buildRppHtmlDocument(plan, activeAcademicYear = null) {
         }
         .section-body {
             padding: 2px 10px 4px 14px;
+        }
+        .section-body .modul-line {
+            margin: 2px 0;
+        }
+        .section-body .modul-spacer {
+            height: 5px;
+        }
+        .section-body .modul-subheading {
+            font-weight: bold;
+            color: #064e3b;
+            margin: 7px 0 3px;
+        }
+        .section-body .modul-list {
+            list-style: disc;
+            margin: 4px 0 6px;
+            padding-left: 20px;
+        }
+        .section-body .modul-list li {
+            margin: 2px 0;
+        }
+        .section-body .modul-table-wrap {
+            margin: 7px 0;
+        }
+        .section-body table.modul-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 6px 0;
+            font-size: 10pt;
+        }
+        .section-body table.modul-table th,
+        .section-body table.modul-table td {
+            border: 1px solid #94a3b8;
+            padding: 5px 7px;
+            vertical-align: top;
+        }
+        .section-body table.modul-table thead th {
+            background-color: #ecfdf5;
+            color: #064e3b;
+            font-weight: bold;
+        }
+        .section-body .katex-display {
+            margin: 6px 0;
         }
         table.ttd {
             width: 100%;
@@ -196,7 +230,7 @@ function buildSafeFilenameSlug(plan) {
 }
 
 export function downloadRppAsWord(plan, activeAcademicYear = null) {
-    const html = buildRppHtmlDocument(plan, activeAcademicYear);
+    const html = buildRppHtmlDocument(plan, activeAcademicYear, { mathMode: 'word' });
     const wordHtml = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>${html.replace(/^<!DOCTYPE html>\s*<html[^>]*>/i, '')}`;
     const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword' });
     const url = URL.createObjectURL(blob);
@@ -260,8 +294,34 @@ export async function downloadModulAjarAsPdf(plan, headers = {}) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function collectKaTeXHeadStyles() {
+    const tags = [];
+    if (typeof document === 'undefined') {
+        return tags;
+    }
+
+    document.querySelectorAll('link[rel="stylesheet"]').forEach((el) => {
+        if (el.href) {
+            tags.push(`<link rel="stylesheet" href="${escapeHtml(el.href)}" />`);
+        }
+    });
+
+    // Support Vite dev server inline KaTeX stylesheet
+    document.querySelectorAll('style').forEach((el) => {
+        const devId = el.getAttribute('data-vite-dev-id') || '';
+        if (devId.toLowerCase().includes('katex') || el.textContent?.includes('.katex{')) {
+            tags.push(`<style>${el.textContent}</style>`);
+        }
+    });
+
+    return tags;
+}
+
 export function openRppPrintWindow(plan, activeAcademicYear = null) {
-    const html = buildRppHtmlDocument(plan, activeAcademicYear);
+    const html = buildRppHtmlDocument(plan, activeAcademicYear, {
+        mathMode: 'katex',
+        extraStyles: collectKaTeXHeadStyles(),
+    });
     const win = window.open('', '_blank', 'width=900,height=750');
     if (!win) {
         return false;
@@ -270,8 +330,22 @@ export function openRppPrintWindow(plan, activeAcademicYear = null) {
     win.document.write(html);
     win.document.close();
     win.focus();
-    setTimeout(() => {
+
+    let printed = false;
+    const triggerPrint = () => {
+        if (printed || win.closed) return;
+        printed = true;
         win.print();
-    }, 300);
+    };
+
+    win.addEventListener('load', () => {
+        if (win.document.fonts && typeof win.document.fonts.ready?.then === 'function') {
+            win.document.fonts.ready.then(() => setTimeout(triggerPrint, 120)).catch(() => triggerPrint());
+        } else {
+            setTimeout(triggerPrint, 250);
+        }
+    });
+
+    setTimeout(triggerPrint, 900);
     return true;
 }
