@@ -92,11 +92,18 @@ class StudentCompetitionTest extends TestCase
         $this->assertSame('Matematika', $competition->mata_lomba);
         $this->assertSame($pembina->id, $competition->pembina_id);
 
-        // Add winner & regular participant
+        $studentC = Student::create([
+            'nisn' => '0099887703',
+            'nama' => 'Zaki Peserta Multi',
+            'jk' => 'L',
+            'unit' => 'SDIT Ulil Albab',
+            'status_keaktifan' => 'Aktif',
+        ]);
+
+        // Add winner & multi-select regular participants
         $this->actingAs($this->user)
             ->post("/kesiswaan/prestasi-siswa/{$competition->id}/participants", [
                 'student_id' => $studentA->id,
-                'cabang_lomba' => 'Matematika',
                 'is_winner' => true,
                 'peringkat' => 'Juara 1',
             ])
@@ -105,8 +112,7 @@ class StudentCompetitionTest extends TestCase
 
         $this->actingAs($this->user)
             ->post("/kesiswaan/prestasi-siswa/{$competition->id}/participants", [
-                'student_id' => $studentB->id,
-                'cabang_lomba' => 'Matematika',
+                'student_ids' => [$studentB->id, $studentC->id],
                 'is_winner' => false,
             ])
             ->assertRedirect()
@@ -128,7 +134,7 @@ class StudentCompetitionTest extends TestCase
                 ->where('competitions.0.is_berjenjang', true)
                 ->where('competitions.0.tingkat', 'Kabupaten/Kota')
                 ->where('competitions.0.kategori', 'Akademik')
-                ->where('competitions.0.participants_count', 2)
+                ->where('competitions.0.participants_count', 3)
                 ->where('competitions.0.winners_count', 1)
                 ->where('competitions.0.participants.0.student_name', 'Ahmad Juara Satu')
                 ->where('competitions.0.participants.0.peringkat', 'Juara 1')

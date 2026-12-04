@@ -205,15 +205,36 @@ class StudentCompetitionController extends Controller
         $validated = $this->validateParticipantPayload($request);
         $isWinner = (bool) $validated['is_winner'];
 
-        $competition->participants()->create([
-            'student_id' => (int) $validated['student_id'],
-            'cabang_lomba' => $validated['cabang_lomba'] ?? null,
-            'is_winner' => $isWinner,
-            'peringkat' => $isWinner ? ($validated['peringkat'] ?? null) : null,
-            'catatan' => $validated['catatan'] ?? null,
-        ]);
+        $studentIds = collect($validated['student_ids'] ?? [])
+            ->when(! empty($validated['student_id'] ?? null), fn ($c) => $c->push($validated['student_id']))
+            ->map(fn ($id): int => (int) $id)
+            ->unique()
+            ->values();
 
-        return redirect()->back()->with('success', 'Peserta lomba berhasil ditambahkan.');
+        $existingIds = $competition->participants()
+            ->whereIn('student_id', $studentIds->all())
+            ->pluck('student_id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
+        $newIds = $studentIds->reject(fn (int $id): bool => in_array($id, $existingIds, true))->values();
+
+        foreach ($newIds as $sid) {
+            $competition->participants()->create([
+                'student_id' => $sid,
+                'cabang_lomba' => $validated['cabang_lomba'] ?? null,
+                'is_winner' => $isWinner,
+                'peringkat' => $isWinner ? ($validated['peringkat'] ?? null) : null,
+                'catatan' => $validated['catatan'] ?? null,
+            ]);
+        }
+
+        $count = $newIds->count();
+        $message = $count > 1
+            ? "{$count} peserta lomba berhasil ditambahkan."
+            : ($count === 1 ? 'Peserta lomba berhasil ditambahkan.' : 'Semua siswa terpilih sudah terdaftar pada lomba ini.');
+
+        return redirect()->back()->with('success', $message);
     }
 
     public function updateParticipant(
@@ -298,12 +319,18 @@ class StudentCompetitionController extends Controller
             'catatan' => ['nullable', 'string', 'max:255'],
         ];
 
-        $rules['student_id'] = $isUpdate
-            ? ['sometimes', 'integer', 'exists:students,id']
-            : ['required', 'integer', 'exists:students,id'];
+        if ($isUpdate) {
+            $rules['student_id'] = ['sometimes', 'integer', 'exists:students,id'];
+        } else {
+            $rules['student_id'] = ['required_without:student_ids', 'nullable', 'integer', 'exists:students,id'];
+            $rules['student_ids'] = ['required_without:student_id', 'nullable', 'array', 'min:1'];
+            $rules['student_ids.*'] = ['integer', 'exists:students,id'];
+        }
 
         return $request->validate($rules, [
-            'student_id.required' => 'Siswa wajib dipilih.',
+            'student_id.required_without' => 'Minimal pilih 1 siswa peserta.',
+            'student_ids.required_without' => 'Minimal pilih 1 siswa peserta.',
+            'student_ids.min' => 'Minimal pilih 1 siswa peserta.',
             'peringkat.required' => 'Peringkat / juara wajib diisi jika siswa adalah pemenang.',
         ]);
     }

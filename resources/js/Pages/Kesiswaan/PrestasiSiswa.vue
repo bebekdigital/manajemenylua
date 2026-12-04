@@ -975,7 +975,7 @@ function getCompetitionWinners(c) {
                         <input
                             v-model="participantSearch"
                             type="text"
-                            placeholder="Cari nama siswa, cabang, atau juara..."
+                            placeholder="Cari nama siswa atau juara..."
                             class="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-emerald-600"
                         />
                     </div>
@@ -990,7 +990,6 @@ function getCompetitionWinners(c) {
                                     <th class="py-3.5 px-3 w-12 text-center">No</th>
                                     <th class="py-3.5 px-4">Siswa</th>
                                     <th class="py-3.5 px-3 text-center">Kelas</th>
-                                    <th class="py-3.5 px-4">Cabang / Bidang</th>
                                     <th class="py-3.5 px-4">Status &amp; Peringkat</th>
                                     <th class="py-3.5 px-4">Catatan</th>
                                     <th class="py-3.5 px-4 w-28 text-center">Aksi</th>
@@ -1017,7 +1016,6 @@ function getCompetitionWinners(c) {
                                         </span>
                                         <span v-else class="text-slate-400">-</span>
                                     </td>
-                                    <td class="py-3.5 px-4 font-semibold text-slate-800">{{ p.cabang_lomba || '-' }}</td>
                                     <td class="py-3.5 px-4">
                                         <span
                                             v-if="p.is_winner"
@@ -1056,7 +1054,7 @@ function getCompetitionWinners(c) {
                                     </td>
                                 </tr>
                                 <tr v-if="detailParticipants.length === 0">
-                                    <td colspan="7" class="py-12 text-center text-slate-500">
+                                    <td colspan="6" class="py-12 text-center text-slate-500">
                                         <span class="material-symbols-outlined text-4xl text-slate-300 mb-2 block">group_off</span>
                                         <p class="text-sm font-bold text-slate-700">Belum ada peserta terdaftar pada lomba ini</p>
                                     </td>
@@ -1089,7 +1087,6 @@ function getCompetitionWinners(c) {
                                             {{ p.student_kelas }}
                                         </span>
                                     </div>
-                                    <p v-if="p.cabang_lomba" class="text-xs font-semibold text-slate-700 mt-0.5">{{ p.cabang_lomba }}</p>
                                 </div>
                                 <div class="flex items-center gap-1 shrink-0">
                                     <button type="button" @click="openEditParticipant(p)" class="p-1.5 rounded-xl bg-white border border-slate-200 text-slate-600 cursor-pointer">

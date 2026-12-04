@@ -337,10 +337,10 @@ function submit() {
                         <p v-if="form.errors.nama_lomba" class="text-[11px] text-rose-600 font-medium mt-1">{{ form.errors.nama_lomba }}</p>
                     </div>
 
-                    <!-- Mata Lomba -->
+                    <!-- Cabang Lomba -->
                     <div>
                         <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
-                            Mata Lomba
+                            Cabang Lomba
                         </label>
                         <input
                             v-model="form.mata_lomba"
