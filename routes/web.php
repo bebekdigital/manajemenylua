@@ -11,6 +11,7 @@ use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\EmployeeDocumentController;
 use App\Http\Controllers\EmployeePermitController;
 use App\Http\Controllers\JurnalKbmController;
+use App\Http\Controllers\KbmJournalController;
 use App\Http\Controllers\PembelajaranController;
 use App\Http\Controllers\PortalController;
 use App\Http\Controllers\ProfileController;
@@ -222,11 +223,15 @@ Route::middleware('auth')->group(function () {
     Route::post('/pembelajaran/kelas/add-students', [PembelajaranController::class, 'addStudents'])->name('pembelajaran.classrooms.add-students');
     Route::post('/pembelajaran/kelas/remove-students', [PembelajaranController::class, 'removeStudents'])->name('pembelajaran.classrooms.remove-students');
 
-    Route::get('/pembelajaran/jurnal-kbm', [JurnalKbmController::class, 'index'])->name('pembelajaran.jurnal-kbm');
-    Route::post('/pembelajaran/jurnal-kbm', [JurnalKbmController::class, 'store'])->name('pembelajaran.jurnal-kbm.store');
-    Route::put('/pembelajaran/jurnal-kbm/{journal}', [JurnalKbmController::class, 'update'])->name('pembelajaran.jurnal-kbm.update');
-    Route::delete('/pembelajaran/jurnal-kbm/{journal}', [JurnalKbmController::class, 'destroy'])->name('pembelajaran.jurnal-kbm.destroy');
-    Route::get('/pembelajaran/jurnal-kbm/student/{student}', [JurnalKbmController::class, 'studentHistory'])->name('pembelajaran.jurnal-kbm.student-history');
+    Route::get('/pembelajaran/jurnal-kbm', [KbmJournalController::class, 'index'])->name('pembelajaran.jurnal-kbm');
+    Route::post('/pembelajaran/jurnal-kbm', [KbmJournalController::class, 'store'])->name('pembelajaran.jurnal-kbm.store');
+    Route::put('/pembelajaran/jurnal-kbm/{kbmJournal}', [KbmJournalController::class, 'update'])->name('pembelajaran.jurnal-kbm.update');
+    Route::delete('/pembelajaran/jurnal-kbm/{kbmJournal}', [KbmJournalController::class, 'destroy'])->name('pembelajaran.jurnal-kbm.destroy');
+    Route::get('/pembelajaran/jurnal-halaqah', [JurnalKbmController::class, 'index'])->name('pembelajaran.jurnal-halaqah');
+    Route::post('/pembelajaran/jurnal-halaqah', [JurnalKbmController::class, 'store'])->name('pembelajaran.jurnal-halaqah.store');
+    Route::put('/pembelajaran/jurnal-halaqah/{journal}', [JurnalKbmController::class, 'update'])->name('pembelajaran.jurnal-halaqah.update');
+    Route::delete('/pembelajaran/jurnal-halaqah/{journal}', [JurnalKbmController::class, 'destroy'])->name('pembelajaran.jurnal-halaqah.destroy');
+    Route::get('/pembelajaran/jurnal-halaqah/student/{student}', [JurnalKbmController::class, 'studentHistory'])->name('pembelajaran.jurnal-halaqah.student-history');
 
     // Kesiswaan (Prestasi Siswa)
     Route::get('/kesiswaan/prestasi-siswa', [StudentCompetitionController::class, 'index'])->name('kesiswaan.prestasi.index');

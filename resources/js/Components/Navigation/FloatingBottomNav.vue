@@ -192,6 +192,13 @@ const navItems = computed(() => {
                 external: false,
             },
             {
+                label: 'Jurnal KBM',
+                href: '/pembelajaran/jurnal-kbm',
+                icon: 'edit_note',
+                active: path.startsWith('/pembelajaran/jurnal-kbm'),
+                external: false,
+            },
+            {
                 label: 'Daftar Halaqah',
                 href: '/pembelajaran/halaqah',
                 icon: 'mosque',
@@ -200,9 +207,9 @@ const navItems = computed(() => {
             },
             {
                 label: 'Jurnal Halaqah',
-                href: '/pembelajaran/jurnal-kbm',
+                href: '/pembelajaran/jurnal-halaqah',
                 icon: 'auto_stories',
-                active: path.startsWith('/pembelajaran/jurnal-kbm'),
+                active: path.startsWith('/pembelajaran/jurnal-halaqah'),
                 external: false,
             },
         ];

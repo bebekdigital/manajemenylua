@@ -171,16 +171,22 @@ const canViewEmployee = computed(() => {
                         :active="currentRoute === 'pembelajaran-kelas'"
                     />
                     <SidebarMenuItem
+                        href="/pembelajaran/jurnal-kbm"
+                        icon="edit_note"
+                        label="Jurnal KBM"
+                        :active="currentRoute === 'pembelajaran-jurnal-kbm'"
+                    />
+                    <SidebarMenuItem
                         href="/pembelajaran/halaqah"
                         icon="mosque"
                         label="Daftar Halaqah"
                         :active="currentRoute === 'pembelajaran-halaqah'"
                     />
                     <SidebarMenuItem
-                        href="/pembelajaran/jurnal-kbm"
+                        href="/pembelajaran/jurnal-halaqah"
                         icon="auto_stories"
                         label="Jurnal Halaqah"
-                        :active="currentRoute === 'pembelajaran-jurnal'"
+                        :active="currentRoute === 'pembelajaran-jurnal-halaqah'"
                     />
                 </ul>
             </div>

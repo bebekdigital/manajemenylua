@@ -127,6 +127,14 @@ class SectionController extends Controller
                     'external' => false,
                 ],
                 [
+                    'title' => 'Jurnal KBM',
+                    'subtitle' => 'Catatan harian kegiatan belajar mengajar per unit dan kelas.',
+                    'icon' => 'edit_note',
+                    'href' => '/pembelajaran/jurnal-kbm',
+                    'badge' => 'KBM Harian',
+                    'external' => false,
+                ],
+                [
                     'title' => 'Daftar Halaqah',
                     'subtitle' => 'Pengelolaan kelompok halaqah Al-Qur\'an PPTQ dan pembagian santri asrama.',
                     'icon' => 'mosque',
@@ -138,7 +146,7 @@ class SectionController extends Controller
                     'title' => 'Jurnal Halaqah',
                     'subtitle' => 'Catatan capaian harian hafalan Al-Qur\'an santri PPTQ.',
                     'icon' => 'auto_stories',
-                    'href' => '/pembelajaran/jurnal-kbm',
+                    'href' => '/pembelajaran/jurnal-halaqah',
                     'badge' => 'PPTQ Aktif',
                     'external' => false,
                 ],

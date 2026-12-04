@@ -285,7 +285,7 @@ function submit() {
     });
 
     if (isEditing.value) {
-        submitForm.put(`/pembelajaran/jurnal-kbm/${props.editing.id}`, {
+        submitForm.put(`/pembelajaran/jurnal-halaqah/${props.editing.id}`, {
             preserveScroll: true,
             onSuccess: () => {
                 emit('success');
@@ -293,7 +293,7 @@ function submit() {
             },
         });
     } else {
-        submitForm.post('/pembelajaran/jurnal-kbm', {
+        submitForm.post('/pembelajaran/jurnal-halaqah', {
             preserveScroll: true,
             onSuccess: () => {
                 emit('success');

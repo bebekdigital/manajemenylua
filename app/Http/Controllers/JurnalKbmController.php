@@ -285,7 +285,7 @@ class JurnalKbmController extends Controller
                 ->all()
             : [];
 
-        return Inertia::render('Pembelajaran/JurnalKbm', [
+        return Inertia::render('Pembelajaran/JurnalHalaqah', [
             'tableReady' => $tableReady,
             'selectedDate' => $selectedDate,
             'todayDate' => now()->toDateString(),

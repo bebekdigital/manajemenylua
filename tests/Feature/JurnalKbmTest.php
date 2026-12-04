@@ -189,7 +189,7 @@ class JurnalKbmTest extends TestCase
 
     public function test_jurnal_kbm_loads_only_active_pptq_students_and_supports_crud(): void
     {
-        $this->get('/pembelajaran/jurnal-kbm')->assertRedirect('/');
+        $this->get('/pembelajaran/jurnal-halaqah')->assertRedirect('/');
 
         $classroom = Classroom::create([
             'academic_year_id' => $this->academicYear->id,
@@ -283,10 +283,10 @@ class JurnalKbmTest extends TestCase
         $today = now()->toDateString();
 
         $this->actingAs($this->user)
-            ->get("/pembelajaran/jurnal-kbm?tanggal={$today}")
+            ->get("/pembelajaran/jurnal-halaqah?tanggal={$today}")
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('Pembelajaran/JurnalKbm')
+                ->component('Pembelajaran/JurnalHalaqah')
                 ->where('tableReady', true)
                 ->has('students', 2)
                 ->where('students.0.nama', 'Abdullah Santri PPTQ')
@@ -309,7 +309,7 @@ class JurnalKbmTest extends TestCase
 
         // Pastikan jurnal santri yang belum dipetakan menyimpan classroom_id & musyrif_name null saat kosong
         $this->actingAs($this->user)
-            ->post('/pembelajaran/jurnal-kbm', [
+            ->post('/pembelajaran/jurnal-halaqah', [
                 'student_id' => $unmappedPptq->id,
                 'tanggal' => $today,
                 'sesi' => 'Pagi',
@@ -336,7 +336,7 @@ class JurnalKbmTest extends TestCase
 
         // Tahsin tanpa rincian surah & halaman, pembimbing otomatis mengikuti Daftar Halaqah
         $this->actingAs($this->user)
-            ->post('/pembelajaran/jurnal-kbm', [
+            ->post('/pembelajaran/jurnal-halaqah', [
                 'student_id' => $activePptq->id,
                 'tanggal' => $today,
                 'sesi' => 'Pagi',
@@ -360,7 +360,7 @@ class JurnalKbmTest extends TestCase
 
         // Create
         $this->actingAs($this->user)
-            ->post('/pembelajaran/jurnal-kbm', [
+            ->post('/pembelajaran/jurnal-halaqah', [
                 'student_id' => $activePptq->id,
                 'tanggal' => $today,
                 'sesi' => 'Pagi',
@@ -386,7 +386,7 @@ class JurnalKbmTest extends TestCase
 
         // Update
         $this->actingAs($this->user)
-            ->put("/pembelajaran/jurnal-kbm/{$journal->id}", [
+            ->put("/pembelajaran/jurnal-halaqah/{$journal->id}", [
                 'tanggal' => $today,
                 'sesi' => 'Sore',
                 'jenis' => 'Murojaah',
@@ -411,7 +411,7 @@ class JurnalKbmTest extends TestCase
 
         // Student history JSON endpoint
         $this->actingAs($this->user)
-            ->getJson("/pembelajaran/jurnal-kbm/student/{$activePptq->id}")
+            ->getJson("/pembelajaran/jurnal-halaqah/student/{$activePptq->id}")
             ->assertOk()
             ->assertJsonCount(1, 'entries')
             ->assertJsonCount(1, 'progress_entries')
@@ -470,7 +470,7 @@ class JurnalKbmTest extends TestCase
         ]);
 
         $this->actingAs($this->user)
-            ->get("/pembelajaran/jurnal-kbm?tanggal={$today}&bulan={$monthStr}")
+            ->get("/pembelajaran/jurnal-halaqah?tanggal={$today}&bulan={$monthStr}")
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('selectedMonth', $monthStr)
@@ -486,7 +486,7 @@ class JurnalKbmTest extends TestCase
 
         // Delete
         $this->actingAs($this->user)
-            ->delete("/pembelajaran/jurnal-kbm/{$journal->id}")
+            ->delete("/pembelajaran/jurnal-halaqah/{$journal->id}")
             ->assertRedirect()
             ->assertSessionHas('success');
 

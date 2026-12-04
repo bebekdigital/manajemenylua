@@ -91,7 +91,11 @@ class ActivityLogger
             return ['module' => 'administration', 'label' => 'Administrasi'];
         }
         if (str_starts_with($path, '/pembelajaran/jurnal-kbm')) {
-            return ['module' => 'jurnal_kbm', 'label' => 'Jurnal Halaqah'];
+            return ['module' => 'jurnal_kbm', 'label' => 'Jurnal KBM'];
+        }
+
+        if (str_starts_with($path, '/pembelajaran/jurnal-halaqah')) {
+            return ['module' => 'jurnal_halaqah', 'label' => 'Jurnal Halaqah'];
         }
         if (str_starts_with($path, '/pembelajaran/halaqah')) {
             return ['module' => 'pembelajaran_halaqah', 'label' => 'Daftar Halaqah'];
