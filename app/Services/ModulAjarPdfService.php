@@ -500,16 +500,70 @@ class ModulAjarPdfService
     private function replaceBareLatex(string $text): string
     {
         $out = $text;
+        $out = $this->formatFractionsForPdf($out);
+
         for ($pass = 0; $pass < 3; $pass++) {
-            $out = preg_replace('/\\\\d?frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/', '($1)/($2)', $out) ?? $out;
-            $out = preg_replace('/\\\\sqrt\s*\[([^\]]+)\]\s*\{([^{}]+)\}/', 'akar[$1]($2)', $out) ?? $out;
+            $out = preg_replace('/\\\\sqrt\s*\[([^\]]+)\]\s*\{([^{}]+)\}/', '$1√($2)', $out) ?? $out;
             $out = preg_replace('/\\\\sqrt\s*\{([^{}]+)\}/', '√($1)', $out) ?? $out;
         }
 
-        $symbolReplacements = $this->latexSymbolMap();
-        $out = strtr($out, $symbolReplacements);
+        $out = strtr($out, $this->latexSymbolMap());
+        $out = preg_replace('/\\\\(lim|sin|cos|tan|cot|sec|csc|log|ln|exp)\b/', '$1', $out) ?? $out;
 
-        return preg_replace('/\\\\(lim|sin|cos|tan|cot|sec|csc|log|ln|exp)\b/', '$1', $out) ?? $out;
+        return $this->formatScriptsForPdf($out);
+    }
+
+    /**
+     * Format \frac{a}{b} neatly (avoiding unneeded parens around single tokens like a or 2).
+     */
+    private function formatFractionsForPdf(string $text): string
+    {
+        $out = $text;
+        $wrapTerm = static function (string $term): string {
+            $t = trim($term);
+            if (preg_match('/^[A-Za-z0-9]+$/', $t)) {
+                return $t;
+            }
+
+            return "({$t})";
+        };
+
+        for ($pass = 0; $pass < 4; $pass++) {
+            $out = preg_replace_callback('/\\\\d?frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/', static function (array $m) use ($wrapTerm): string {
+                return $wrapTerm($m[1]).'/'.$wrapTerm($m[2]);
+            }, $out) ?? $out;
+        }
+
+        // Convert already-plain "(a)/(n+1)" fractions too if single alphanumeric numerator
+        $out = preg_replace('/\(([A-Za-z0-9]+)\)\/\(([^()]+)\)/', '$1/($2)', $out) ?? $out;
+        $out = preg_replace('/\(([A-Za-z0-9]+)\)\/([A-Za-z0-9]+)/', '$1/$2', $out) ?? $out;
+
+        // Add subtle space between a parenthesized denominator and immediate variable like a/(n+1)x -> a/(n+1) x
+        $out = preg_replace('/\/(\([^()]+\))([A-Za-z])/', '/$1 $2', $out) ?? $out;
+
+        return $out;
+    }
+
+    /**
+     * Convert ^exp and _sub notation into SimplePdfWriter SUP/SUB script markers.
+     */
+    private function formatScriptsForPdf(string $text): string
+    {
+        $supS = SimplePdfWriter::SUP_START;
+        $supE = SimplePdfWriter::SUP_END;
+        $subS = SimplePdfWriter::SUB_START;
+        $subE = SimplePdfWriter::SUB_END;
+
+        // Braced ^{...}, parenthesized ^(...), and single-token ^n / ^2
+        $out = preg_replace('/\^\s*\{([^{}]+)\}/', $supS.'$1'.$supE, $text) ?? $text;
+        $out = preg_replace('/\^\s*\(([^()]+)\)/', $supS.'$1'.$supE, $out) ?? $out;
+        $out = preg_replace('/([A-Za-z0-9)\]])\^([A-Za-z0-9])/', '$1'.$supS.'$2'.$supE, $out) ?? $out;
+
+        // Subscripts _{...} or base followed by _i / _0..9
+        $out = preg_replace('/_\s*\{([^{}]+)\}/', $subS.'$1'.$subE, $out) ?? $out;
+        $out = preg_replace('/([A-Za-z0-9)\]\x{222B}\x{2211}\x{220F}])_([A-Za-z0-9])(?![A-Za-z0-9])/u', '$1'.$subS.'$2'.$subE, $out) ?? $out;
+
+        return $out;
     }
 
     /**
@@ -598,22 +652,16 @@ class ModulAjarPdfService
         $out = str_replace(['\\left', '\\right'], '', $out);
         $out = preg_replace('/\\\\(?:text|mathrm|textbf|mathbf)\s*\{([^{}]*)\}/', '$1', $out) ?? $out;
 
+        $out = $this->formatFractionsForPdf($out);
+
         for ($pass = 0; $pass < 4; $pass++) {
-            $out = preg_replace('/\\\\d?frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/', '($1)/($2)', $out) ?? $out;
-            $out = preg_replace('/\\\\sqrt\s*\[([^\]]+)\]\s*\{([^{}]+)\}/', '^($1)√($2)', $out) ?? $out;
+            $out = preg_replace('/\\\\sqrt\s*\[([^\]]+)\]\s*\{([^{}]+)\}/', SimplePdfWriter::SUP_START.'$1'.SimplePdfWriter::SUP_END.'√($2)', $out) ?? $out;
             $out = preg_replace('/\\\\sqrt\s*\{([^{}]+)\}/', '√($1)', $out) ?? $out;
         }
 
         $out = strtr($out, $this->latexSymbolMap());
         $out = preg_replace('/\\\\(lim|sin|cos|tan|cot|sec|csc|log|ln|exp)\b/', '$1', $out) ?? $out;
-        $out = preg_replace('/\^\s*\{1\}/', '¹', $out) ?? $out;
-        $out = preg_replace('/\^\s*\{2\}/', '²', $out) ?? $out;
-        $out = preg_replace('/\^\s*\{3\}/', '³', $out) ?? $out;
-        $out = preg_replace('/\^1(?![0-9])/', '¹', $out) ?? $out;
-        $out = preg_replace('/\^2(?![0-9])/', '²', $out) ?? $out;
-        $out = preg_replace('/\^3(?![0-9])/', '³', $out) ?? $out;
-        $out = preg_replace('/\^\s*\{([^{}]+)\}/', '^($1)', $out) ?? $out;
-        $out = preg_replace('/_\s*\{([^{}]+)\}/', '_$1', $out) ?? $out;
+        $out = $this->formatScriptsForPdf($out);
         $out = preg_replace('/\{([^{}]+)\}/', '$1', $out) ?? $out;
 
         return trim($out);

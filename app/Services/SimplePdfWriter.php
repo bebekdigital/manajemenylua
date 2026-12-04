@@ -9,6 +9,16 @@ namespace App\Services;
  */
 class SimplePdfWriter
 {
+    public const SUP_START = "\u{E001}";
+
+    public const SUP_END = "\u{E002}";
+
+    public const SUB_START = "\u{E003}";
+
+    public const SUB_END = "\u{E004}";
+
+    private const SCRIPT_SCALE = 0.68;
+
     private const PT_PER_MM = 72.0 / 25.4;
 
     private const PAGE_WIDTH_MM = 210.0;
@@ -172,6 +182,40 @@ class SimplePdfWriter
     ];
 
     /**
+     * Unicode superscript/subscript characters converted to true scaled PDF scripts.
+     *
+     * @var array<string, array{script: string, char: string}>
+     */
+    private const UNICODE_SCRIPTS = [
+        "\u{2070}" => ['script' => 'sup', 'char' => '0'],
+        "\u{00B9}" => ['script' => 'sup', 'char' => '1'],
+        "\u{00B2}" => ['script' => 'sup', 'char' => '2'],
+        "\u{00B3}" => ['script' => 'sup', 'char' => '3'],
+        "\u{2074}" => ['script' => 'sup', 'char' => '4'],
+        "\u{2075}" => ['script' => 'sup', 'char' => '5'],
+        "\u{2076}" => ['script' => 'sup', 'char' => '6'],
+        "\u{2077}" => ['script' => 'sup', 'char' => '7'],
+        "\u{2078}" => ['script' => 'sup', 'char' => '8'],
+        "\u{2079}" => ['script' => 'sup', 'char' => '9'],
+        "\u{207A}" => ['script' => 'sup', 'char' => '+'],
+        "\u{207B}" => ['script' => 'sup', 'char' => '-'],
+        "\u{207F}" => ['script' => 'sup', 'char' => 'n'],
+        "\u{2071}" => ['script' => 'sup', 'char' => 'i'],
+        "\u{2080}" => ['script' => 'sub', 'char' => '0'],
+        "\u{2081}" => ['script' => 'sub', 'char' => '1'],
+        "\u{2082}" => ['script' => 'sub', 'char' => '2'],
+        "\u{2083}" => ['script' => 'sub', 'char' => '3'],
+        "\u{2084}" => ['script' => 'sub', 'char' => '4'],
+        "\u{2085}" => ['script' => 'sub', 'char' => '5'],
+        "\u{2086}" => ['script' => 'sub', 'char' => '6'],
+        "\u{2087}" => ['script' => 'sub', 'char' => '7'],
+        "\u{2088}" => ['script' => 'sub', 'char' => '8'],
+        "\u{2089}" => ['script' => 'sub', 'char' => '9'],
+        "\u{208A}" => ['script' => 'sub', 'char' => '+'],
+        "\u{208B}" => ['script' => 'sub', 'char' => '-'],
+    ];
+
+    /**
      * Add a new A4 portrait page to the document.
      */
     public function addPage(): void
@@ -263,7 +307,8 @@ class SimplePdfWriter
     {
         $totalMm = 0.0;
         foreach ($this->buildFontSegments($text, $fontKey) as $seg) {
-            $totalMm += $this->getSegmentWidthMm($seg['font'], $seg['bytes'], $sizePt);
+            $segSize = $seg['script'] === 'normal' ? $sizePt : ($sizePt * self::SCRIPT_SCALE);
+            $totalMm += $this->getSegmentWidthMm($seg['font'], $seg['bytes'], $segSize);
         }
 
         return $totalMm;
@@ -299,16 +344,33 @@ class SimplePdfWriter
             return;
         }
 
-        $xPt = $this->mmToPt($drawX);
-        $yPt = $this->yToPdfPt($yMm);
-        $tjCommands = [];
+        $cursorXPt = $this->mmToPt($drawX);
+        $baseYPt = $this->yToPdfPt($yMm);
+        $stream = "BT\n";
 
         foreach ($segments as $seg) {
+            $segSize = $seg['script'] === 'normal' ? $sizePt : ($sizePt * self::SCRIPT_SCALE);
+            $yShiftPt = match ($seg['script']) {
+                'sup' => $sizePt * 0.36,
+                'sub' => -$sizePt * 0.18,
+                default => 0.0,
+            };
+
             $escaped = $this->escapePdfString($seg['bytes']);
-            $tjCommands[] = sprintf('/%s %.2f Tf (%s) Tj', $seg['font'], $sizePt, $escaped);
+            $stream .= sprintf(
+                "1 0 0 1 %.4f %.4f Tm /%s %.2f Tf (%s) Tj\n",
+                $cursorXPt,
+                $baseYPt + $yShiftPt,
+                $seg['font'],
+                $segSize,
+                $escaped
+            );
+
+            $cursorXPt += $this->mmToPt($this->getSegmentWidthMm($seg['font'], $seg['bytes'], $segSize));
         }
 
-        $this->appendRaw(sprintf("BT %.4f %.4f Td %s ET\n", $xPt, $yPt, implode(' ', $tjCommands)));
+        $stream .= "ET\n";
+        $this->appendRaw($stream);
 
         if ($underline && trim($text) !== '') {
             $lineY = $yMm + ($sizePt * 0.14 / self::PT_PER_MM) + 0.4;
@@ -375,7 +437,38 @@ class SimplePdfWriter
             }
         }
 
-        return $lines ?: [''];
+        if (empty($lines)) {
+            return [''];
+        }
+
+        // Balance superscript/subscript markers across wrapped lines
+        $balanced = [];
+        $activeMode = 'normal';
+        foreach ($lines as $line) {
+            $prefix = match ($activeMode) {
+                'sup' => self::SUP_START,
+                'sub' => self::SUB_START,
+                default => '',
+            };
+            $chars = preg_split('//u', $line, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            foreach ($chars as $ch) {
+                if ($ch === self::SUP_START) {
+                    $activeMode = 'sup';
+                } elseif ($ch === self::SUB_START) {
+                    $activeMode = 'sub';
+                } elseif ($ch === self::SUP_END || $ch === self::SUB_END) {
+                    $activeMode = 'normal';
+                }
+            }
+            $suffix = match ($activeMode) {
+                'sup' => self::SUP_END,
+                'sub' => self::SUB_END,
+                default => '',
+            };
+            $balanced[] = $prefix.$line.$suffix;
+        }
+
+        return $balanced;
     }
 
     /**
@@ -660,9 +753,10 @@ class SimplePdfWriter
     }
 
     /**
-     * Split UTF-8 text into contiguous font segments switching between Times (/F1-/F3) and Symbol (/F4).
+     * Split UTF-8 text into contiguous font/script segments switching between Times (/F1-/F3), Symbol (/F4),
+     * and superscript/subscript states.
      *
-     * @return array<int, array{font: string, bytes: string}>
+     * @return array<int, array{font: string, bytes: string, script: string}>
      */
     private function buildFontSegments(string $text, string $baseFontKey): array
     {
@@ -674,39 +768,66 @@ class SimplePdfWriter
         if (! is_array($chars)) {
             $encoded = $this->toWinAnsi($text);
 
-            return $encoded !== '' ? [['font' => $baseFontKey, 'bytes' => $encoded]] : [];
+            return $encoded !== '' ? [['font' => $baseFontKey, 'bytes' => $encoded, 'script' => 'normal']] : [];
         }
 
         $segments = [];
         $currentFont = null;
+        $currentScript = null;
         $buffer = '';
+        $explicitScript = 'normal';
 
         foreach ($chars as $ch) {
-            if (isset(self::SYMBOL_FONT_MAP[$ch])) {
+            if ($ch === self::SUP_START) {
+                $explicitScript = 'sup';
+
+                continue;
+            }
+            if ($ch === self::SUB_START) {
+                $explicitScript = 'sub';
+
+                continue;
+            }
+            if ($ch === self::SUP_END || $ch === self::SUB_END) {
+                $explicitScript = 'normal';
+
+                continue;
+            }
+
+            $charScript = $explicitScript;
+            $effectiveCh = $ch;
+
+            if ($explicitScript === 'normal' && isset(self::UNICODE_SCRIPTS[$ch])) {
+                $charScript = self::UNICODE_SCRIPTS[$ch]['script'];
+                $effectiveCh = self::UNICODE_SCRIPTS[$ch]['char'];
+            }
+
+            if (isset(self::SYMBOL_FONT_MAP[$effectiveCh])) {
                 $targetFont = 'F4';
-                $bytes = chr(self::SYMBOL_FONT_MAP[$ch]);
+                $bytes = chr(self::SYMBOL_FONT_MAP[$effectiveCh]);
             } else {
                 $targetFont = $baseFontKey;
-                $bytes = $this->toWinAnsi($ch);
+                $bytes = $this->toWinAnsi($effectiveCh);
             }
 
             if ($bytes === '') {
                 continue;
             }
 
-            if ($currentFont !== $targetFont) {
-                if ($buffer !== '' && $currentFont !== null) {
-                    $segments[] = ['font' => $currentFont, 'bytes' => $buffer];
+            if ($currentFont !== $targetFont || $currentScript !== $charScript) {
+                if ($buffer !== '' && $currentFont !== null && $currentScript !== null) {
+                    $segments[] = ['font' => $currentFont, 'bytes' => $buffer, 'script' => $currentScript];
                 }
                 $currentFont = $targetFont;
+                $currentScript = $charScript;
                 $buffer = $bytes;
             } else {
                 $buffer .= $bytes;
             }
         }
 
-        if ($buffer !== '' && $currentFont !== null) {
-            $segments[] = ['font' => $currentFont, 'bytes' => $buffer];
+        if ($buffer !== '' && $currentFont !== null && $currentScript !== null) {
+            $segments[] = ['font' => $currentFont, 'bytes' => $buffer, 'script' => $currentScript];
         }
 
         return $segments;

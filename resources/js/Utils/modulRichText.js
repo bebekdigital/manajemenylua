@@ -407,8 +407,16 @@ export function renderMathToWordHtml(latex, displayMode = false) {
         .replace(/\\textbf\s*\{([^{}]*)\}/g, '<strong>$1</strong>')
         .replace(/\\mathbf\s*\{([^{}]*)\}/g, '<strong>$1</strong>');
 
-    html = replaceCommandWithTwoArgs(html, 'frac', (num, den) => `<sup>${num}</sup>&frasl;<sub>${den}</sub>`);
-    html = replaceCommandWithTwoArgs(html, 'dfrac', (num, den) => `<sup>${num}</sup>&frasl;<sub>${den}</sub>`);
+    html = replaceCommandWithTwoArgs(html, 'frac', (num, den) => {
+        const cleanNum = /^[A-Za-z0-9]+$/.test(num.trim()) ? num.trim() : `(${num.trim()})`;
+        const cleanDen = /^[A-Za-z0-9]+$/.test(den.trim()) ? den.trim() : `(${den.trim()})`;
+        return `<sup>${cleanNum}</sup>&frasl;<sub>${cleanDen}</sub>`;
+    });
+    html = replaceCommandWithTwoArgs(html, 'dfrac', (num, den) => {
+        const cleanNum = /^[A-Za-z0-9]+$/.test(num.trim()) ? num.trim() : `(${num.trim()})`;
+        const cleanDen = /^[A-Za-z0-9]+$/.test(den.trim()) ? den.trim() : `(${den.trim()})`;
+        return `<sup>${cleanNum}</sup>&frasl;<sub>${cleanDen}</sub>`;
+    });
     html = html.replace(/\\sqrt\s*\[([^\]]+)\]\s*\{([^{}]+)\}/g, '<sup>$1</sup>√($2)');
     html = replaceCommandWithArg(html, 'sqrt', (inner) => `√(${inner})`);
     html = replaceCommandWithArg(html, 'overline', (inner) => `<span style="text-decoration:overline;">${inner}</span>`);
@@ -421,9 +429,10 @@ export function renderMathToWordHtml(latex, displayMode = false) {
 
     html = html.replace(/\\(lim|sin|cos|tan|cot|sec|csc|log|ln|exp)\b/g, '$1');
 
-    // Superscripts & subscripts (braced then single char)
+    // Superscripts & subscripts (braced, parenthesized, then single char)
     html = html
         .replace(/\^\s*\{([^{}]+)\}/g, '<sup>$1</sup>')
+        .replace(/\^\s*\(([^()]+)\)/g, '<sup>$1</sup>')
         .replace(/_\s*\{([^{}]+)\}/g, '<sub>$1</sub>')
         .replace(/\^([A-Za-z0-9+\-])/g, '<sup>$1</sup>')
         .replace(/_([A-Za-z0-9+\-])/g, '<sub>$1</sub>');
@@ -449,7 +458,8 @@ function renderLatexSegment(expr, displayMode, mathMode) {
     }
 
     try {
-        return katex.renderToString(trimmed, {
+        const katexExpr = trimmed.replace(/\^\s*\(([^()]+)\)/g, '^{$1}');
+        return katex.renderToString(katexExpr, {
             displayMode,
             throwOnError: false,
             strict: false,
@@ -487,9 +497,9 @@ export function renderInlineRichHtml(text, mathMode = 'katex') {
     working = working.replace(/\\\(([\s\S]+?)\\\)/g, (_, expr) => storeMath(expr, false));
     working = working.replace(/\$(?!\s)([^\n$]+?)(?<!\s)\$/g, (_, expr) => storeMath(expr, false));
 
-    // 3. Fallback: bare LaTeX commands written without $...$ (e.g. "\int 6x² dx" or "\frac{1}{2}")
-    if (working.includes('\\')) {
-        working = working.replace(/\\d?frac\s*\{[^{}]+\}\s*\{[^{}]+\}|\\sqrt(?:\s*\[[^\]]+\])?\s*\{[^{}]+\}|\\(?:int|sum|prod)(?:\s*_(?:\{[^{}]+\}|[A-Za-z0-9]))?(?:\s*\^(?:\{[^{}]+\}|[A-Za-z0-9]))?|\\(?:lim|times|div|pm|leq?|geq?|neq?|approx|equiv|propto|infty|partial|nabla|forall|exists|notin|in|subseteq|subset|supseteq|supset|cup|cap|emptyset|angle|triangle|perp|parallel|leftrightarrow|rightarrow|to|leftarrow|Leftrightarrow|Rightarrow|Leftarrow|alpha|beta|gamma|delta|varepsilon|epsilon|theta|lambda|mu|pi|rho|sigma|varphi|phi|omega|Delta|Theta|Sigma|Omega|Phi)\b/g, (match) => storeMath(match, false));
+    // 3. Fallback: bare LaTeX commands OR bare math exponents (e.g. "\int ax^n dx", "x^(n+1)") without $...$
+    if (working.includes('\\') || /\^(?:\{[^{}]+\}|\([^()]+\)|[A-Za-z0-9])/.test(working)) {
+        working = working.replace(/\\d?frac\s*\{[^{}]+\}\s*\{[^{}]+\}|\\sqrt(?:\s*\[[^\]]+\])?\s*\{[^{}]+\}|\\(?:int|sum|prod)(?:\s*_(?:\{[^{}]+\}|[A-Za-z0-9]))?(?:\s*\^(?:\{[^{}]+\}|[A-Za-z0-9]))?|\\(?:lim|times|div|pm|leq?|geq?|neq?|approx|equiv|propto|infty|partial|nabla|forall|exists|notin|in|subseteq|subset|supseteq|supset|cup|cap|emptyset|angle|triangle|perp|parallel|leftrightarrow|rightarrow|to|leftarrow|Leftrightarrow|Rightarrow|Leftarrow|alpha|beta|gamma|delta|varepsilon|epsilon|theta|lambda|mu|pi|rho|sigma|varphi|phi|omega|Delta|Theta|Sigma|Omega|Phi)\b|[A-Za-z0-9)\]]+\^(?:\{[^{}]+\}|\([^()]+\)|[A-Za-z0-9])/g, (match) => storeMath(match, false));
     }
 
     // Escape remaining plain text

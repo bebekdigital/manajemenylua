@@ -511,7 +511,7 @@ class RppTest extends TestCase
                 'kegiatan_inti' => $refinedPayload['kegiatan_inti'],
                 'kegiatan_penutup' => $refinedPayload['kegiatan_penutup'],
                 'asesmen' => $refinedPayload['asesmen']."\n\n| Aspek Penilaian | Skor 4 | Skor 3 |\n| --- | --- | --- |\n| Pemahaman | Lengkap dengan rumus \$\\frac{a}{b} \\times \\sqrt{x^2 + 1}\$ | Cukup tepat |",
-                'lkpd_ringkas' => $refinedPayload['lkpd_ringkas']."\n\n1. Hitunglah \\int 6x² dx\n2. \$\$\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\$\$",
+                'lkpd_ringkas' => $refinedPayload['lkpd_ringkas']."\n\n1. Hitunglah \\int ax^n dx = \\frac{a}{n+1}x^(n+1) + C\n2. \$\$\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\$\$",
             ]);
 
         $pdfResponse->assertOk();
@@ -519,5 +519,15 @@ class RppTest extends TestCase
         $pdfBytes = (string) $pdfResponse->getContent();
         $this->assertTrue(str_starts_with($pdfBytes, '%PDF-1.'));
         $this->assertStringContainsString('/BaseFont /Symbol', $pdfBytes);
+        // Compressed or uncompressed stream check via direct service output: ensure no raw "(a)/(n+1)" or "^n" remains in parsed stream
+        $decompressedStreams = '';
+        if (preg_match_all('/stream\n(.*?)\nendstream/s', $pdfBytes, $streamMatches)) {
+            foreach ($streamMatches[1] as $rawStream) {
+                $decoded = @gzuncompress($rawStream);
+                $decompressedStreams .= is_string($decoded) ? $decoded : $rawStream;
+            }
+        }
+        $this->assertStringNotContainsString('^n', $decompressedStreams);
+        $this->assertStringContainsString('(n+1)', $decompressedStreams);
     }
 }
