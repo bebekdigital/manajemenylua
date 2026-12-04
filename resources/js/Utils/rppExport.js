@@ -18,8 +18,8 @@ export function buildRppHtmlDocument(plan, activeAcademicYear = null) {
         : '-';
 
     const sectionRows = [
-        ['Capaian Pembelajaran', plan.capaian_pembelajaran],
-        ['Tujuan Pembelajaran', plan.tujuan_pembelajaran],
+        ['Capaian Pembelajaran (CP)', plan.capaian_pembelajaran],
+        ['Tujuan Pembelajaran (TP)', plan.tujuan_pembelajaran],
         ['Profil Pelajar & Nilai Keislaman', plan.profil_pelajar],
         ['Pemahaman Bermakna', plan.pemahaman_bermakna],
         ['Pertanyaan Pemantik', plan.pertanyaan_pemantik],
@@ -47,7 +47,7 @@ export function buildRppHtmlDocument(plan, activeAcademicYear = null) {
 <html lang="id">
 <head>
     <meta charset="utf-8" />
-    <title>RPP - ${escapeHtml(plan.mapel)} (${escapeHtml(plan.kelas)})</title>
+    <title>Modul Ajar - ${escapeHtml(plan.mapel)} (${escapeHtml(plan.kelas)})</title>
     <style>
         @page { size: A4; margin: 16mm 18mm; }
         body {
@@ -140,7 +140,7 @@ export function buildRppHtmlDocument(plan, activeAcademicYear = null) {
     <div class="kop">
         <div class="kop-org">Yayasan Li Ulil Albab Karanganyar</div>
         <div class="kop-unit">${escapeHtml(plan.unit || 'Satuan Pendidikan')}</div>
-        <div class="kop-doc">MODUL AJAR / RENCANA PELAKSANAAN PEMBELAJARAN (RPP)</div>
+        <div class="kop-doc">MODUL AJAR KURIKULUM MERDEKA</div>
     </div>
 
     <table class="meta">
@@ -188,19 +188,72 @@ export function buildRppHtmlDocument(plan, activeAcademicYear = null) {
 </html>`;
 }
 
+function buildSafeFilenameSlug(plan) {
+    return `${plan.mapel || 'Modul_Ajar'}_${plan.kelas || ''}_${plan.topik_materi || ''}`
+        .replace(/[^a-zA-Z0-9_-]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 80);
+}
+
 export function downloadRppAsWord(plan, activeAcademicYear = null) {
     const html = buildRppHtmlDocument(plan, activeAcademicYear);
     const wordHtml = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>${html.replace(/^<!DOCTYPE html>\s*<html[^>]*>/i, '')}`;
     const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword' });
     const url = URL.createObjectURL(blob);
-    const safeName = `${plan.mapel || 'RPP'}_${plan.kelas || ''}_${plan.topik_materi || ''}`
-        .replace(/[^a-zA-Z0-9_-]+/g, '_')
-        .replace(/^_+|_+$/g, '')
-        .slice(0, 80);
+    const safeName = buildSafeFilenameSlug(plan);
 
     const a = document.createElement('a');
     a.href = url;
-    a.download = `RPP_${safeName || 'Modul_Ajar'}.doc`;
+    a.download = `Modul_Ajar_${safeName || 'Dokumen'}.doc`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function downloadModulAjarAsPdf(plan, headers = {}) {
+    const response = await fetch('/pembelajaran/perangkat/rpp/pdf', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+            ...headers,
+            Accept: 'application/pdf',
+        },
+        body: JSON.stringify({
+            unit: plan.unit || '',
+            kelas: plan.kelas || '',
+            fase: plan.fase || '',
+            mapel: plan.mapel || '',
+            topik_materi: plan.topik_materi || '',
+            alokasi_waktu: plan.alokasi_waktu || '',
+            model_pembelajaran: plan.model_pembelajaran || '',
+            guru_name: plan.guru_name || '',
+            capaian_pembelajaran: plan.capaian_pembelajaran || '',
+            tujuan_pembelajaran: plan.tujuan_pembelajaran || '',
+            profil_pelajar: plan.profil_pelajar || '',
+            sarana_prasarana: plan.sarana_prasarana || '',
+            pemahaman_bermakna: plan.pemahaman_bermakna || '',
+            pertanyaan_pemantik: plan.pertanyaan_pemantik || '',
+            kegiatan_pendahuluan: plan.kegiatan_pendahuluan || '',
+            kegiatan_inti: plan.kegiatan_inti || '',
+            kegiatan_penutup: plan.kegiatan_penutup || '',
+            asesmen: plan.asesmen || '',
+            lkpd_ringkas: plan.lkpd_ringkas || '',
+            refleksi_guru: plan.refleksi_guru || '',
+        }),
+    });
+
+    if (!response.ok) {
+        throw new Error('Gagal membuat file PDF Modul Ajar.');
+    }
+
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const safeName = buildSafeFilenameSlug(plan);
+
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Modul_Ajar_${safeName || 'Dokumen'}.pdf`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

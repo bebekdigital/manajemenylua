@@ -8,10 +8,12 @@ use App\Models\KbmJournal;
 use App\Models\RppAiSetting;
 use App\Models\RppAiUsageLog;
 use App\Models\RppLessonPlan;
+use App\Services\ModulAjarPdfService;
 use App\Services\RppAiService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -167,10 +169,6 @@ class RppController extends Controller
 
     public function generateAi(Request $request): JsonResponse
     {
-        if (! Schema::hasTable('rpp_ai_settings') || ! Schema::hasTable('rpp_ai_usage_logs')) {
-            return response()->json(['message' => 'Tabel pengaturan AI RPP belum tersedia.'], 503);
-        }
-
         $validated = $request->validate([
             'unit' => ['required', 'string', 'max:120'],
             'jenjang' => ['nullable', 'string', 'max:40'],
@@ -189,13 +187,154 @@ class RppController extends Controller
             'alokasi_waktu.required' => 'Alokasi waktu wajib diisi.',
         ]);
 
+        [$setting, $usage, $limit, $errorResponse] = $this->resolveAuthorizedAiContext($request);
+        if ($errorResponse !== null) {
+            return $errorResponse;
+        }
+
+        $activeYear = Schema::hasTable('academic_years') ? AcademicYear::current() : null;
+
+        try {
+            $result = $this->aiService->generate($setting, [
+                ...$validated,
+                'semester' => $activeYear?->semester ?? 'Ganjil',
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'message' => $e->getMessage() ?: 'Terjadi kendala saat menyusun Modul Ajar via AI.',
+            ], 502);
+        }
+
+        $usage->increment('count');
+        $usage->update(['last_provider' => $result['provider']]);
+        $usage->refresh();
+
+        return response()->json([
+            'message' => 'Draft Modul Ajar berhasil disusun oleh AI. Silakan tinjau, edit manual, atau sempurnakan dengan perintah lanjutan.',
+            'draft' => $result['data'],
+            'ai_provider' => $result['provider'],
+            'ai_model' => $result['model'],
+            'used_today' => (int) $usage->count,
+            'remaining_today' => max(0, $limit - (int) $usage->count),
+        ]);
+    }
+
+    public function refineAi(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'instruction' => ['required', 'string', 'min:3', 'max:1000'],
+            'target_section' => ['nullable', 'string', 'max:60'],
+            'unit' => ['nullable', 'string', 'max:120'],
+            'kelas' => ['nullable', 'string', 'max:80'],
+            'fase' => ['nullable', 'string', 'max:20'],
+            'mapel' => ['nullable', 'string', 'max:150'],
+            'topik_materi' => ['nullable', 'string', 'max:255'],
+            'alokasi_waktu' => ['nullable', 'string', 'max:80'],
+            'model_pembelajaran' => ['nullable', 'string', 'max:120'],
+            'capaian_pembelajaran' => ['nullable', 'string'],
+            'tujuan_pembelajaran' => ['nullable', 'string'],
+            'profil_pelajar' => ['nullable', 'string'],
+            'sarana_prasarana' => ['nullable', 'string'],
+            'pemahaman_bermakna' => ['nullable', 'string'],
+            'pertanyaan_pemantik' => ['nullable', 'string'],
+            'kegiatan_pendahuluan' => ['nullable', 'string'],
+            'kegiatan_inti' => ['nullable', 'string'],
+            'kegiatan_penutup' => ['nullable', 'string'],
+            'asesmen' => ['nullable', 'string'],
+            'lkpd_ringkas' => ['nullable', 'string'],
+            'refleksi_guru' => ['nullable', 'string'],
+        ], [
+            'instruction.required' => 'Tuliskan perintah lanjutan untuk AI terlebih dahulu.',
+            'instruction.min' => 'Perintah lanjutan minimal 3 karakter.',
+        ]);
+
+        [$setting, $usage, $limit, $errorResponse] = $this->resolveAuthorizedAiContext($request);
+        if ($errorResponse !== null) {
+            return $errorResponse;
+        }
+
+        try {
+            $result = $this->aiService->refine(
+                $setting,
+                $validated,
+                $validated['instruction'],
+                (string) ($validated['target_section'] ?? 'all')
+            );
+        } catch (\Throwable $e) {
+            return response()->json([
+                'message' => $e->getMessage() ?: 'Terjadi kendala saat menyempurnakan Modul Ajar via AI.',
+            ], 502);
+        }
+
+        $usage->increment('count');
+        $usage->update(['last_provider' => $result['provider']]);
+        $usage->refresh();
+
+        return response()->json([
+            'message' => 'Modul Ajar berhasil disempurnakan oleh AI sesuai perintah Anda.',
+            'draft' => $result['data'],
+            'ai_provider' => $result['provider'],
+            'ai_model' => $result['model'],
+            'used_today' => (int) $usage->count,
+            'remaining_today' => max(0, $limit - (int) $usage->count),
+        ]);
+    }
+
+    public function downloadPdf(Request $request, ModulAjarPdfService $pdfService): HttpResponse
+    {
+        $validated = $request->validate([
+            'unit' => ['nullable', 'string', 'max:120'],
+            'kelas' => ['nullable', 'string', 'max:80'],
+            'fase' => ['nullable', 'string', 'max:20'],
+            'mapel' => ['nullable', 'string', 'max:150'],
+            'topik_materi' => ['nullable', 'string', 'max:255'],
+            'alokasi_waktu' => ['nullable', 'string', 'max:80'],
+            'model_pembelajaran' => ['nullable', 'string', 'max:120'],
+            'guru_name' => ['nullable', 'string', 'max:150'],
+            'capaian_pembelajaran' => ['nullable', 'string'],
+            'tujuan_pembelajaran' => ['nullable', 'string'],
+            'profil_pelajar' => ['nullable', 'string'],
+            'sarana_prasarana' => ['nullable', 'string'],
+            'pemahaman_bermakna' => ['nullable', 'string'],
+            'pertanyaan_pemantik' => ['nullable', 'string'],
+            'kegiatan_pendahuluan' => ['nullable', 'string'],
+            'kegiatan_inti' => ['nullable', 'string'],
+            'kegiatan_penutup' => ['nullable', 'string'],
+            'asesmen' => ['nullable', 'string'],
+            'lkpd_ringkas' => ['nullable', 'string'],
+            'refleksi_guru' => ['nullable', 'string'],
+        ]);
+
+        $activeYear = Schema::hasTable('academic_years') ? AcademicYear::current() : null;
+        $yearLabel = $activeYear ? "{$activeYear->name} ({$activeYear->semester})" : '-';
+        $pdfBytes = $pdfService->generatePdf($validated, $yearLabel);
+
+        $rawSlug = trim(($validated['mapel'] ?? 'Modul_Ajar').'_'.($validated['kelas'] ?? '').'_'.($validated['topik_materi'] ?? ''));
+        $safeSlug = trim((string) preg_replace('/[^a-zA-Z0-9_-]+/', '_', $rawSlug), '_');
+        $filename = 'Modul_Ajar_'.($safeSlug !== '' ? substr($safeSlug, 0, 75) : 'Dokumen').'.pdf';
+
+        return response($pdfBytes, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+        ]);
+    }
+
+    /**
+     * @return array{0: ?RppAiSetting, 1: ?RppAiUsageLog, 2: int, 3: ?JsonResponse}
+     */
+    private function resolveAuthorizedAiContext(Request $request): array
+    {
+        if (! Schema::hasTable('rpp_ai_settings') || ! Schema::hasTable('rpp_ai_usage_logs')) {
+            return [null, null, 0, response()->json(['message' => 'Tabel pengaturan AI Modul Ajar belum tersedia.'], 503)];
+        }
+
         $setting = RppAiSetting::query()->first();
         if (! $setting || ! $setting->is_enabled) {
-            return response()->json(['message' => 'Fitur AI Susun RPP saat ini sedang dinonaktifkan oleh admin.'], 403);
+            return [null, null, 0, response()->json(['message' => 'Fitur AI Susun Modul Ajar saat ini sedang dinonaktifkan oleh admin.'], 403)];
         }
 
         if (empty($setting->getDecryptedApiKey())) {
-            return response()->json(['message' => 'API Key AI belum diatur. Hubungi Superadmin untuk mengatur di tab Pengaturan AI.'], 422);
+            return [null, null, 0, response()->json(['message' => 'API Key AI belum diatur. Hubungi Superadmin untuk mengatur di tab Pengaturan AI.'], 422)];
         }
 
         $user = $request->user();
@@ -214,36 +353,17 @@ class RppController extends Controller
 
         $limit = max(1, (int) $setting->daily_limit_per_user);
         if ($user->role !== 'superadmin' && $usage->count >= $limit) {
-            return response()->json([
-                'message' => "Batas kuota harian ({$limit}x susun RPP AI per hari) telah tercapai. Anda masih dapat menyusun/mengedit RPP secara manual.",
-            ], 429);
+            return [
+                null,
+                null,
+                $limit,
+                response()->json([
+                    'message' => "Batas kuota harian ({$limit}x susun Modul Ajar AI per hari) telah tercapai. Anda masih dapat menyusun/mengedit secara manual.",
+                ], 429),
+            ];
         }
 
-        $activeYear = Schema::hasTable('academic_years') ? AcademicYear::current() : null;
-
-        try {
-            $result = $this->aiService->generate($setting, [
-                ...$validated,
-                'semester' => $activeYear?->semester ?? 'Ganjil',
-            ]);
-        } catch (\Throwable $e) {
-            return response()->json([
-                'message' => $e->getMessage() ?: 'Terjadi kendala saat menyusun RPP via AI.',
-            ], 502);
-        }
-
-        $usage->increment('count');
-        $usage->update(['last_provider' => $result['provider']]);
-        $usage->refresh();
-
-        return response()->json([
-            'message' => 'Draft RPP berhasil disusun oleh AI. Silakan tinjau, edit, dan simpan.',
-            'draft' => $result['data'],
-            'ai_provider' => $result['provider'],
-            'ai_model' => $result['model'],
-            'used_today' => (int) $usage->count,
-            'remaining_today' => max(0, $limit - (int) $usage->count),
-        ]);
+        return [$setting, $usage, $limit, null];
     }
 
     public function store(Request $request): RedirectResponse|JsonResponse
@@ -259,19 +379,19 @@ class RppController extends Controller
 
         if ($request->wantsJson()) {
             return response()->json([
-                'message' => 'RPP berhasil disimpan ke arsip.',
+                'message' => 'Modul Ajar berhasil disimpan ke arsip.',
                 'plan' => $this->formatPlan($plan),
             ], 201);
         }
 
-        return redirect()->back()->with('success', 'RPP berhasil disimpan ke arsip.');
+        return redirect()->back()->with('success', 'Modul Ajar berhasil disimpan ke arsip.');
     }
 
     public function update(Request $request, RppLessonPlan $rppLessonPlan): RedirectResponse|JsonResponse
     {
         $user = $request->user();
         if ($user?->role !== 'superadmin' && (int) $rppLessonPlan->user_id !== (int) $user?->id) {
-            abort(403, 'Anda tidak memiliki izin mengubah RPP milik guru lain.');
+            abort(403, 'Anda tidak memiliki izin mengubah Modul Ajar milik guru lain.');
         }
 
         $validated = $this->validatePlan($request);
@@ -280,19 +400,19 @@ class RppController extends Controller
 
         if ($request->wantsJson()) {
             return response()->json([
-                'message' => 'Perubahan RPP berhasil disimpan.',
+                'message' => 'Perubahan Modul Ajar berhasil disimpan.',
                 'plan' => $this->formatPlan($rppLessonPlan),
             ]);
         }
 
-        return redirect()->back()->with('success', 'Perubahan RPP berhasil disimpan.');
+        return redirect()->back()->with('success', 'Perubahan Modul Ajar berhasil disimpan.');
     }
 
     public function destroy(Request $request, RppLessonPlan $rppLessonPlan): RedirectResponse|JsonResponse
     {
         $user = $request->user();
         if ($user?->role !== 'superadmin' && (int) $rppLessonPlan->user_id !== (int) $user?->id) {
-            abort(403, 'Anda tidak memiliki izin menghapus RPP milik guru lain.');
+            abort(403, 'Anda tidak memiliki izin menghapus Modul Ajar milik guru lain.');
         }
 
         $deletedId = (int) $rppLessonPlan->id;
@@ -300,12 +420,12 @@ class RppController extends Controller
 
         if ($request->wantsJson()) {
             return response()->json([
-                'message' => 'RPP berhasil dihapus.',
+                'message' => 'Modul Ajar berhasil dihapus.',
                 'deleted_id' => $deletedId,
             ]);
         }
 
-        return redirect()->back()->with('success', 'RPP berhasil dihapus.');
+        return redirect()->back()->with('success', 'Modul Ajar berhasil dihapus.');
     }
 
     public function updateSettings(Request $request): RedirectResponse|JsonResponse
@@ -352,7 +472,7 @@ class RppController extends Controller
 
         if ($request->wantsJson()) {
             return response()->json([
-                'message' => 'Pengaturan AI RPP berhasil disimpan.',
+                'message' => 'Pengaturan AI Modul Ajar berhasil disimpan.',
                 'has_api_key' => ! empty($setting->getDecryptedApiKey()),
                 'masked_api_key' => $setting->getMaskedApiKey(),
                 'has_fallback_key' => ! empty($setting->getDecryptedFallbackApiKey()),

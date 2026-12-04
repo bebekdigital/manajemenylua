@@ -226,6 +226,8 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/pembelajaran/perangkat', [RppController::class, 'index'])->name('pembelajaran.perangkat');
     Route::post('/pembelajaran/perangkat/rpp/generate', [RppController::class, 'generateAi'])->name('pembelajaran.perangkat.rpp.generate');
+    Route::post('/pembelajaran/perangkat/rpp/refine', [RppController::class, 'refineAi'])->name('pembelajaran.perangkat.rpp.refine');
+    Route::post('/pembelajaran/perangkat/rpp/pdf', [RppController::class, 'downloadPdf'])->name('pembelajaran.perangkat.rpp.pdf');
     Route::post('/pembelajaran/perangkat/rpp', [RppController::class, 'store'])->name('pembelajaran.perangkat.rpp.store');
     Route::put('/pembelajaran/perangkat/rpp/{rppLessonPlan}', [RppController::class, 'update'])->name('pembelajaran.perangkat.rpp.update');
     Route::delete('/pembelajaran/perangkat/rpp/{rppLessonPlan}', [RppController::class, 'destroy'])->name('pembelajaran.perangkat.rpp.destroy');

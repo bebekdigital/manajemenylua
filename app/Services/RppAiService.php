@@ -45,6 +45,23 @@ class RppAiService
      */
     public function generate(RppAiSetting $setting, array $params): array
     {
+        return $this->executeWithFallback($setting, $this->buildPrompt($params));
+    }
+
+    /**
+     * @param  array<string, mixed>  $currentPlan
+     * @return array{data: array<string, string>, provider: string, model: string}
+     */
+    public function refine(RppAiSetting $setting, array $currentPlan, string $instruction, string $targetSection = 'all'): array
+    {
+        return $this->executeWithFallback($setting, $this->buildRefinePrompt($currentPlan, $instruction, $targetSection));
+    }
+
+    /**
+     * @return array{data: array<string, string>, provider: string, model: string}
+     */
+    private function executeWithFallback(RppAiSetting $setting, string $prompt): array
+    {
         $primaryKey = $setting->getDecryptedApiKey();
         if (empty($primaryKey)) {
             throw new RuntimeException('API Key AI belum diatur pada tab Pengaturan AI.');
@@ -52,7 +69,6 @@ class RppAiService
 
         $primaryProvider = $setting->provider ?: 'gemini';
         $primaryModel = $this->resolveModel($primaryProvider, $setting->model);
-        $prompt = $this->buildPrompt($params);
 
         try {
             $parsed = $this->callProvider($primaryProvider, $primaryModel, $primaryKey, $prompt);
@@ -87,7 +103,7 @@ class RppAiService
     public function testConnection(string $provider, ?string $model, string $apiKey): array
     {
         $resolvedModel = $this->resolveModel($provider, $model);
-        $testPrompt = 'Balas hanya JSON valid berbentuk {"status":"ok","pesan":"Koneksi RPP AI berhasil"} tanpa teks tambahan.';
+        $testPrompt = 'Balas hanya JSON valid berbentuk {"status":"ok","pesan":"Koneksi Modul Ajar AI berhasil"} tanpa teks tambahan.';
 
         $text = $this->requestRawText($provider, $resolvedModel, $apiKey, $testPrompt, 15);
         $decoded = $this->extractJsonObject($text);
@@ -288,7 +304,7 @@ class RppAiService
         $extraLine = $catatan !== '' ? "\n- Konteks/Catatan Guru: {$catatan}" : '';
 
         return <<<PROMPT
-Susunlah RPP / Modul Ajar Kurikulum Merdeka lengkap, praktis, dan siap ajar untuk Sekolah Islam Terpadu (Yayasan Li Ulil Albab) berdasarkan data berikut:
+Susunlah Modul Ajar Kurikulum Merdeka lengkap, praktis, dan siap ajar untuk Sekolah Islam Terpadu (Yayasan Li Ulil Albab) berdasarkan data berikut:
 - Unit/Satuan Pendidikan: {$unit} ({$jenjang})
 - Kelas / Fase: {$kelas} / {$fase}
 - Semester: {$semester}
@@ -314,6 +330,61 @@ Kembalikan HANYA JSON valid (tanpa markdown fence, tanpa pengantar) dengan struk
 }
 
 Setiap nilai field berupa teks string berbahasa Indonesia yang jelas, rapi dengan baris baru (\\n) jika bernomor.
+PROMPT;
+    }
+
+    /**
+     * @param  array<string, mixed>  $currentPlan
+     */
+    private function buildRefinePrompt(array $currentPlan, string $instruction, string $targetSection = 'all'): string
+    {
+        $meta = [
+            'unit' => (string) ($currentPlan['unit'] ?? ''),
+            'kelas' => (string) ($currentPlan['kelas'] ?? ''),
+            'fase' => (string) ($currentPlan['fase'] ?? ''),
+            'mapel' => (string) ($currentPlan['mapel'] ?? ''),
+            'topik_materi' => (string) ($currentPlan['topik_materi'] ?? ''),
+            'alokasi_waktu' => (string) ($currentPlan['alokasi_waktu'] ?? ''),
+            'model_pembelajaran' => (string) ($currentPlan['model_pembelajaran'] ?? ''),
+        ];
+
+        $contentKeys = [
+            'capaian_pembelajaran',
+            'tujuan_pembelajaran',
+            'profil_pelajar',
+            'sarana_prasarana',
+            'pemahaman_bermakna',
+            'pertanyaan_pemantik',
+            'kegiatan_pendahuluan',
+            'kegiatan_inti',
+            'kegiatan_penutup',
+            'asesmen',
+            'lkpd_ringkas',
+            'refleksi_guru',
+        ];
+
+        $snapshot = [];
+        foreach ($contentKeys as $k) {
+            $snapshot[$k] = (string) ($currentPlan[$k] ?? '');
+        }
+
+        $metaJson = json_encode($meta, JSON_UNESCAPED_UNICODE);
+        $snapshotJson = json_encode($snapshot, JSON_UNESCAPED_UNICODE);
+        $focusLine = ($targetSection !== '' && $targetSection !== 'all')
+            ? "Fokus utama penyempurnaan pada bagian: {$targetSection} (bagian lain tetap pertahankan kualitas dan selaraskan jika perlu)."
+            : 'Perbaiki atau tingkatkan bagian yang diminta sambil menjaga keutuhan seluruh Modul Ajar.';
+
+        return <<<PROMPT
+Berikut adalah draft Modul Ajar Sekolah Islam Terpadu yang sudah disusun sebelumnya:
+Identitas: {$metaJson}
+Draft Saat Ini: {$snapshotJson}
+
+PERINTAH LANJUTAN DARI GURU:
+"{$instruction}"
+
+{$focusLine}
+
+Kembalikan HANYA JSON valid (tanpa markdown fence, tanpa teks lain) dengan KE-12 key yang sama persis (`capaian_pembelajaran`, `tujuan_pembelajaran`, `profil_pelajar`, `sarana_prasarana`, `pemahaman_bermakna`, `pertanyaan_pemantik`, `kegiatan_pendahuluan`, `kegiatan_inti`, `kegiatan_penutup`, `asesmen`, `lkpd_ringkas`, `refleksi_guru`). Pertahankan isi bagian yang tidak diminta diubah agar tidak hilang, dan tingkatkan bagian yang diminta secara detail, operasional, serta siap ajar.
 PROMPT;
     }
 

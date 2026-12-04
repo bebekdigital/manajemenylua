@@ -128,10 +128,10 @@ class SectionController extends Controller
                 ],
                 [
                     'title' => 'Pembelajaran',
-                    'subtitle' => 'Penyusunan RPP / Modul Ajar kurikulum guru dengan bantuan AI dan arsip perangkat.',
+                    'subtitle' => 'Penyusunan Modul Ajar kurikulum guru dengan bantuan AI dan arsip perangkat ajar.',
                     'icon' => 'menu_book',
                     'href' => '/pembelajaran/perangkat',
-                    'badge' => 'Susun RPP',
+                    'badge' => 'Susun Modul Ajar',
                     'external' => false,
                 ],
                 [

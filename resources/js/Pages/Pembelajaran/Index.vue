@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { Head, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { getUnitBadgeClass } from '@/Utils/studentBadges';
-import { downloadRppAsWord, openRppPrintWindow } from '@/Utils/rppExport';
+import { downloadModulAjarAsPdf, downloadRppAsWord, openRppPrintWindow } from '@/Utils/rppExport';
 
 defineOptions({
     layout: AppLayout,
@@ -50,6 +50,7 @@ const props = defineProps({
 
 const page = usePage();
 const activeTab = ref('susun'); // 'susun' | 'arsip' | 'pengaturan'
+const susunStep = ref('choose'); // 'choose' | 'ai-params' | 'generating' | 'result'
 
 // Toast notification
 const toast = reactive({
@@ -188,10 +189,10 @@ const alokasiOptions = [
 ];
 
 // ============================================================
-// Susun RPP Form & Editor State
+// Susun Modul Ajar Form & Step State
 // ============================================================
 const defaultClass = props.classrooms?.[0] || null;
-const rppForm = reactive({
+const modulForm = reactive({
     id: null,
     classroom_id: defaultClass ? defaultClass.id : '',
     unit: defaultClass?.unit || '',
@@ -221,37 +222,74 @@ const rppForm = reactive({
     ai_model: '',
 });
 
-const showEditor = ref(false);
-const previewMode = ref(false);
+const previewMode = ref(true);
 const isGenerating = ref(false);
+const isRefining = ref(false);
 const isSavingPlan = ref(false);
+const isDownloadingPdf = ref(false);
+const showDownloadMenu = ref(false);
+const showResetConfirmModal = ref(false);
 const generatorError = ref('');
 const editorError = ref('');
-const editorRef = ref(null);
+const refineError = ref('');
+const refineInstruction = ref('');
+const refineTargetSection = ref('all');
+
+// Rotating status text during AI generation
+const AI_PROGRESS_STAGES = [
+    'Menganalisis parameter Unit, Kelas/Fase, & Topik Materi...',
+    'Merumuskan Capaian Pembelajaran (CP) & Tujuan Pembelajaran (TP)...',
+    'Menyusun skenario Pendahuluan, Kegiatan Inti, & Penutup...',
+    'Menyiapkan Asesmen, Rubrik Penilaian, & LKPD siap pakai...',
+    'Menyelaraskan penguatan nilai keislaman & memfinalisasi Modul Ajar...',
+];
+const aiProgressIndex = ref(0);
+let aiProgressTimer = null;
+
+function startAiProgressRotation() {
+    aiProgressIndex.value = 0;
+    if (aiProgressTimer) clearInterval(aiProgressTimer);
+    aiProgressTimer = setInterval(() => {
+        if (aiProgressIndex.value < AI_PROGRESS_STAGES.length - 1) {
+            aiProgressIndex.value += 1;
+        } else {
+            aiProgressIndex.value = 0;
+        }
+    }, 2200);
+}
+
+function stopAiProgressRotation() {
+    if (aiProgressTimer) {
+        clearInterval(aiProgressTimer);
+        aiProgressTimer = null;
+    }
+}
+
+const currentAiStageText = computed(() => AI_PROGRESS_STAGES[aiProgressIndex.value] || AI_PROGRESS_STAGES[0]);
 
 const classroomsInSelectedUnit = computed(() => {
-    if (!rppForm.unit) return props.classrooms;
-    return props.classrooms.filter((c) => c.unit === rppForm.unit);
+    if (!modulForm.unit) return props.classrooms;
+    return props.classrooms.filter((c) => c.unit === modulForm.unit);
 });
 
 watch(
-    () => rppForm.unit,
+    () => modulForm.unit,
     (newUnit) => {
         const list = props.classrooms.filter((c) => c.unit === newUnit);
-        if (list.length > 0 && !list.some((c) => Number(c.id) === Number(rppForm.classroom_id))) {
+        if (list.length > 0 && !list.some((c) => Number(c.id) === Number(modulForm.classroom_id))) {
             selectClassroom(list[0].id);
         }
     }
 );
 
 function selectClassroom(classroomId) {
-    rppForm.classroom_id = classroomId || '';
+    modulForm.classroom_id = classroomId || '';
     const cls = props.classrooms.find((c) => Number(c.id) === Number(classroomId));
     if (cls) {
-        rppForm.unit = cls.unit;
-        rppForm.jenjang = cls.jenjang;
-        rppForm.kelas = cls.name;
-        rppForm.fase = cls.fase || '';
+        modulForm.unit = cls.unit;
+        modulForm.jenjang = cls.jenjang;
+        modulForm.kelas = cls.name;
+        modulForm.fase = cls.fase || '';
     }
 }
 
@@ -259,102 +297,215 @@ function applyKbmTopicShortcut(topic) {
     if (topic.classroom_id) {
         selectClassroom(topic.classroom_id);
     } else if (topic.unit) {
-        rppForm.unit = topic.unit;
+        modulForm.unit = topic.unit;
     }
-    if (topic.mapel) rppForm.mapel = topic.mapel;
-    if (topic.materi) rppForm.topik_materi = topic.materi;
+    if (topic.mapel) modulForm.mapel = topic.mapel;
+    if (topic.materi) modulForm.topik_materi = topic.materi;
     if (topic.durasi_jp) {
-        const mins = String(rppForm.jenjang || '').toUpperCase() === 'SD' ? 35 : 40;
-        rppForm.alokasi_waktu = `${topic.durasi_jp} JP (${topic.durasi_jp} x ${mins} menit)`;
+        const mins = String(modulForm.jenjang || '').toUpperCase() === 'SD' ? 35 : 40;
+        modulForm.alokasi_waktu = `${topic.durasi_jp} JP (${topic.durasi_jp} x ${mins} menit)`;
     }
-    showToast('success', `Data dari Jurnal KBM (${topic.mapel}) dimuat ke form.`);
+    showToast('success', `Data dari Jurnal KBM (${topic.mapel}) dimuat ke parameter.`);
+}
+
+function applyDraftContent(draft) {
+    modulForm.capaian_pembelajaran = draft.capaian_pembelajaran || '';
+    modulForm.tujuan_pembelajaran = draft.tujuan_pembelajaran || '';
+    modulForm.profil_pelajar = draft.profil_pelajar || '';
+    modulForm.sarana_prasarana = draft.sarana_prasarana || '';
+    modulForm.pemahaman_bermakna = draft.pemahaman_bermakna || '';
+    modulForm.pertanyaan_pemantik = draft.pertanyaan_pemantik || '';
+    modulForm.kegiatan_pendahuluan = draft.kegiatan_pendahuluan || '';
+    modulForm.kegiatan_inti = draft.kegiatan_inti || '';
+    modulForm.kegiatan_penutup = draft.kegiatan_penutup || '';
+    modulForm.asesmen = draft.asesmen || '';
+    modulForm.lkpd_ringkas = draft.lkpd_ringkas || '';
+    modulForm.refleksi_guru = draft.refleksi_guru || '';
+}
+
+function openCreateWithAi() {
+    generatorError.value = '';
+    susunStep.value = 'ai-params';
 }
 
 function startManualDraft() {
-    rppForm.id = null;
-    rppForm.generated_by_ai = false;
-    rppForm.ai_provider = '';
-    rppForm.ai_model = '';
-    rppForm.capaian_pembelajaran = rppForm.capaian_pembelajaran || '';
-    rppForm.tujuan_pembelajaran = rppForm.tujuan_pembelajaran || '1. Peserta didik mampu memahami konsep utama materi dengan baik.\n2. Peserta didik mampu mengaplikasikan materi dalam latihan terbimbing.';
-    rppForm.profil_pelajar = rppForm.profil_pelajar || 'Beriman & Bertakwa kepada Allah SWT, Bernalar Kritis, Mandiri, Gotong Royong';
-    rppForm.sarana_prasarana = rppForm.sarana_prasarana || 'Papan tulis, spidol, buku paket, lembar kerja siswa (LKPD)';
-    rppForm.pemahaman_bermakna = rppForm.pemahaman_bermakna || '';
-    rppForm.pertanyaan_pemantik = rppForm.pertanyaan_pemantik || '';
-    rppForm.kegiatan_pendahuluan = rppForm.kegiatan_pendahuluan || '1. Guru membuka pembelajaran dengan salam, doa bersama, dan mengecek kehadiran siswa.\n2. Guru melakukan apersepsi dan menyampaikan tujuan pembelajaran.';
-    rppForm.kegiatan_inti = rppForm.kegiatan_inti || '1. Guru menjelaskan konsep inti materi.\n2. Siswa berdiskusi / mengerjakan aktivitas pembelajaran secara aktif.\n3. Siswa mempresentasikan hasil dan guru memberikan penguatan.';
-    rppForm.kegiatan_penutup = rppForm.kegiatan_penutup || '1. Guru dan siswa menyimpulkan materi hari ini.\n2. Refleksi singkat, doa penutup majelis, dan salam.';
-    rppForm.asesmen = rppForm.asesmen || 'Asesmen formatif berupa observasi keaktifan diskusi serta tes tertulis / praktik singkat.';
-    rppForm.lkpd_ringkas = rppForm.lkpd_ringkas || '';
-    rppForm.refleksi_guru = rppForm.refleksi_guru || '1. Apakah seluruh siswa terlibat aktif selama pembelajaran?\n2. Bagian materi mana yang perlu penguatan pada pertemuan berikutnya?';
+    modulForm.id = null;
+    modulForm.generated_by_ai = false;
+    modulForm.ai_provider = '';
+    modulForm.ai_model = '';
+    modulForm.capaian_pembelajaran = '';
+    modulForm.tujuan_pembelajaran = '1. Peserta didik mampu memahami konsep utama materi dengan baik.\n2. Peserta didik mampu mengaplikasikan materi dalam latihan terbimbing.';
+    modulForm.profil_pelajar = 'Beriman & Bertakwa kepada Allah SWT, Bernalar Kritis, Mandiri, Gotong Royong';
+    modulForm.sarana_prasarana = 'Papan tulis, spidol, buku paket, lembar kerja siswa (LKPD)';
+    modulForm.pemahaman_bermakna = '';
+    modulForm.pertanyaan_pemantik = '';
+    modulForm.kegiatan_pendahuluan = '1. Guru membuka pembelajaran dengan salam, doa bersama, dan mengecek kehadiran siswa.\n2. Guru melakukan apersepsi dan menyampaikan tujuan pembelajaran.';
+    modulForm.kegiatan_inti = '1. Guru menjelaskan konsep inti materi.\n2. Siswa berdiskusi / mengerjakan aktivitas pembelajaran secara aktif.\n3. Siswa mempresentasikan hasil dan guru memberikan penguatan.';
+    modulForm.kegiatan_penutup = '1. Guru dan siswa menyimpulkan materi hari ini.\n2. Refleksi singkat, doa penutup majelis, dan salam.';
+    modulForm.asesmen = 'Asesmen formatif berupa observasi keaktifan diskusi serta tes tertulis / praktik singkat.';
+    modulForm.lkpd_ringkas = '';
+    modulForm.refleksi_guru = '1. Apakah seluruh siswa terlibat aktif selama pembelajaran?\n2. Bagian materi mana yang perlu penguatan pada pertemuan berikutnya?';
+    editorError.value = '';
+    refineError.value = '';
     previewMode.value = false;
-    showEditor.value = true;
+    susunStep.value = 'result';
+}
+
+function executeResetToChooser() {
+    showResetConfirmModal.value = false;
+    showDownloadMenu.value = false;
+    generatorError.value = '';
+    editorError.value = '';
+    refineError.value = '';
+    refineInstruction.value = '';
+    refineTargetSection.value = 'all';
+    modulForm.id = null;
+    modulForm.generated_by_ai = false;
+    modulForm.ai_provider = '';
+    modulForm.ai_model = '';
+    susunStep.value = 'choose';
 }
 
 async function generateWithAi() {
     generatorError.value = '';
-    if (!rppForm.unit.trim() || !rppForm.kelas.trim() || !rppForm.mapel.trim() || !rppForm.topik_materi.trim()) {
+    if (!modulForm.unit.trim() || !modulForm.kelas.trim() || !modulForm.mapel.trim() || !modulForm.topik_materi.trim()) {
         generatorError.value = 'Lengkapi Unit, Kelas, Mata Pelajaran, dan Topik/Materi sebelum menyusun dengan AI.';
         return;
     }
 
     isGenerating.value = true;
+    susunStep.value = 'generating';
+    startAiProgressRotation();
+
     try {
         const response = await fetch('/pembelajaran/perangkat/rpp/generate', {
             method: 'POST',
             credentials: 'same-origin',
             headers: getRequestHeaders(),
             body: JSON.stringify({
-                unit: rppForm.unit,
-                jenjang: rppForm.jenjang,
-                kelas: rppForm.kelas,
-                fase: rppForm.fase,
-                mapel: rppForm.mapel,
-                topik_materi: rppForm.topik_materi,
-                alokasi_waktu: rppForm.alokasi_waktu,
-                model_pembelajaran: rppForm.model_pembelajaran,
-                catatan_tambahan: rppForm.catatan_tambahan,
+                unit: modulForm.unit,
+                jenjang: modulForm.jenjang,
+                kelas: modulForm.kelas,
+                fase: modulForm.fase,
+                mapel: modulForm.mapel,
+                topik_materi: modulForm.topik_materi,
+                alokasi_waktu: modulForm.alokasi_waktu,
+                model_pembelajaran: modulForm.model_pembelajaran,
+                catatan_tambahan: modulForm.catatan_tambahan,
             }),
         });
         const data = await response.json().catch(() => ({}));
 
         if (!response.ok) {
-            generatorError.value = extractError(data, 'Gagal menyusun RPP dengan AI.');
+            generatorError.value = extractError(data, 'Gagal menyusun Modul Ajar dengan AI.');
+            susunStep.value = 'ai-params';
             return;
         }
 
-        const draft = data?.draft || {};
-        rppForm.capaian_pembelajaran = draft.capaian_pembelajaran || '';
-        rppForm.tujuan_pembelajaran = draft.tujuan_pembelajaran || '';
-        rppForm.profil_pelajar = draft.profil_pelajar || '';
-        rppForm.sarana_prasarana = draft.sarana_prasarana || '';
-        rppForm.pemahaman_bermakna = draft.pemahaman_bermakna || '';
-        rppForm.pertanyaan_pemantik = draft.pertanyaan_pemantik || '';
-        rppForm.kegiatan_pendahuluan = draft.kegiatan_pendahuluan || '';
-        rppForm.kegiatan_inti = draft.kegiatan_inti || '';
-        rppForm.kegiatan_penutup = draft.kegiatan_penutup || '';
-        rppForm.asesmen = draft.asesmen || '';
-        rppForm.lkpd_ringkas = draft.lkpd_ringkas || '';
-        rppForm.refleksi_guru = draft.refleksi_guru || '';
-        rppForm.generated_by_ai = true;
-        rppForm.ai_provider = data?.ai_provider || aiState.provider;
-        rppForm.ai_model = data?.ai_model || aiState.model;
+        applyDraftContent(data?.draft || {});
+        modulForm.id = null;
+        modulForm.generated_by_ai = true;
+        modulForm.ai_provider = data?.ai_provider || aiState.provider;
+        modulForm.ai_model = data?.ai_model || aiState.model;
 
         if (typeof data?.used_today === 'number') {
             aiState.used_today = data.used_today;
             aiState.remaining_today = data.remaining_today ?? Math.max(0, aiState.daily_limit_per_user - data.used_today);
         }
 
-        showEditor.value = true;
-        previewMode.value = false;
-        showToast('success', data?.message || 'Draft RPP berhasil disusun oleh AI.');
-        setTimeout(() => {
-            editorRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 120);
+        editorError.value = '';
+        refineError.value = '';
+        previewMode.value = true;
+        susunStep.value = 'result';
+        showToast('success', data?.message || 'Draft Modul Ajar berhasil disusun oleh AI.');
     } catch {
         generatorError.value = 'Koneksi terputus saat menghubungi layanan AI. Coba lagi beberapa saat.';
+        susunStep.value = 'ai-params';
     } finally {
+        stopAiProgressRotation();
         isGenerating.value = false;
+    }
+}
+
+const refineTargetOptions = [
+    { value: 'all', label: 'Semua Bagian Modul Ajar' },
+    { value: 'kegiatan_inti', label: 'Kegiatan Inti' },
+    { value: 'asesmen', label: 'Asesmen & Rubrik' },
+    { value: 'lkpd_ringkas', label: 'LKPD Ringkas' },
+    { value: 'tujuan_pembelajaran', label: 'Tujuan Pembelajaran' },
+    { value: 'kegiatan_pendahuluan', label: 'Kegiatan Pendahuluan' },
+    { value: 'kegiatan_penutup', label: 'Kegiatan Penutup' },
+];
+
+const refinePresets = [
+    'Pertajam langkah Kegiatan Inti agar lebih interaktif untuk siswa',
+    'Tambahkan rubrik penilaian detail pada bagian Asesmen',
+    'Perkaya LKPD dengan 5 soal latihan HOTS beserta petunjuknya',
+    'Tambahkan penguatan adab Islami dan kutipan ayat/hadits yang relevan',
+    'Sederhanakan bahasa agar lebih ringkas dan mudah diikuti',
+];
+
+async function submitRefineInstruction() {
+    refineError.value = '';
+    const prompt = refineInstruction.value.trim();
+    if (prompt.length < 3) {
+        refineError.value = 'Tuliskan perintah lanjutan minimal 3 karakter.';
+        return;
+    }
+
+    isRefining.value = true;
+    try {
+        const response = await fetch('/pembelajaran/perangkat/rpp/refine', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: getRequestHeaders(),
+            body: JSON.stringify({
+                instruction: prompt,
+                target_section: refineTargetSection.value,
+                unit: modulForm.unit,
+                kelas: modulForm.kelas,
+                fase: modulForm.fase,
+                mapel: modulForm.mapel,
+                topik_materi: modulForm.topik_materi,
+                alokasi_waktu: modulForm.alokasi_waktu,
+                model_pembelajaran: modulForm.model_pembelajaran,
+                capaian_pembelajaran: modulForm.capaian_pembelajaran,
+                tujuan_pembelajaran: modulForm.tujuan_pembelajaran,
+                profil_pelajar: modulForm.profil_pelajar,
+                sarana_prasarana: modulForm.sarana_prasarana,
+                pemahaman_bermakna: modulForm.pemahaman_bermakna,
+                pertanyaan_pemantik: modulForm.pertanyaan_pemantik,
+                kegiatan_pendahuluan: modulForm.kegiatan_pendahuluan,
+                kegiatan_inti: modulForm.kegiatan_inti,
+                kegiatan_penutup: modulForm.kegiatan_penutup,
+                asesmen: modulForm.asesmen,
+                lkpd_ringkas: modulForm.lkpd_ringkas,
+                refleksi_guru: modulForm.refleksi_guru,
+            }),
+        });
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+            refineError.value = extractError(data, 'Gagal menyempurnakan Modul Ajar via AI.');
+            return;
+        }
+
+        applyDraftContent(data?.draft || {});
+        modulForm.generated_by_ai = true;
+        modulForm.ai_provider = data?.ai_provider || modulForm.ai_provider || aiState.provider;
+        modulForm.ai_model = data?.ai_model || modulForm.ai_model || aiState.model;
+
+        if (typeof data?.used_today === 'number') {
+            aiState.used_today = data.used_today;
+            aiState.remaining_today = data.remaining_today ?? Math.max(0, aiState.daily_limit_per_user - data.used_today);
+        }
+
+        refineInstruction.value = '';
+        showToast('success', data?.message || 'Modul Ajar berhasil disempurnakan sesuai perintah Anda.');
+    } catch {
+        refineError.value = 'Koneksi terputus saat menghubungi layanan AI.';
+    } finally {
+        isRefining.value = false;
     }
 }
 
@@ -362,8 +513,8 @@ async function savePlan() {
     if (isSavingPlan.value) return;
     editorError.value = '';
 
-    const isUpdate = Boolean(rppForm.id);
-    const url = isUpdate ? `/pembelajaran/perangkat/rpp/${rppForm.id}` : '/pembelajaran/perangkat/rpp';
+    const isUpdate = Boolean(modulForm.id);
+    const url = isUpdate ? `/pembelajaran/perangkat/rpp/${modulForm.id}` : '/pembelajaran/perangkat/rpp';
     const method = isUpdate ? 'PUT' : 'POST';
 
     isSavingPlan.value = true;
@@ -373,42 +524,42 @@ async function savePlan() {
             credentials: 'same-origin',
             headers: getRequestHeaders(),
             body: JSON.stringify({
-                classroom_id: rppForm.classroom_id ? Number(rppForm.classroom_id) : null,
-                unit: rppForm.unit,
-                jenjang: rppForm.jenjang,
-                kelas: rppForm.kelas,
-                fase: rppForm.fase,
-                mapel: rppForm.mapel,
-                topik_materi: rppForm.topik_materi,
-                alokasi_waktu: rppForm.alokasi_waktu,
-                model_pembelajaran: rppForm.model_pembelajaran,
-                guru_name: rppForm.guru_name,
-                capaian_pembelajaran: rppForm.capaian_pembelajaran,
-                tujuan_pembelajaran: rppForm.tujuan_pembelajaran,
-                profil_pelajar: rppForm.profil_pelajar,
-                sarana_prasarana: rppForm.sarana_prasarana,
-                pemahaman_bermakna: rppForm.pemahaman_bermakna,
-                pertanyaan_pemantik: rppForm.pertanyaan_pemantik,
-                kegiatan_pendahuluan: rppForm.kegiatan_pendahuluan,
-                kegiatan_inti: rppForm.kegiatan_inti,
-                kegiatan_penutup: rppForm.kegiatan_penutup,
-                asesmen: rppForm.asesmen,
-                lkpd_ringkas: rppForm.lkpd_ringkas,
-                refleksi_guru: rppForm.refleksi_guru,
-                generated_by_ai: Boolean(rppForm.generated_by_ai),
-                ai_provider: rppForm.ai_provider || null,
-                ai_model: rppForm.ai_model || null,
+                classroom_id: modulForm.classroom_id ? Number(modulForm.classroom_id) : null,
+                unit: modulForm.unit,
+                jenjang: modulForm.jenjang,
+                kelas: modulForm.kelas,
+                fase: modulForm.fase,
+                mapel: modulForm.mapel,
+                topik_materi: modulForm.topik_materi,
+                alokasi_waktu: modulForm.alokasi_waktu,
+                model_pembelajaran: modulForm.model_pembelajaran,
+                guru_name: modulForm.guru_name,
+                capaian_pembelajaran: modulForm.capaian_pembelajaran,
+                tujuan_pembelajaran: modulForm.tujuan_pembelajaran,
+                profil_pelajar: modulForm.profil_pelajar,
+                sarana_prasarana: modulForm.sarana_prasarana,
+                pemahaman_bermakna: modulForm.pemahaman_bermakna,
+                pertanyaan_pemantik: modulForm.pertanyaan_pemantik,
+                kegiatan_pendahuluan: modulForm.kegiatan_pendahuluan,
+                kegiatan_inti: modulForm.kegiatan_inti,
+                kegiatan_penutup: modulForm.kegiatan_penutup,
+                asesmen: modulForm.asesmen,
+                lkpd_ringkas: modulForm.lkpd_ringkas,
+                refleksi_guru: modulForm.refleksi_guru,
+                generated_by_ai: Boolean(modulForm.generated_by_ai),
+                ai_provider: modulForm.ai_provider || null,
+                ai_model: modulForm.ai_model || null,
             }),
         });
         const data = await response.json().catch(() => ({}));
 
         if (!response.ok) {
-            editorError.value = extractError(data, 'Gagal menyimpan RPP.');
+            editorError.value = extractError(data, 'Gagal menyimpan Modul Ajar.');
             return;
         }
 
         if (data?.plan) {
-            rppForm.id = data.plan.id;
+            modulForm.id = data.plan.id;
             const existingIdx = plans.value.findIndex((p) => Number(p.id) === Number(data.plan.id));
             if (existingIdx !== -1) {
                 plans.value.splice(existingIdx, 1);
@@ -416,61 +567,68 @@ async function savePlan() {
             plans.value.unshift(data.plan);
         }
 
-        showToast('success', data?.message || 'RPP berhasil disimpan ke arsip.');
+        showToast('success', data?.message || 'Modul Ajar berhasil disimpan ke arsip.');
     } catch {
-        editorError.value = 'Koneksi terputus saat menyimpan RPP.';
+        editorError.value = 'Koneksi terputus saat menyimpan Modul Ajar.';
     } finally {
         isSavingPlan.value = false;
     }
 }
 
 function loadPlanIntoEditor(plan, duplicate = false) {
-    rppForm.id = duplicate ? null : plan.id;
-    rppForm.classroom_id = plan.classroom_id || '';
-    rppForm.unit = plan.unit || '';
-    rppForm.jenjang = plan.jenjang || '';
-    rppForm.kelas = plan.kelas || '';
-    rppForm.fase = plan.fase || '';
-    rppForm.mapel = plan.mapel || '';
-    rppForm.topik_materi = duplicate ? `${plan.topik_materi} (Salinan)` : (plan.topik_materi || '');
-    rppForm.alokasi_waktu = plan.alokasi_waktu || '';
-    rppForm.model_pembelajaran = plan.model_pembelajaran || '';
-    rppForm.guru_name = plan.guru_name || props.teacherDefaultName || '';
-    rppForm.capaian_pembelajaran = plan.capaian_pembelajaran || '';
-    rppForm.tujuan_pembelajaran = plan.tujuan_pembelajaran || '';
-    rppForm.profil_pelajar = plan.profil_pelajar || '';
-    rppForm.sarana_prasarana = plan.sarana_prasarana || '';
-    rppForm.pemahaman_bermakna = plan.pemahaman_bermakna || '';
-    rppForm.pertanyaan_pemantik = plan.pertanyaan_pemantik || '';
-    rppForm.kegiatan_pendahuluan = plan.kegiatan_pendahuluan || '';
-    rppForm.kegiatan_inti = plan.kegiatan_inti || '';
-    rppForm.kegiatan_penutup = plan.kegiatan_penutup || '';
-    rppForm.asesmen = plan.asesmen || '';
-    rppForm.lkpd_ringkas = plan.lkpd_ringkas || '';
-    rppForm.refleksi_guru = plan.refleksi_guru || '';
-    rppForm.generated_by_ai = Boolean(plan.generated_by_ai);
-    rppForm.ai_provider = plan.ai_provider || '';
-    rppForm.ai_model = plan.ai_model || '';
+    modulForm.id = duplicate ? null : plan.id;
+    modulForm.classroom_id = plan.classroom_id || '';
+    modulForm.unit = plan.unit || '';
+    modulForm.jenjang = plan.jenjang || '';
+    modulForm.kelas = plan.kelas || '';
+    modulForm.fase = plan.fase || '';
+    modulForm.mapel = plan.mapel || '';
+    modulForm.topik_materi = duplicate ? `${plan.topik_materi} (Salinan)` : (plan.topik_materi || '');
+    modulForm.alokasi_waktu = plan.alokasi_waktu || '';
+    modulForm.model_pembelajaran = plan.model_pembelajaran || '';
+    modulForm.guru_name = plan.guru_name || props.teacherDefaultName || '';
+    applyDraftContent(plan);
+    modulForm.generated_by_ai = Boolean(plan.generated_by_ai);
+    modulForm.ai_provider = plan.ai_provider || '';
+    modulForm.ai_model = plan.ai_model || '';
 
-    showEditor.value = true;
+    editorError.value = '';
+    refineError.value = '';
     previewMode.value = false;
+    susunStep.value = 'result';
     activeTab.value = 'susun';
-    showToast('success', duplicate ? 'Draft RPP diduplikasi. Ubah detail lalu klik Simpan.' : 'RPP dibuka di editor.');
+    showToast('success', duplicate ? 'Modul Ajar diduplikasi. Ubah detail lalu klik Simpan ke Arsip.' : 'Modul Ajar dibuka di editor.');
 }
 
-function handlePrintRpp(targetPlan = null) {
-    const ok = openRppPrintWindow(targetPlan || rppForm, props.activeAcademicYear);
+function handlePrintModulAjar(targetPlan = null) {
+    showDownloadMenu.value = false;
+    const ok = openRppPrintWindow(targetPlan || modulForm, props.activeAcademicYear);
     if (!ok) {
-        showToast('error', 'Pop-up diblokir oleh browser. Izinkan pop-up untuk mencetak / simpan PDF.');
+        showToast('error', 'Pop-up diblokir oleh browser. Izinkan pop-up untuk mencetak Modul Ajar.');
     }
 }
 
 function handleExportWord(targetPlan = null) {
-    downloadRppAsWord(targetPlan || rppForm, props.activeAcademicYear);
+    showDownloadMenu.value = false;
+    downloadRppAsWord(targetPlan || modulForm, props.activeAcademicYear);
+}
+
+async function handleExportPdf(targetPlan = null) {
+    showDownloadMenu.value = false;
+    if (isDownloadingPdf.value) return;
+    isDownloadingPdf.value = true;
+    try {
+        await downloadModulAjarAsPdf(targetPlan || modulForm, getRequestHeaders());
+        showToast('success', 'File PDF Modul Ajar berhasil diunduh.');
+    } catch {
+        showToast('error', 'Gagal mengunduh PDF Modul Ajar.');
+    } finally {
+        isDownloadingPdf.value = false;
+    }
 }
 
 // ============================================================
-// Arsip RPP Filters & Delete
+// Arsip Modul Ajar Filters & Delete
 // ============================================================
 const arsipSearch = ref('');
 const arsipUnit = ref('ALL');
@@ -513,15 +671,15 @@ async function executeDeletePlan() {
         const data = await response.json().catch(() => ({}));
         if (response.ok) {
             plans.value = plans.value.filter((p) => Number(p.id) !== Number(targetId));
-            if (Number(rppForm.id) === Number(targetId)) {
-                rppForm.id = null;
+            if (Number(modulForm.id) === Number(targetId)) {
+                modulForm.id = null;
             }
-            showToast('success', data?.message || 'RPP berhasil dihapus.');
+            showToast('success', data?.message || 'Modul Ajar berhasil dihapus.');
         } else {
-            showToast('error', extractError(data, 'Gagal menghapus RPP.'));
+            showToast('error', extractError(data, 'Gagal menghapus Modul Ajar.'));
         }
     } catch {
-        showToast('error', 'Koneksi terputus saat menghapus RPP.');
+        showToast('error', 'Koneksi terputus saat menghapus Modul Ajar.');
     } finally {
         isDeleting.value = false;
         deleteTarget.value = null;
@@ -601,7 +759,7 @@ async function saveAiSettings() {
         settingsForm.clear_api_key = false;
         settingsForm.fallback_api_key = '';
         settingsForm.clear_fallback_key = false;
-        showToast('success', data?.message || 'Pengaturan AI berhasil disimpan.');
+        showToast('success', data?.message || 'Pengaturan AI Modul Ajar berhasil disimpan.');
     } catch {
         showToast('error', 'Koneksi terputus saat menyimpan pengaturan AI.');
     } finally {
@@ -640,7 +798,13 @@ async function testAiConnection() {
     }
 }
 
-// Sticky mobile header check
+// Close dropdown on click outside + sticky mobile header check
+function handleGlobalClick(e) {
+    if (showDownloadMenu.value && !e.target.closest('.modul-download-menu-wrap')) {
+        showDownloadMenu.value = false;
+    }
+}
+
 const mainTitleRef = ref(null);
 const isScrolledPastTitle = ref(false);
 function checkScroll() {
@@ -650,21 +814,24 @@ function checkScroll() {
 }
 onMounted(() => {
     window.addEventListener('scroll', checkScroll, { passive: true });
+    document.addEventListener('click', handleGlobalClick);
 });
 onUnmounted(() => {
     window.removeEventListener('scroll', checkScroll);
+    document.removeEventListener('click', handleGlobalClick);
+    stopAiProgressRotation();
 });
 </script>
 
 <template>
     <div class="flex-1 overflow-y-auto p-4 md:p-margin-desktop bg-white min-h-screen">
-        <Head title="Pembelajaran - Susun RPP & Perangkat Ajar" />
+        <Head title="Pembelajaran - Susun Modul Ajar" />
 
-        <datalist id="rpp-mapel-list">
+        <datalist id="modul-mapel-list">
             <option v-for="m in mapelSuggestions" :key="m" :value="m" />
         </datalist>
 
-        <datalist id="rpp-alokasi-list">
+        <datalist id="modul-alokasi-list">
             <option v-for="a in alokasiOptions" :key="a" :value="a" />
         </datalist>
 
@@ -725,7 +892,7 @@ onUnmounted(() => {
                     Pembelajaran
                 </h1>
                 <p class="text-xs sm:text-[13.5px] text-slate-500 mt-1 font-medium">
-                    Penyusunan RPP / Modul Ajar kurikulum guru, arsip perangkat ajar, dan ekspor dokumen
+                    Penyusunan Modul Ajar kurikulum guru, arsip perangkat ajar, dan ekspor dokumen
                     <template v-if="activeAcademicYear">
                         • <strong class="text-slate-700">{{ activeAcademicYear.name }} ({{ activeAcademicYear.semester }})</strong>
                     </template>
@@ -746,7 +913,7 @@ onUnmounted(() => {
                         ]"
                     >
                         <span class="material-symbols-outlined text-[16px]">auto_awesome</span>
-                        <span>Susun RPP</span>
+                        <span>Susun Modul Ajar</span>
                     </button>
 
                     <button
@@ -760,7 +927,7 @@ onUnmounted(() => {
                         ]"
                     >
                         <span class="material-symbols-outlined text-[16px]">folder_open</span>
-                        <span>Arsip RPP</span>
+                        <span>Arsip Modul Ajar</span>
                         <span
                             :class="[
                                 'px-2 py-0.5 rounded-full text-[10.5px] leading-none font-bold',
@@ -790,13 +957,13 @@ onUnmounted(() => {
 
             <!-- Warning jika migrasi belum dijalankan -->
             <div v-if="!tablesReady" class="p-5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-sm">
-                <p class="font-bold">Tabel modul RPP belum tersedia di database.</p>
-                <p class="text-xs mt-1 text-amber-800">Jalankan migrasi terlebih dahulu untuk mengaktifkan penyusunan dan arsip RPP.</p>
+                <p class="font-bold">Tabel Modul Ajar belum tersedia di database.</p>
+                <p class="text-xs mt-1 text-amber-800">Jalankan migrasi terlebih dahulu untuk mengaktifkan penyusunan dan arsip Modul Ajar.</p>
             </div>
 
             <template v-else>
                 <!-- ============================================================ -->
-                <!-- TAB 1: SUSUN RPP                                             -->
+                <!-- TAB 1: SUSUN MODUL AJAR (STEP-BY-STEP UX)                   -->
                 <!-- ============================================================ -->
                 <div v-if="activeTab === 'susun'" class="space-y-5">
                     <!-- Status & Kuota AI Banner -->
@@ -804,7 +971,7 @@ onUnmounted(() => {
                         <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                             <span class="inline-flex items-center gap-1.5 font-extrabold text-emerald-950">
                                 <span class="material-symbols-outlined text-[17px] text-emerald-700">psychology</span>
-                                <span>Asisten AI RPP: {{ aiState.is_enabled && aiState.has_api_key ? 'Aktif' : 'Belum Aktif / Mode Manual' }}</span>
+                                <span>Asisten AI Modul Ajar: {{ aiState.is_enabled && aiState.has_api_key ? 'Aktif' : 'Belum Aktif / Mode Manual' }}</span>
                             </span>
                             <template v-if="aiState.is_enabled && aiState.has_api_key">
                                 <span class="text-emerald-300 font-bold">•</span>
@@ -826,439 +993,708 @@ onUnmounted(() => {
                         </button>
                     </div>
 
-                    <!-- Shortcut dari Jurnal KBM Terbaru -->
-                    <div v-if="recentKbmTopics.length > 0" class="space-y-1.5">
-                        <div class="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                            <span class="material-symbols-outlined text-[15px] text-emerald-700">bolt</span>
-                            <span>Ambil Cepat Topik dari Jurnal KBM Terbaru:</span>
-                        </div>
-                        <div class="flex flex-wrap items-center gap-1.5">
-                            <button
-                                v-for="topic in recentKbmTopics.slice(0, 6)"
-                                :key="topic.id"
-                                type="button"
-                                @click="applyKbmTopicShortcut(topic)"
-                                class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white hover:bg-emerald-50 border border-slate-300 hover:border-emerald-400 text-xs font-semibold text-slate-700 hover:text-emerald-900 cursor-pointer transition-colors"
-                                :title="`${topic.tanggal_human || ''} • ${topic.materi}`"
-                            >
-                                <span class="font-extrabold text-emerald-800">{{ topic.classroom_name || topic.unit }}</span>
-                                <span class="text-slate-300">•</span>
-                                <span>{{ topic.mapel }}:</span>
-                                <span class="truncate max-w-[160px] text-slate-500">{{ topic.materi }}</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Step 1: Parameter Pembelajaran -->
-                    <div class="bg-white rounded-xl border border-emerald-800 shadow-[0_4px_25px_rgba(0,40,20,0.08)] overflow-hidden">
-                        <div class="bg-emerald-800 text-white px-4 sm:px-5 py-3.5 border-b border-emerald-900 flex flex-wrap items-center justify-between gap-2">
-                            <div class="flex items-center gap-2">
-                                <span class="material-symbols-outlined text-[20px] text-yellow-200">edit_document</span>
-                                <h2 class="text-xs sm:text-sm font-bold uppercase tracking-wider">1. Parameter RPP / Modul Ajar</h2>
+                    <!-- STEP 1: PILIH CARA PENYUSUNAN (BUAT DENGAN AI / BUAT MANUAL) -->
+                    <div v-if="susunStep === 'choose'" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <button
+                            type="button"
+                            @click="openCreateWithAi"
+                            class="group text-left bg-white hover:bg-emerald-50/40 rounded-2xl border-2 border-emerald-800/80 hover:border-emerald-800 p-5 sm:p-6 shadow-[0_4px_25px_rgba(0,40,20,0.06)] transition-all cursor-pointer space-y-3"
+                        >
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="w-12 h-12 rounded-2xl bg-emerald-900 text-yellow-200 flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition-transform">
+                                    <span class="material-symbols-outlined text-[26px]">auto_awesome</span>
+                                </div>
+                                <span class="px-2.5 py-1 rounded-full bg-emerald-100 border border-emerald-300 text-[10.5px] font-extrabold text-emerald-950">
+                                    Direkomendasikan
+                                </span>
                             </div>
-                            <span class="px-2.5 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-700 text-[10.5px] font-bold text-yellow-200">
-                                Kurikulum Merdeka • SIT
-                            </span>
-                        </div>
-
-                        <div class="p-4 sm:p-5 space-y-4">
-                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                                <div>
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
-                                        Unit Pendidikan <span class="text-rose-500">*</span>
-                                    </label>
-                                    <select
-                                        v-if="unitOptions.length > 0"
-                                        v-model="rppForm.unit"
-                                        class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
-                                    >
-                                        <option v-for="u in unitOptions" :key="u" :value="u">{{ u }}</option>
-                                    </select>
-                                    <input
-                                        v-else
-                                        v-model="rppForm.unit"
-                                        type="text"
-                                        placeholder="Contoh: SDIT / SMPIT / SMAIT"
-                                        class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
-                                        Kelas <span class="text-rose-500">*</span>
-                                    </label>
-                                    <select
-                                        v-if="classroomsInSelectedUnit.length > 0"
-                                        :value="rppForm.classroom_id"
-                                        @change="selectClassroom($event.target.value)"
-                                        class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
-                                    >
-                                        <option v-for="c in classroomsInSelectedUnit" :key="c.id" :value="c.id">
-                                            {{ c.name }} ({{ c.fase }})
-                                        </option>
-                                    </select>
-                                    <input
-                                        v-else
-                                        v-model="rppForm.kelas"
-                                        type="text"
-                                        placeholder="Contoh: 7A"
-                                        class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
-                                        Mata Pelajaran <span class="text-rose-500">*</span>
-                                    </label>
-                                    <input
-                                        v-model="rppForm.mapel"
-                                        type="text"
-                                        list="rpp-mapel-list"
-                                        placeholder="Pilih atau ketik mapel..."
-                                        class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
-                                        Alokasi Waktu <span class="text-rose-500">*</span>
-                                    </label>
-                                    <input
-                                        v-model="rppForm.alokasi_waktu"
-                                        type="text"
-                                        list="rpp-alokasi-list"
-                                        placeholder="2 JP (2 x 35 menit)"
-                                        class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
-                                    />
-                                </div>
-                            </div>
-
-                            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
-                                <div class="sm:col-span-5">
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
-                                        Topik / Materi Pokok <span class="text-rose-500">*</span>
-                                    </label>
-                                    <input
-                                        v-model="rppForm.topik_materi"
-                                        type="text"
-                                        placeholder="Contoh: Operasi Hitung Bilangan Bulat / Adab Bertamu"
-                                        class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
-                                    />
-                                </div>
-
-                                <div class="sm:col-span-4">
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
-                                        Model Pembelajaran
-                                    </label>
-                                    <select
-                                        v-model="rppForm.model_pembelajaran"
-                                        class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
-                                    >
-                                        <option v-for="mdl in modelPembelajaranOptions" :key="mdl" :value="mdl">
-                                            {{ mdl }}
-                                        </option>
-                                    </select>
-                                </div>
-
-                                <div class="sm:col-span-3">
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
-                                        Guru Penyusun
-                                    </label>
-                                    <input
-                                        v-model="rppForm.guru_name"
-                                        type="text"
-                                        placeholder="Nama guru..."
-                                        class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
-                                    />
-                                </div>
-                            </div>
-
                             <div>
-                                <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
-                                    Catatan / Konteks Tambahan untuk AI (Opsional)
-                                </label>
-                                <textarea
-                                    v-model="rppForm.catatan_tambahan"
-                                    rows="2"
-                                    placeholder="Misal: Integrasikan hadits adab menuntut ilmu, sertakan kegiatan diskusi kelompok berpasangan..."
-                                    class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-medium text-slate-800 focus:outline-none focus:border-emerald-600"
-                                ></textarea>
+                                <h2 class="text-lg font-extrabold text-slate-900">Buat dengan AI</h2>
+                                <p class="text-xs sm:text-[13px] text-slate-600 mt-1 leading-relaxed">
+                                    Isi parameter singkat (Unit, Kelas, Mapel, Topik, JP), lalu AI menyusun draft Modul Ajar lengkap beserta langkah kegiatan, asesmen, dan LKPD.
+                                </p>
+                            </div>
+                            <div class="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-800 pt-1">
+                                <span>Mulai Susun dengan AI</span>
+                                <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+                            </div>
+                        </button>
+
+                        <button
+                            type="button"
+                            @click="startManualDraft"
+                            class="group text-left bg-white hover:bg-slate-50 rounded-2xl border border-slate-300 hover:border-emerald-700 p-5 sm:p-6 shadow-2xs transition-all cursor-pointer space-y-3"
+                        >
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-800 border border-slate-200 flex items-center justify-center shrink-0 group-hover:bg-emerald-100 group-hover:text-emerald-900 transition-colors">
+                                    <span class="material-symbols-outlined text-[26px]">edit_note</span>
+                                </div>
+                                <span class="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[10.5px] font-bold text-slate-700">
+                                    Tanpa Kuota AI
+                                </span>
+                            </div>
+                            <div>
+                                <h2 class="text-lg font-extrabold text-slate-900">Buat Manual</h2>
+                                <p class="text-xs sm:text-[13px] text-slate-600 mt-1 leading-relaxed">
+                                    Buka form penyusunan Modul Ajar dari draft kosong untuk ditulis, diedit, disimpan ke arsip, dan diekspor ke Word atau PDF.
+                                </p>
+                            </div>
+                            <div class="inline-flex items-center gap-1 text-xs font-extrabold text-slate-700 group-hover:text-emerald-800 pt-1">
+                                <span>Mulai Buat Manual</span>
+                                <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+                            </div>
+                        </button>
+                    </div>
+
+                    <!-- STEP 2A: FORM PARAMETER AI -->
+                    <div v-else-if="susunStep === 'ai-params'" class="space-y-4">
+                        <!-- Shortcut dari Jurnal KBM Terbaru -->
+                        <div v-if="recentKbmTopics.length > 0" class="space-y-1.5">
+                            <div class="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                <span class="material-symbols-outlined text-[15px] text-emerald-700">bolt</span>
+                                <span>Ambil Cepat Topik dari Jurnal KBM Terbaru:</span>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <button
+                                    v-for="topic in recentKbmTopics.slice(0, 6)"
+                                    :key="topic.id"
+                                    type="button"
+                                    @click="applyKbmTopicShortcut(topic)"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white hover:bg-emerald-50 border border-slate-300 hover:border-emerald-400 text-xs font-semibold text-slate-700 hover:text-emerald-900 cursor-pointer transition-colors"
+                                    :title="`${topic.tanggal_human || ''} • ${topic.materi}`"
+                                >
+                                    <span class="font-extrabold text-emerald-800">{{ topic.classroom_name || topic.unit }}</span>
+                                    <span class="text-slate-300">•</span>
+                                    <span>{{ topic.mapel }}:</span>
+                                    <span class="truncate max-w-[160px] text-slate-500">{{ topic.materi }}</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-xl border border-emerald-800 shadow-[0_4px_25px_rgba(0,40,20,0.08)] overflow-hidden">
+                            <div class="bg-emerald-800 text-white px-4 sm:px-5 py-3.5 border-b border-emerald-900 flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex items-center gap-2">
+                                    <span class="material-symbols-outlined text-[20px] text-yellow-200">edit_document</span>
+                                    <h2 class="text-xs sm:text-sm font-bold uppercase tracking-wider">Parameter Penyusunan Modul Ajar</h2>
+                                </div>
+                                <span class="px-2.5 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-700 text-[10.5px] font-bold text-yellow-200">
+                                    Kurikulum Merdeka • SIT
+                                </span>
                             </div>
 
-                            <p v-if="generatorError" class="px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
-                                {{ generatorError }}
-                            </p>
+                            <div class="p-4 sm:p-5 space-y-4">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                                            Unit Pendidikan <span class="text-rose-500">*</span>
+                                        </label>
+                                        <select
+                                            v-if="unitOptions.length > 0"
+                                            v-model="modulForm.unit"
+                                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                        >
+                                            <option v-for="u in unitOptions" :key="u" :value="u">{{ u }}</option>
+                                        </select>
+                                        <input
+                                            v-else
+                                            v-model="modulForm.unit"
+                                            type="text"
+                                            placeholder="Contoh: SDIT / SMPIT / SMAIT"
+                                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                        />
+                                    </div>
 
-                            <div class="flex flex-wrap items-center gap-2.5 pt-1">
-                                <button
-                                    type="button"
-                                    :disabled="isGenerating || !aiState.is_enabled || !aiState.has_api_key"
-                                    @click="generateWithAi"
-                                    class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-emerald-900 hover:bg-emerald-800 disabled:opacity-55 text-xs sm:text-[13px] font-bold text-yellow-200 cursor-pointer transition-colors shadow-xs"
-                                >
-                                    <span class="material-symbols-outlined text-[18px]" :class="isGenerating ? 'animate-spin' : ''">
-                                        {{ isGenerating ? 'sync' : 'auto_awesome' }}
-                                    </span>
-                                    <span>{{ isGenerating ? 'Sedang Menyusun RPP...' : 'Susun RPP dengan AI' }}</span>
-                                </button>
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                                            Kelas <span class="text-rose-500">*</span>
+                                        </label>
+                                        <select
+                                            v-if="classroomsInSelectedUnit.length > 0"
+                                            :value="modulForm.classroom_id"
+                                            @change="selectClassroom($event.target.value)"
+                                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                        >
+                                            <option v-for="c in classroomsInSelectedUnit" :key="c.id" :value="c.id">
+                                                {{ c.name }} ({{ c.fase }})
+                                            </option>
+                                        </select>
+                                        <input
+                                            v-else
+                                            v-model="modulForm.kelas"
+                                            type="text"
+                                            placeholder="Contoh: 7A"
+                                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                        />
+                                    </div>
 
-                                <button
-                                    type="button"
-                                    @click="startManualDraft"
-                                    class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white hover:bg-slate-50 border border-slate-300 text-xs sm:text-[13px] font-bold text-slate-700 cursor-pointer transition-colors"
-                                >
-                                    <span class="material-symbols-outlined text-[17px]">edit_note</span>
-                                    <span>Buat / Edit Draft Manual</span>
-                                </button>
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                                            Mata Pelajaran <span class="text-rose-500">*</span>
+                                        </label>
+                                        <input
+                                            v-model="modulForm.mapel"
+                                            type="text"
+                                            list="modul-mapel-list"
+                                            placeholder="Pilih atau ketik mapel..."
+                                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                        />
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                                            Alokasi Waktu <span class="text-rose-500">*</span>
+                                        </label>
+                                        <input
+                                            v-model="modulForm.alokasi_waktu"
+                                            type="text"
+                                            list="modul-alokasi-list"
+                                            placeholder="2 JP (2 x 35 menit)"
+                                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
+                                    <div class="sm:col-span-5">
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                                            Topik / Materi Pokok <span class="text-rose-500">*</span>
+                                        </label>
+                                        <input
+                                            v-model="modulForm.topik_materi"
+                                            type="text"
+                                            placeholder="Contoh: Operasi Hitung Bilangan Bulat / Adab Bertamu"
+                                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                        />
+                                    </div>
+
+                                    <div class="sm:col-span-4">
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                                            Model Pembelajaran
+                                        </label>
+                                        <select
+                                            v-model="modulForm.model_pembelajaran"
+                                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                        >
+                                            <option v-for="mdl in modelPembelajaranOptions" :key="mdl" :value="mdl">
+                                                {{ mdl }}
+                                            </option>
+                                        </select>
+                                    </div>
+
+                                    <div class="sm:col-span-3">
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                                            Guru Penyusun
+                                        </label>
+                                        <input
+                                            v-model="modulForm.guru_name"
+                                            type="text"
+                                            placeholder="Nama guru..."
+                                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                                        Catatan / Konteks Tambahan untuk AI (Opsional)
+                                    </label>
+                                    <textarea
+                                        v-model="modulForm.catatan_tambahan"
+                                        rows="2"
+                                        placeholder="Misal: Integrasikan hadits adab menuntut ilmu, sertakan kegiatan diskusi kelompok berpasangan..."
+                                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-medium text-slate-800 focus:outline-none focus:border-emerald-600"
+                                    ></textarea>
+                                </div>
+
+                                <p v-if="generatorError" class="px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
+                                    {{ generatorError }}
+                                </p>
+
+                                <div class="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+                                    <button
+                                        type="button"
+                                        @click="susunStep = 'choose'"
+                                        class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white hover:bg-slate-50 border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer"
+                                    >
+                                        <span class="material-symbols-outlined text-[16px]">arrow_back</span>
+                                        <span>Kembali</span>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        :disabled="!aiState.is_enabled || !aiState.has_api_key"
+                                        @click="generateWithAi"
+                                        class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-emerald-900 hover:bg-emerald-800 disabled:opacity-55 text-xs sm:text-[13px] font-bold text-yellow-200 cursor-pointer transition-colors shadow-xs"
+                                    >
+                                        <span class="material-symbols-outlined text-[18px]">auto_awesome</span>
+                                        <span>Buat dengan AI</span>
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Step 2: Editor & Pratinjau RPP -->
+                    <!-- STEP 2B: ANIMASI LOADING AI (FORM PARAMETER HILANG) -->
                     <div
-                        v-if="showEditor"
-                        ref="editorRef"
-                        class="bg-white rounded-xl border border-emerald-800 shadow-[0_4px_25px_rgba(0,40,20,0.08)] overflow-hidden"
+                        v-else-if="susunStep === 'generating'"
+                        class="bg-white rounded-2xl border border-emerald-800 shadow-[0_4px_25px_rgba(0,40,20,0.08)] p-8 sm:p-14 text-center space-y-5"
                     >
-                        <div class="bg-emerald-800 text-white px-4 sm:px-5 py-3.5 border-b border-emerald-900 flex flex-wrap items-center justify-between gap-2.5">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <span class="material-symbols-outlined text-[20px] text-yellow-200">description</span>
-                                <h2 class="text-xs sm:text-sm font-bold uppercase tracking-wider">
-                                    2. {{ previewMode ? 'Pratinjau Dokumen RPP' : 'Editor RPP (Siap Edit & Simpan)' }}
-                                </h2>
-                                <span
-                                    v-if="rppForm.generated_by_ai"
-                                    class="px-2 py-0.5 rounded-full bg-emerald-950 text-yellow-200 text-[10px] font-bold border border-emerald-700"
-                                >
-                                    Disusun AI ({{ rppForm.ai_provider }})
+                        <div class="relative w-20 h-20 mx-auto flex items-center justify-center">
+                            <div class="absolute inset-0 rounded-full border-4 border-emerald-100"></div>
+                            <div class="absolute inset-0 rounded-full border-4 border-transparent border-t-emerald-800 border-r-emerald-600 animate-spin"></div>
+                            <div class="w-12 h-12 rounded-full bg-emerald-900 text-yellow-200 flex items-center justify-center shadow-xs">
+                                <span class="material-symbols-outlined text-[24px] animate-pulse">auto_awesome</span>
+                            </div>
+                        </div>
+
+                        <div class="max-w-lg mx-auto space-y-2">
+                            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">AI Sedang Menyusun Modul Ajar</h2>
+                            <p class="text-xs sm:text-sm font-bold text-emerald-800 min-h-[24px] transition-all">
+                                {{ currentAiStageText }}
+                            </p>
+                            <p class="text-[11.5px] text-slate-500">
+                                Mapel <strong>{{ modulForm.mapel }}</strong> • {{ modulForm.kelas }} • {{ modulForm.topik_materi }}
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- STEP 3: HASIL MODUL AJAR (EDIT MANUAL / PRATINJAU / DOWNLOAD / CETAK / AI LANJUTAN / ULANGI) -->
+                    <div v-else-if="susunStep === 'result'" class="space-y-4">
+                        <!-- Perintah AI Lanjutan Card -->
+                        <div
+                            v-if="aiState.is_enabled && aiState.has_api_key"
+                            class="bg-emerald-50/70 rounded-2xl border border-emerald-200 p-4 space-y-3"
+                        >
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex items-center gap-2">
+                                    <span class="material-symbols-outlined text-[19px] text-emerald-800">auto_fix_high</span>
+                                    <h3 class="text-xs sm:text-[13px] font-extrabold text-emerald-950 uppercase tracking-wider">
+                                        Perintah AI Lanjutan (Tingkatkan / Sempurnakan Modul Ajar)
+                                    </h3>
+                                </div>
+                                <span class="text-[11px] font-semibold text-emerald-800">
+                                    {{ isRefining ? 'AI sedang memperbarui...' : 'Opsional jika masih ada bagian yang perlu ditingkatkan' }}
                                 </span>
                             </div>
 
                             <div class="flex flex-wrap items-center gap-1.5">
                                 <button
+                                    v-for="preset in refinePresets"
+                                    :key="preset"
                                     type="button"
-                                    @click="previewMode = !previewMode"
-                                    class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-950/60 hover:bg-emerald-950 border border-emerald-700 text-xs font-bold text-white cursor-pointer"
+                                    @click="refineInstruction = preset"
+                                    class="px-2.5 py-1 rounded-full bg-white hover:bg-emerald-100 border border-emerald-200 text-[11px] font-semibold text-emerald-900 cursor-pointer transition-colors"
                                 >
-                                    <span class="material-symbols-outlined text-[15px]">{{ previewMode ? 'edit' : 'visibility' }}</span>
-                                    <span>{{ previewMode ? 'Mode Edit' : 'Pratinjau' }}</span>
-                                </button>
-
-                                <button
-                                    type="button"
-                                    @click="handleExportWord()"
-                                    class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-xs font-bold text-white cursor-pointer"
-                                >
-                                    <span class="material-symbols-outlined text-[15px]">article</span>
-                                    <span>Word</span>
-                                </button>
-
-                                <button
-                                    type="button"
-                                    @click="handlePrintRpp()"
-                                    class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-xs font-bold text-slate-950 cursor-pointer"
-                                >
-                                    <span class="material-symbols-outlined text-[15px]">print</span>
-                                    <span>Cetak / PDF</span>
-                                </button>
-
-                                <button
-                                    type="button"
-                                    :disabled="isSavingPlan"
-                                    @click="savePlan"
-                                    class="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-yellow-300 hover:bg-yellow-200 disabled:opacity-60 text-xs font-extrabold text-emerald-950 cursor-pointer"
-                                >
-                                    <span class="material-symbols-outlined text-[15px]">save</span>
-                                    <span>{{ isSavingPlan ? 'Menyimpan...' : rppForm.id ? 'Simpan Perubahan' : 'Simpan ke Arsip' }}</span>
+                                    + {{ preset }}
                                 </button>
                             </div>
+
+                            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                                <select
+                                    v-model="refineTargetSection"
+                                    class="sm:w-52 px-3 py-2.5 rounded-xl border border-emerald-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-700"
+                                >
+                                    <option v-for="opt in refineTargetOptions" :key="opt.value" :value="opt.value">
+                                        {{ opt.label }}
+                                    </option>
+                                </select>
+
+                                <input
+                                    v-model="refineInstruction"
+                                    type="text"
+                                    :disabled="isRefining"
+                                    @keydown.enter.prevent="submitRefineInstruction"
+                                    placeholder="Ketik perintah lanjutan ke AI (misal: Tambahkan 5 soal HOTS di LKPD atau perinci langkah diskusi)..."
+                                    class="flex-1 px-3.5 py-2.5 rounded-xl border border-emerald-300 bg-white text-xs sm:text-[13px] font-medium text-slate-800 focus:outline-none focus:border-emerald-700"
+                                />
+
+                                <button
+                                    type="button"
+                                    :disabled="isRefining"
+                                    @click="submitRefineInstruction"
+                                    class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 disabled:opacity-60 text-xs font-bold text-yellow-200 cursor-pointer shrink-0 transition-colors"
+                                >
+                                    <span class="material-symbols-outlined text-[16px]" :class="isRefining ? 'animate-spin' : ''">
+                                        {{ isRefining ? 'sync' : 'send' }}
+                                    </span>
+                                    <span>{{ isRefining ? 'Memproses...' : 'Perbaiki dengan AI' }}</span>
+                                </button>
+                            </div>
+
+                            <p v-if="refineError" class="text-xs font-semibold text-rose-700">
+                                {{ refineError }}
+                            </p>
                         </div>
 
-                        <p v-if="editorError" class="mx-4 sm:mx-5 mt-4 px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
-                            {{ editorError }}
-                        </p>
-
-                        <!-- Mode Pratinjau Formal -->
-                        <div v-if="previewMode" class="p-5 sm:p-8 space-y-5 text-slate-900">
-                            <div class="text-center border-b-2 border-emerald-800 pb-4">
-                                <p class="text-xs font-bold uppercase tracking-widest text-emerald-800">Yayasan Li Ulil Albab Karanganyar</p>
-                                <p class="text-base font-extrabold mt-0.5">{{ rppForm.unit || 'Satuan Pendidikan' }}</p>
-                                <p class="text-sm font-bold underline mt-1">MODUL AJAR / RENCANA PELAKSANAAN PEMBELAJARAN (RPP)</p>
-                            </div>
-
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs bg-slate-50 p-4 rounded-xl border border-slate-200">
-                                <div><span class="font-bold text-slate-600">Mata Pelajaran:</span> {{ rppForm.mapel || '-' }}</div>
-                                <div><span class="font-bold text-slate-600">Kelas / Fase:</span> {{ rppForm.kelas }} {{ rppForm.fase ? `(${rppForm.fase})` : '' }}</div>
-                                <div><span class="font-bold text-slate-600">Topik / Materi:</span> {{ rppForm.topik_materi || '-' }}</div>
-                                <div><span class="font-bold text-slate-600">Alokasi Waktu:</span> {{ rppForm.alokasi_waktu || '-' }}</div>
-                                <div><span class="font-bold text-slate-600">Model Belajar:</span> {{ rppForm.model_pembelajaran || '-' }}</div>
-                                <div><span class="font-bold text-slate-600">Penyusun:</span> {{ rppForm.guru_name || '-' }}</div>
-                            </div>
-
-                            <div
-                                v-for="sec in [
-                                    ['Capaian Pembelajaran', rppForm.capaian_pembelajaran],
-                                    ['Tujuan Pembelajaran', rppForm.tujuan_pembelajaran],
-                                    ['Profil Pelajar & Nilai Keislaman', rppForm.profil_pelajar],
-                                    ['Pemahaman Bermakna', rppForm.pemahaman_bermakna],
-                                    ['Pertanyaan Pemantik', rppForm.pertanyaan_pemantik],
-                                    ['Sarana & Prasarana', rppForm.sarana_prasarana],
-                                    ['Kegiatan Pendahuluan', rppForm.kegiatan_pendahuluan],
-                                    ['Kegiatan Inti', rppForm.kegiatan_inti],
-                                    ['Kegiatan Penutup', rppForm.kegiatan_penutup],
-                                    ['Asesmen & Penilaian', rppForm.asesmen],
-                                    ['LKPD Ringkas', rppForm.lkpd_ringkas],
-                                    ['Refleksi Guru', rppForm.refleksi_guru],
-                                ]"
-                                :key="sec[0]"
-                                class="space-y-1.5"
-                            >
-                                <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald-900 bg-emerald-50 border-l-4 border-emerald-700 px-3 py-1.5 rounded-r-lg">
-                                    {{ sec[0] }}
-                                </h3>
-                                <p class="text-xs sm:text-[13px] text-slate-800 whitespace-pre-line leading-relaxed px-2">
-                                    {{ sec[1] || '-' }}
-                                </p>
-                            </div>
-                        </div>
-
-                        <!-- Mode Edit Inline -->
-                        <div v-else class="p-4 sm:p-5 space-y-4">
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div>
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                        Capaian Pembelajaran (CP)
-                                    </label>
-                                    <textarea
-                                        v-model="rppForm.capaian_pembelajaran"
-                                        rows="3"
-                                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
-                                    ></textarea>
+                        <!-- Result & Editor Container -->
+                        <div class="bg-white rounded-xl border border-emerald-800 shadow-[0_4px_25px_rgba(0,40,20,0.08)] overflow-visible">
+                            <div class="bg-emerald-800 text-white px-4 sm:px-5 py-3.5 border-b border-emerald-900 rounded-t-[10px] flex flex-wrap items-center justify-between gap-2.5">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="material-symbols-outlined text-[20px] text-yellow-200">description</span>
+                                    <h2 class="text-xs sm:text-sm font-bold uppercase tracking-wider">
+                                        {{ previewMode ? 'Hasil Modul Ajar (Pratinjau)' : 'Edit Manual Modul Ajar' }}
+                                    </h2>
+                                    <span
+                                        v-if="modulForm.generated_by_ai"
+                                        class="px-2 py-0.5 rounded-full bg-emerald-950 text-yellow-200 text-[10px] font-bold border border-emerald-700"
+                                    >
+                                        AI ({{ modulForm.ai_provider || 'AI' }})
+                                    </span>
+                                    <span
+                                        v-if="modulForm.id"
+                                        class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-950 text-[10px] font-extrabold"
+                                    >
+                                        Tersimpan di Arsip
+                                    </span>
                                 </div>
 
-                                <div>
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                        Tujuan Pembelajaran (TP) <span class="text-rose-500">*</span>
-                                    </label>
-                                    <textarea
-                                        v-model="rppForm.tujuan_pembelajaran"
-                                        rows="3"
-                                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
-                                    ></textarea>
-                                </div>
+                                <!-- Action Toolbar: Edit Manual, Pratinjau, Simpan Ke Arsip, Download Word/PDF, Cetak, Ulangi -->
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <button
+                                        type="button"
+                                        @click="previewMode = !previewMode"
+                                        class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-950/70 hover:bg-emerald-950 border border-emerald-700 text-xs font-bold text-white cursor-pointer"
+                                    >
+                                        <span class="material-symbols-outlined text-[15px]">{{ previewMode ? 'edit' : 'visibility' }}</span>
+                                        <span>{{ previewMode ? 'Edit Manual' : 'Pratinjau' }}</span>
+                                    </button>
 
-                                <div>
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                        Profil Pelajar & Nilai Keislaman
-                                    </label>
-                                    <input
-                                        v-model="rppForm.profil_pelajar"
-                                        type="text"
-                                        class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 focus:outline-none focus:border-emerald-600"
-                                    />
-                                </div>
+                                    <button
+                                        type="button"
+                                        :disabled="isSavingPlan"
+                                        @click="savePlan"
+                                        class="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-yellow-300 hover:bg-yellow-200 disabled:opacity-60 text-xs font-extrabold text-emerald-950 cursor-pointer"
+                                    >
+                                        <span class="material-symbols-outlined text-[15px]">save</span>
+                                        <span>{{ isSavingPlan ? 'Menyimpan...' : modulForm.id ? 'Simpan Perubahan' : 'Simpan ke Arsip' }}</span>
+                                    </button>
 
-                                <div>
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                        Sarana & Prasarana
-                                    </label>
-                                    <input
-                                        v-model="rppForm.sarana_prasarana"
-                                        type="text"
-                                        class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 focus:outline-none focus:border-emerald-600"
-                                    />
-                                </div>
+                                    <!-- Dropdown Download Word / PDF -->
+                                    <div class="relative modul-download-menu-wrap">
+                                        <button
+                                            type="button"
+                                            :disabled="isDownloadingPdf"
+                                            @click.stop="showDownloadMenu = !showDownloadMenu"
+                                            class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-xs font-bold text-white cursor-pointer"
+                                        >
+                                            <span class="material-symbols-outlined text-[15px]">download</span>
+                                            <span>{{ isDownloadingPdf ? 'Mengunduh PDF...' : 'Download' }}</span>
+                                            <span class="material-symbols-outlined text-[15px]">expand_more</span>
+                                        </button>
 
-                                <div>
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                        Pemahaman Bermakna
-                                    </label>
-                                    <textarea
-                                        v-model="rppForm.pemahaman_bermakna"
-                                        rows="2"
-                                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
-                                    ></textarea>
-                                </div>
+                                        <div
+                                            v-if="showDownloadMenu"
+                                            class="absolute right-0 mt-1.5 w-44 bg-white rounded-xl border border-slate-200 shadow-xl py-1 z-50 text-slate-800"
+                                        >
+                                            <button
+                                                type="button"
+                                                @click="handleExportWord()"
+                                                class="w-full px-3.5 py-2 text-left text-xs font-bold hover:bg-sky-50 hover:text-sky-900 flex items-center gap-2 cursor-pointer"
+                                            >
+                                                <span class="material-symbols-outlined text-[16px] text-sky-600">article</span>
+                                                <span>Download Word (.doc)</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                @click="handleExportPdf()"
+                                                class="w-full px-3.5 py-2 text-left text-xs font-bold hover:bg-rose-50 hover:text-rose-900 flex items-center gap-2 cursor-pointer"
+                                            >
+                                                <span class="material-symbols-outlined text-[16px] text-rose-600">picture_as_pdf</span>
+                                                <span>Download PDF (.pdf)</span>
+                                            </button>
+                                        </div>
+                                    </div>
 
-                                <div>
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                        Pertanyaan Pemantik
-                                    </label>
-                                    <textarea
-                                        v-model="rppForm.pertanyaan_pemantik"
-                                        rows="2"
-                                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
-                                    ></textarea>
+                                    <button
+                                        type="button"
+                                        @click="handlePrintModulAjar()"
+                                        class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-xs font-bold text-slate-950 cursor-pointer"
+                                    >
+                                        <span class="material-symbols-outlined text-[15px]">print</span>
+                                        <span>Cetak</span>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        @click="showResetConfirmModal = true"
+                                        class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-bold text-white cursor-pointer"
+                                    >
+                                        <span class="material-symbols-outlined text-[15px]">restart_alt</span>
+                                        <span>Ulangi</span>
+                                    </button>
                                 </div>
                             </div>
 
-                            <div class="space-y-3.5 pt-2 border-t border-slate-100">
-                                <div>
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                        Kegiatan Pendahuluan <span class="text-rose-500">*</span>
-                                    </label>
-                                    <textarea
-                                        v-model="rppForm.kegiatan_pendahuluan"
-                                        rows="3"
-                                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
-                                    ></textarea>
+                            <p v-if="editorError" class="mx-4 sm:mx-5 mt-4 px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
+                                {{ editorError }}
+                            </p>
+
+                            <!-- Mode Pratinjau Formal -->
+                            <div v-if="previewMode" class="p-5 sm:p-8 space-y-5 text-slate-900">
+                                <div class="text-center border-b-2 border-emerald-800 pb-4">
+                                    <p class="text-xs font-bold uppercase tracking-widest text-emerald-800">Yayasan Li Ulil Albab Karanganyar</p>
+                                    <p class="text-base font-extrabold mt-0.5">{{ modulForm.unit || 'Satuan Pendidikan' }}</p>
+                                    <p class="text-sm font-bold underline mt-1">MODUL AJAR KURIKULUM MERDEKA</p>
                                 </div>
 
-                                <div>
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                        Kegiatan Inti <span class="text-rose-500">*</span>
-                                    </label>
-                                    <textarea
-                                        v-model="rppForm.kegiatan_inti"
-                                        rows="6"
-                                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
-                                    ></textarea>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs bg-slate-50 p-4 rounded-xl border border-slate-200">
+                                    <div><span class="font-bold text-slate-600">Mata Pelajaran:</span> {{ modulForm.mapel || '-' }}</div>
+                                    <div><span class="font-bold text-slate-600">Kelas / Fase:</span> {{ modulForm.kelas }} {{ modulForm.fase ? `(${modulForm.fase})` : '' }}</div>
+                                    <div><span class="font-bold text-slate-600">Topik / Materi:</span> {{ modulForm.topik_materi || '-' }}</div>
+                                    <div><span class="font-bold text-slate-600">Alokasi Waktu:</span> {{ modulForm.alokasi_waktu || '-' }}</div>
+                                    <div><span class="font-bold text-slate-600">Model Belajar:</span> {{ modulForm.model_pembelajaran || '-' }}</div>
+                                    <div><span class="font-bold text-slate-600">Penyusun:</span> {{ modulForm.guru_name || '-' }}</div>
                                 </div>
 
-                                <div>
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                        Kegiatan Penutup <span class="text-rose-500">*</span>
-                                    </label>
-                                    <textarea
-                                        v-model="rppForm.kegiatan_penutup"
-                                        rows="3"
-                                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
-                                    ></textarea>
+                                <div
+                                    v-for="sec in [
+                                        ['Capaian Pembelajaran (CP)', modulForm.capaian_pembelajaran],
+                                        ['Tujuan Pembelajaran (TP)', modulForm.tujuan_pembelajaran],
+                                        ['Profil Pelajar & Nilai Keislaman', modulForm.profil_pelajar],
+                                        ['Pemahaman Bermakna', modulForm.pemahaman_bermakna],
+                                        ['Pertanyaan Pemantik', modulForm.pertanyaan_pemantik],
+                                        ['Sarana & Prasarana', modulForm.sarana_prasarana],
+                                        ['Kegiatan Pendahuluan', modulForm.kegiatan_pendahuluan],
+                                        ['Kegiatan Inti', modulForm.kegiatan_inti],
+                                        ['Kegiatan Penutup', modulForm.kegiatan_penutup],
+                                        ['Asesmen & Penilaian', modulForm.asesmen],
+                                        ['LKPD Ringkas', modulForm.lkpd_ringkas],
+                                        ['Refleksi Guru', modulForm.refleksi_guru],
+                                    ]"
+                                    :key="sec[0]"
+                                    class="space-y-1.5"
+                                >
+                                    <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald-900 bg-emerald-50 border-l-4 border-emerald-700 px-3 py-1.5 rounded-r-lg">
+                                        {{ sec[0] }}
+                                    </h3>
+                                    <p class="text-xs sm:text-[13px] text-slate-800 whitespace-pre-line leading-relaxed px-2">
+                                        {{ sec[1] || '-' }}
+                                    </p>
                                 </div>
                             </div>
 
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
-                                <div>
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                        Asesmen & Rubrik <span class="text-rose-500">*</span>
-                                    </label>
-                                    <textarea
-                                        v-model="rppForm.asesmen"
-                                        rows="4"
-                                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
-                                    ></textarea>
+                            <!-- Mode Edit Manual -->
+                            <div v-else class="p-4 sm:p-5 space-y-4">
+                                <!-- Identitas Modul Ajar (bisa diedit manual juga) -->
+                                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                                    <div>
+                                        <label class="block text-[10.5px] font-bold text-slate-500 uppercase mb-1">Unit</label>
+                                        <select
+                                            v-if="unitOptions.length > 0"
+                                            v-model="modulForm.unit"
+                                            class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800"
+                                        >
+                                            <option v-for="u in unitOptions" :key="`ed-${u}`" :value="u">{{ u }}</option>
+                                        </select>
+                                        <input
+                                            v-else
+                                            v-model="modulForm.unit"
+                                            type="text"
+                                            class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10.5px] font-bold text-slate-500 uppercase mb-1">Kelas</label>
+                                        <select
+                                            v-if="classroomsInSelectedUnit.length > 0"
+                                            :value="modulForm.classroom_id"
+                                            @change="selectClassroom($event.target.value)"
+                                            class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800"
+                                        >
+                                            <option v-for="c in classroomsInSelectedUnit" :key="`edc-${c.id}`" :value="c.id">
+                                                {{ c.name }} ({{ c.fase }})
+                                            </option>
+                                        </select>
+                                        <input
+                                            v-else
+                                            v-model="modulForm.kelas"
+                                            type="text"
+                                            class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10.5px] font-bold text-slate-500 uppercase mb-1">Mata Pelajaran *</label>
+                                        <input
+                                            v-model="modulForm.mapel"
+                                            type="text"
+                                            list="modul-mapel-list"
+                                            placeholder="Mapel..."
+                                            class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10.5px] font-bold text-slate-500 uppercase mb-1">Alokasi Waktu *</label>
+                                        <input
+                                            v-model="modulForm.alokasi_waktu"
+                                            type="text"
+                                            list="modul-alokasi-list"
+                                            class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800"
+                                        />
+                                    </div>
+                                    <div class="sm:col-span-2">
+                                        <label class="block text-[10.5px] font-bold text-slate-500 uppercase mb-1">Topik / Materi Pokok *</label>
+                                        <input
+                                            v-model="modulForm.topik_materi"
+                                            type="text"
+                                            placeholder="Topik pembelajaran..."
+                                            class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10.5px] font-bold text-slate-500 uppercase mb-1">Model Pembelajaran</label>
+                                        <select
+                                            v-model="modulForm.model_pembelajaran"
+                                            class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800"
+                                        >
+                                            <option v-for="mdl in modelPembelajaranOptions" :key="`edm-${mdl}`" :value="mdl">{{ mdl }}</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10.5px] font-bold text-slate-500 uppercase mb-1">Penyusun</label>
+                                        <input
+                                            v-model="modulForm.guru_name"
+                                            type="text"
+                                            class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800"
+                                        />
+                                    </div>
                                 </div>
 
-                                <div>
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                        LKPD Ringkas (Siap Pakai)
-                                    </label>
-                                    <textarea
-                                        v-model="rppForm.lkpd_ringkas"
-                                        rows="4"
-                                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
-                                    ></textarea>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                                            Capaian Pembelajaran (CP)
+                                        </label>
+                                        <textarea
+                                            v-model="modulForm.capaian_pembelajaran"
+                                            rows="3"
+                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
+                                        ></textarea>
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                                            Tujuan Pembelajaran (TP) <span class="text-rose-500">*</span>
+                                        </label>
+                                        <textarea
+                                            v-model="modulForm.tujuan_pembelajaran"
+                                            rows="3"
+                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
+                                        ></textarea>
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                                            Profil Pelajar & Nilai Keislaman
+                                        </label>
+                                        <input
+                                            v-model="modulForm.profil_pelajar"
+                                            type="text"
+                                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 focus:outline-none focus:border-emerald-600"
+                                        />
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                                            Sarana & Prasarana
+                                        </label>
+                                        <input
+                                            v-model="modulForm.sarana_prasarana"
+                                            type="text"
+                                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 focus:outline-none focus:border-emerald-600"
+                                        />
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                                            Pemahaman Bermakna
+                                        </label>
+                                        <textarea
+                                            v-model="modulForm.pemahaman_bermakna"
+                                            rows="2"
+                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
+                                        ></textarea>
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                                            Pertanyaan Pemantik
+                                        </label>
+                                        <textarea
+                                            v-model="modulForm.pertanyaan_pemantik"
+                                            rows="2"
+                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
+                                        ></textarea>
+                                    </div>
                                 </div>
 
-                                <div class="md:col-span-2">
-                                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                        Refleksi Guru
-                                    </label>
-                                    <textarea
-                                        v-model="rppForm.refleksi_guru"
-                                        rows="2"
-                                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
-                                    ></textarea>
+                                <div class="space-y-3.5 pt-2 border-t border-slate-100">
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                                            Kegiatan Pendahuluan <span class="text-rose-500">*</span>
+                                        </label>
+                                        <textarea
+                                            v-model="modulForm.kegiatan_pendahuluan"
+                                            rows="3"
+                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
+                                        ></textarea>
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                                            Kegiatan Inti <span class="text-rose-500">*</span>
+                                        </label>
+                                        <textarea
+                                            v-model="modulForm.kegiatan_inti"
+                                            rows="6"
+                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
+                                        ></textarea>
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                                            Kegiatan Penutup <span class="text-rose-500">*</span>
+                                        </label>
+                                        <textarea
+                                            v-model="modulForm.kegiatan_penutup"
+                                            rows="3"
+                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
+                                        ></textarea>
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                                            Asesmen & Rubrik <span class="text-rose-500">*</span>
+                                        </label>
+                                        <textarea
+                                            v-model="modulForm.asesmen"
+                                            rows="4"
+                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
+                                        ></textarea>
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                                            LKPD Ringkas (Siap Pakai)
+                                        </label>
+                                        <textarea
+                                            v-model="modulForm.lkpd_ringkas"
+                                            rows="4"
+                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
+                                        ></textarea>
+                                    </div>
+
+                                    <div class="md:col-span-2">
+                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                                            Refleksi Guru
+                                        </label>
+                                        <textarea
+                                            v-model="modulForm.refleksi_guru"
+                                            rows="2"
+                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600"
+                                        ></textarea>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -1266,7 +1702,7 @@ onUnmounted(() => {
                 </div>
 
                 <!-- ============================================================ -->
-                <!-- TAB 2: ARSIP RPP                                             -->
+                <!-- TAB 2: ARSIP MODUL AJAR                                      -->
                 <!-- ============================================================ -->
                 <div v-else-if="activeTab === 'arsip'" class="space-y-4">
                     <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
@@ -1294,8 +1730,8 @@ onUnmounted(() => {
                         class="p-10 rounded-3xl border border-dashed border-slate-300 bg-slate-50/50 text-center"
                     >
                         <span class="material-symbols-outlined text-[40px] text-slate-300">folder_open</span>
-                        <p class="text-sm font-bold text-slate-700 mt-2">Belum ada arsip RPP tersimpan.</p>
-                        <p class="text-xs text-slate-500 mt-1">Susun RPP di tab Susun RPP lalu klik Simpan ke Arsip.</p>
+                        <p class="text-sm font-bold text-slate-700 mt-2">Belum ada arsip Modul Ajar tersimpan.</p>
+                        <p class="text-xs text-slate-500 mt-1">Susun Modul Ajar di tab Susun Modul Ajar lalu klik Simpan ke Arsip.</p>
                     </div>
 
                     <template v-else>
@@ -1310,7 +1746,7 @@ onUnmounted(() => {
                                             <th class="py-3.5 px-3 min-w-[150px]">Unit &amp; Kelas</th>
                                             <th class="py-3.5 px-3 min-w-[170px]">Alokasi &amp; Model</th>
                                             <th class="py-3.5 px-3 min-w-[150px]">Penyusun</th>
-                                            <th class="py-3.5 px-3 w-52 text-center">Aksi</th>
+                                            <th class="py-3.5 px-3 w-56 text-center">Aksi</th>
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-slate-200 text-xs">
@@ -1359,16 +1795,24 @@ onUnmounted(() => {
                                                     <button
                                                         type="button"
                                                         @click="handleExportWord(plan)"
-                                                        class="px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-[11px] font-bold cursor-pointer"
+                                                        class="px-2 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-[11px] font-bold cursor-pointer"
                                                         title="Unduh Word"
                                                     >
                                                         Word
                                                     </button>
                                                     <button
                                                         type="button"
+                                                        @click="handleExportPdf(plan)"
+                                                        class="px-2 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-[11px] font-bold cursor-pointer"
+                                                        title="Unduh PDF"
+                                                    >
+                                                        PDF
+                                                    </button>
+                                                    <button
+                                                        type="button"
                                                         @click="loadPlanIntoEditor(plan, true)"
                                                         class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
-                                                        title="Duplikat RPP"
+                                                        title="Duplikat Modul Ajar"
                                                     >
                                                         <span class="material-symbols-outlined text-[16px]">content_copy</span>
                                                     </button>
@@ -1376,7 +1820,7 @@ onUnmounted(() => {
                                                         type="button"
                                                         @click="deleteTarget = plan"
                                                         class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 cursor-pointer transition-colors"
-                                                        title="Hapus RPP"
+                                                        title="Hapus Modul Ajar"
                                                     >
                                                         <span class="material-symbols-outlined text-[16px]">delete</span>
                                                     </button>
@@ -1424,7 +1868,7 @@ onUnmounted(() => {
                                     </button>
                                     <button
                                         type="button"
-                                        @click="handlePrintRpp(plan)"
+                                        @click="handleExportPdf(plan)"
                                         class="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold"
                                     >
                                         PDF
@@ -1458,8 +1902,8 @@ onUnmounted(() => {
                         <div class="p-5 space-y-5">
                             <div class="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
                                 <div>
-                                    <p class="text-xs sm:text-sm font-extrabold text-slate-900">Aktifkan Fitur AI Susun RPP</p>
-                                    <p class="text-[11.5px] text-slate-500">Jika dimatikan, tombol AI dinonaktifkan namun arsip &amp; editor manual tetap berjalan.</p>
+                                    <p class="text-xs sm:text-sm font-extrabold text-slate-900">Aktifkan Fitur AI Susun Modul Ajar</p>
+                                    <p class="text-[11.5px] text-slate-500">Jika dimatikan, fitur AI dinonaktifkan namun mode Buat Manual &amp; Arsip tetap berjalan.</p>
                                 </div>
                                 <input
                                     v-model="settingsForm.is_enabled"
@@ -1517,7 +1961,7 @@ onUnmounted(() => {
                                         max="200"
                                         class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-bold text-slate-800"
                                     />
-                                    <p class="text-[11px] text-slate-500 mt-1">Jumlah maksimal generate AI per akun guru per hari.</p>
+                                    <p class="text-[11px] text-slate-500 mt-1">Jumlah maksimal generate &amp; perintah AI lanjutan per akun guru per hari.</p>
                                 </div>
                             </div>
 
@@ -1618,6 +2062,45 @@ onUnmounted(() => {
             </template>
         </div>
 
+        <!-- Confirm Reset (Ulangi) Modal -->
+        <Teleport to="body">
+            <div
+                v-if="showResetConfirmModal"
+                class="fixed inset-0 z-[105] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+                @click.self="showResetConfirmModal = false"
+            >
+                <div class="w-full max-w-sm bg-white rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4">
+                    <div class="flex items-start gap-3">
+                        <div class="w-10 h-10 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                            <span class="material-symbols-outlined text-[22px]">restart_alt</span>
+                        </div>
+                        <div>
+                            <h3 class="text-sm font-extrabold text-slate-900">Ulangi Penyusunan Modul Ajar?</h3>
+                            <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+                                Perubahan yang belum disimpan ke arsip akan direset. Anda akan kembali ke halaman pilihan <strong>Buat dengan AI</strong> atau <strong>Buat Manual</strong>.
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-end gap-2">
+                        <button
+                            type="button"
+                            @click="showResetConfirmModal = false"
+                            class="px-4 py-2 rounded-full border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="button"
+                            @click="executeResetToChooser"
+                            class="px-4 py-2 rounded-full bg-amber-600 hover:bg-amber-700 text-xs font-bold text-white cursor-pointer"
+                        >
+                            Ya, Ulangi
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
+
         <!-- Confirm Delete Modal -->
         <Teleport to="body">
             <div
@@ -1631,9 +2114,9 @@ onUnmounted(() => {
                             <span class="material-symbols-outlined text-[22px]">delete_forever</span>
                         </div>
                         <div>
-                            <h3 class="text-sm font-extrabold text-slate-900">Hapus Arsip RPP?</h3>
+                            <h3 class="text-sm font-extrabold text-slate-900">Hapus Arsip Modul Ajar?</h3>
                             <p class="text-xs text-slate-600 mt-1">
-                                RPP <strong>{{ deleteTarget.mapel }}</strong> ({{ deleteTarget.topik_materi }}) akan dihapus permanen.
+                                Modul Ajar <strong>{{ deleteTarget.mapel }}</strong> ({{ deleteTarget.topik_materi }}) akan dihapus permanen.
                             </p>
                         </div>
                     </div>

@@ -430,4 +430,92 @@ class RppTest extends TestCase
 
         $this->assertNull(RppLessonPlan::find($planId));
     }
+
+    public function test_ai_refinement_and_modul_ajar_pdf_download(): void
+    {
+        $setting = new RppAiSetting([
+            'is_enabled' => true,
+            'provider' => 'gemini',
+            'model' => 'gemini-3.5-flash-lite',
+            'fallback_provider' => 'groq',
+            'fallback_model' => 'llama-3.3-70b-versatile',
+            'daily_limit_per_user' => 1,
+        ]);
+        $setting->setPlainApiKey('AIzaPrimaryKey');
+        $setting->save();
+
+        $refinedPayload = [
+            'capaian_pembelajaran' => 'Peserta didik memahami bilangan bulat secara mendalam.',
+            'tujuan_pembelajaran' => "1. Menjelaskan bilangan bulat\n2. Menyelesaikan soal cerita kontekstual",
+            'profil_pelajar' => 'Bernalar Kritis, Mandiri, Gotong Royong',
+            'sarana_prasarana' => 'Kartu bilangan, LKPD, papan tulis',
+            'pemahaman_bermakna' => 'Bilangan bulat membantu menyatakan suhu dan ketinggian.',
+            'pertanyaan_pemantik' => 'Bagaimana membandingkan suhu -4 C dan 3 C?',
+            'kegiatan_pendahuluan' => 'Salam, doa, apersepsi.',
+            'kegiatan_inti' => 'Eksplorasi kartu bilangan positif dan negatif secara berkelompok.',
+            'kegiatan_penutup' => 'Refleksi bersama dan doa.',
+            'asesmen' => 'Kuis formatif beserta rubrik penilaian.',
+            'lkpd_ringkas' => "Soal 1: Hitung -7 + 12\nSoal 2: Selisih suhu -3 C dan 10 C\nSoal 3: Urutkan bilangan",
+            'refleksi_guru' => 'Catat pemahaman siswa terhadap garis bilangan.',
+        ];
+
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'candidates' => [[
+                    'content' => [
+                        'parts' => [[
+                            'text' => json_encode($refinedPayload),
+                        ]],
+                    ],
+                ]],
+            ], 200),
+        ]);
+
+        $this->actingAs($this->teacher)
+            ->postJson('/pembelajaran/perangkat/rpp/refine', [
+                'instruction' => 'Tambahkan contoh soal kontekstual pada bagian LKPD ringkas.',
+                'target_section' => 'lkpd_ringkas',
+                'unit' => 'SMPIT',
+                'kelas' => '7A',
+                'fase' => 'Fase D',
+                'mapel' => 'Matematika',
+                'topik_materi' => 'Bilangan Bulat',
+                'alokasi_waktu' => '2 JP (2 x 40 menit)',
+                'lkpd_ringkas' => 'Hitung -5 + 8',
+            ])
+            ->assertOk()
+            ->assertJsonPath('ai_provider', 'gemini')
+            ->assertJsonPath('remaining_today', 0)
+            ->assertJsonPath('draft.lkpd_ringkas', $refinedPayload['lkpd_ringkas']);
+
+        // Second AI refinement attempt hits daily quota (limit = 1)
+        $this->actingAs($this->teacher)
+            ->postJson('/pembelajaran/perangkat/rpp/refine', [
+                'instruction' => 'Perjelas rubrik asesmen.',
+                'target_section' => 'asesmen',
+            ])
+            ->assertStatus(429);
+
+        // Download Modul Ajar PDF without external dependencies
+        $pdfResponse = $this->actingAs($this->teacher)
+            ->post('/pembelajaran/perangkat/rpp/pdf', [
+                'unit' => 'SMPIT',
+                'kelas' => '7A',
+                'fase' => 'Fase D',
+                'mapel' => 'Matematika',
+                'topik_materi' => 'Bilangan Bulat',
+                'alokasi_waktu' => '2 JP (2 x 40 menit)',
+                'guru_name' => 'Ustadzah Fatimah',
+                'tujuan_pembelajaran' => $refinedPayload['tujuan_pembelajaran'],
+                'kegiatan_pendahuluan' => $refinedPayload['kegiatan_pendahuluan'],
+                'kegiatan_inti' => $refinedPayload['kegiatan_inti'],
+                'kegiatan_penutup' => $refinedPayload['kegiatan_penutup'],
+                'asesmen' => $refinedPayload['asesmen'],
+                'lkpd_ringkas' => $refinedPayload['lkpd_ringkas'],
+            ]);
+
+        $pdfResponse->assertOk();
+        $this->assertStringContainsString('application/pdf', (string) $pdfResponse->headers->get('Content-Type'));
+        $this->assertTrue(str_starts_with((string) $pdfResponse->getContent(), '%PDF-1.'));
+    }
 }
