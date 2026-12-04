@@ -36,11 +36,13 @@ const props = defineProps({
 const emit = defineEmits(['close', 'success']);
 
 const useManualGuru = ref(false);
+const jamOptions = Array.from({ length: 12 }, (_, idx) => idx + 1);
 
 const form = useForm({
     classroom_id: '',
     tanggal: props.selectedDate,
-    jam_ke: '',
+    jam_mulai: 1,
+    jam_selesai: 2,
     employee_id: '',
     guru_name: '',
     mapel: '',
@@ -51,6 +53,14 @@ const form = useForm({
 });
 
 const isEditing = computed(() => Boolean(props.editing));
+
+const computedDurasiJp = computed(() => {
+    const start = Number(form.jam_mulai);
+    const end = Number(form.jam_selesai || form.jam_mulai);
+    if (!start || start < 1) return null;
+    if (!end || end < start) return 1;
+    return end - start + 1;
+});
 
 const selectedClassroom = computed(() => {
     const cid = Number(form.classroom_id);
@@ -72,7 +82,8 @@ watch(
             useManualGuru.value = !hasEmpId;
             form.classroom_id = props.editing.classroom_id || '';
             form.tanggal = props.editing.tanggal || props.selectedDate;
-            form.jam_ke = props.editing.jam_ke || '';
+            form.jam_mulai = props.editing.jam_mulai ?? '';
+            form.jam_selesai = props.editing.jam_selesai ?? props.editing.jam_mulai ?? '';
             form.employee_id = props.editing.employee_id || '';
             form.guru_name = hasEmpId ? '' : (props.editing.guru_name || '');
             form.mapel = props.editing.mapel || '';
@@ -88,7 +99,8 @@ watch(
         useManualGuru.value = false;
         form.classroom_id = initialClass?.id || '';
         form.tanggal = props.selectedDate;
-        form.jam_ke = '';
+        form.jam_mulai = 1;
+        form.jam_selesai = 2;
         form.employee_id = '';
         form.guru_name = '';
         form.mapel = '';
@@ -96,6 +108,17 @@ watch(
         form.jumlah_hadir = totalSiswa !== '' && Number(totalSiswa) > 0 ? totalSiswa : '';
         form.jumlah_total = totalSiswa !== '' ? totalSiswa : '';
         form.catatan = '';
+    }
+);
+
+watch(
+    () => form.jam_mulai,
+    (startVal) => {
+        const start = Number(startVal);
+        const end = Number(form.jam_selesai);
+        if (start && (!end || end < start)) {
+            form.jam_selesai = start;
+        }
     }
 );
 
@@ -218,9 +241,50 @@ function submit() {
                         </div>
                     </div>
 
-                    <!-- Guru & Jam Ke -->
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                        <div class="sm:col-span-2">
+                    <!-- Rentang Jam Ke & Durasi JP + Guru -->
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
+                        <div class="sm:col-span-5">
+                            <div class="flex items-center justify-between gap-2 mb-1.5">
+                                <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                                    Jam Ke s.d. Jam Ke
+                                </label>
+                                <span
+                                    v-if="computedDurasiJp"
+                                    class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-[10.5px] font-extrabold"
+                                >
+                                    Durasi: {{ computedDurasiJp }} JP
+                                </span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <select
+                                    v-model="form.jam_mulai"
+                                    class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                >
+                                    <option value="">-</option>
+                                    <option v-for="j in jamOptions" :key="`s-${j}`" :value="j">Jam {{ j }}</option>
+                                </select>
+                                <span class="text-xs font-bold text-slate-500 shrink-0">s.d.</span>
+                                <select
+                                    v-model="form.jam_selesai"
+                                    class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                >
+                                    <option value="">-</option>
+                                    <option
+                                        v-for="j in jamOptions"
+                                        :key="`e-${j}`"
+                                        :value="j"
+                                        :disabled="form.jam_mulai && j < Number(form.jam_mulai)"
+                                    >
+                                        Jam {{ j }}
+                                    </option>
+                                </select>
+                            </div>
+                            <p v-if="form.errors.jam_mulai || form.errors.jam_selesai" class="text-[11px] text-rose-600 font-medium mt-1">
+                                {{ form.errors.jam_mulai || form.errors.jam_selesai }}
+                            </p>
+                        </div>
+
+                        <div class="sm:col-span-7">
                             <div class="flex items-center justify-between gap-2 mb-1.5">
                                 <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
                                     Guru Pengajar <span class="text-rose-500">*</span>
@@ -255,19 +319,6 @@ function submit() {
                             <p v-if="form.errors.employee_id || form.errors.guru_name" class="text-[11px] text-rose-600 font-medium mt-1">
                                 {{ form.errors.employee_id || form.errors.guru_name }}
                             </p>
-                        </div>
-
-                        <div>
-                            <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
-                                Jam Ke (Opsional)
-                            </label>
-                            <input
-                                v-model="form.jam_ke"
-                                type="text"
-                                placeholder="Misal: 1-2"
-                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
-                            />
-                            <p v-if="form.errors.jam_ke" class="text-[11px] text-rose-600 font-medium mt-1">{{ form.errors.jam_ke }}</p>
                         </div>
                     </div>
 

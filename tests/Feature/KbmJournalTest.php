@@ -133,6 +133,9 @@ class KbmJournalTest extends TestCase
             $table->string('guru_name', 150)->nullable();
             $table->date('tanggal');
             $table->string('jam_ke', 40)->nullable();
+            $table->unsignedTinyInteger('jam_mulai')->nullable();
+            $table->unsignedTinyInteger('jam_selesai')->nullable();
+            $table->unsignedTinyInteger('durasi_jp')->nullable();
             $table->string('mapel', 150);
             $table->text('materi');
             $table->unsignedSmallInteger('jumlah_hadir')->default(0);
@@ -254,12 +257,13 @@ class KbmJournalTest extends TestCase
                 ->has('employees', 1)
             );
 
-        // Create via selected employee_id
+        // Create via selected employee_id with jam_mulai & jam_selesai -> auto computes durasi_jp = 2
         $this->actingAs($this->user)
             ->post('/pembelajaran/jurnal-kbm', [
                 'classroom_id' => $sditClass->id,
                 'tanggal' => $today,
-                'jam_ke' => '1-2',
+                'jam_mulai' => 1,
+                'jam_selesai' => 2,
                 'employee_id' => $guru->id,
                 'mapel' => 'Matematika',
                 'materi' => 'Penjumlahan dan Pengurangan 1-20',
@@ -273,13 +277,18 @@ class KbmJournalTest extends TestCase
         $this->assertSame('Budi Santoso, S.Pd.', $journal->guru_name);
         $this->assertSame(1, (int) $journal->jumlah_total);
         $this->assertSame('Matematika', $journal->mapel);
+        $this->assertSame(1, (int) $journal->jam_mulai);
+        $this->assertSame(2, (int) $journal->jam_selesai);
+        $this->assertSame(2, (int) $journal->durasi_jp);
+        $this->assertSame('1-2', $journal->jam_ke);
 
-        // Update with manual guru name
+        // Update inline via JSON with manual guru name & 3 JP range
         $this->actingAs($this->user)
-            ->put("/pembelajaran/jurnal-kbm/{$journal->id}", [
+            ->putJson("/pembelajaran/jurnal-kbm/{$journal->id}", [
                 'classroom_id' => $sditClass->id,
                 'tanggal' => $today,
-                'jam_ke' => '3-4',
+                'jam_mulai' => 3,
+                'jam_selesai' => 5,
                 'employee_id' => null,
                 'guru_name' => 'Ustadz Pengganti',
                 'mapel' => 'Bahasa Indonesia',
@@ -288,15 +297,11 @@ class KbmJournalTest extends TestCase
                 'jumlah_total' => 2,
                 'catatan' => 'Tugas membaca rumah',
             ])
-            ->assertRedirect()
-            ->assertSessionHas('success');
-
-        $this->assertDatabaseHas('kbm_journals', [
-            'id' => $journal->id,
-            'guru_name' => 'Ustadz Pengganti',
-            'mapel' => 'Bahasa Indonesia',
-            'jumlah_total' => 2,
-        ]);
+            ->assertOk()
+            ->assertJsonPath('journal.durasi_jp', 3)
+            ->assertJsonPath('journal.jam_mulai', 3)
+            ->assertJsonPath('journal.jam_selesai', 5)
+            ->assertJsonPath('journal.guru_name', 'Ustadz Pengganti');
 
         // Verify daily journals prop returned on index
         $this->actingAs($this->user)
@@ -306,11 +311,35 @@ class KbmJournalTest extends TestCase
                 ->has('dailyJournals', 1)
                 ->where('dailyJournals.0.mapel', 'Bahasa Indonesia')
                 ->where('dailyJournals.0.guru_name', 'Ustadz Pengganti')
+                ->where('dailyJournals.0.jam_mulai', 3)
+                ->where('dailyJournals.0.jam_selesai', 5)
+                ->where('dailyJournals.0.durasi_jp', 3)
                 ->where('dailyJournals.0.jumlah_hadir', 1)
                 ->where('dailyJournals.0.jumlah_total', 2)
             );
 
-        // Delete
+        // Store & delete inline via JSON
+        $createJson = $this->actingAs($this->user)
+            ->postJson('/pembelajaran/jurnal-kbm', [
+                'classroom_id' => $sditClass->id,
+                'tanggal' => $today,
+                'jam_mulai' => 6,
+                'jam_selesai' => 6,
+                'employee_id' => $guru->id,
+                'mapel' => 'PAI',
+                'materi' => 'Wudhu',
+                'jumlah_hadir' => 1,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('journal.durasi_jp', 1);
+
+        $createdId = $createJson->json('journal.id');
+        $this->actingAs($this->user)
+            ->deleteJson("/pembelajaran/jurnal-kbm/{$createdId}")
+            ->assertOk()
+            ->assertJsonPath('deleted_id', $createdId);
+
+        // Delete original
         $this->actingAs($this->user)
             ->delete("/pembelajaran/jurnal-kbm/{$journal->id}")
             ->assertRedirect()

@@ -17,6 +17,9 @@ class KbmJournal extends Model
         'guru_name',
         'tanggal',
         'jam_ke',
+        'jam_mulai',
+        'jam_selesai',
+        'durasi_jp',
         'mapel',
         'materi',
         'jumlah_hadir',
@@ -29,6 +32,9 @@ class KbmJournal extends Model
     {
         return [
             'tanggal' => 'date',
+            'jam_mulai' => 'integer',
+            'jam_selesai' => 'integer',
+            'durasi_jp' => 'integer',
             'jumlah_hadir' => 'integer',
             'jumlah_total' => 'integer',
         ];
