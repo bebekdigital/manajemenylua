@@ -180,15 +180,15 @@ function normalizeRow(entry) {
     };
 }
 
-// Local reactive journals & per-classroom multi-slot drafts
+// Local reactive journals & per-classroom draft rows (array per class)
 const localJournals = ref([]);
-const draftPool = reactive({});
-const extraSlotsByClass = reactive({});
+const draftRowsByClass = reactive({});
+let draftUidCounter = 1;
 
-function buildEmptyDraft(cls, slotNumber) {
+function buildEmptyDraft(cls) {
     return {
         _isNew: true,
-        _slotKey: `draft-${cls.id}-${slotNumber}`,
+        _slotKey: `draft-${cls.id}-${draftUidCounter++}`,
         classroom_id: cls.id,
         jam_mulai: '',
         jam_selesai: '',
@@ -200,28 +200,25 @@ function buildEmptyDraft(cls, slotNumber) {
         jumlah_hadir: cls.total_siswa > 0 ? cls.total_siswa : '',
         jumlah_total: cls.total_siswa ?? '',
         catatan: '',
+        _hadirModified: false,
         _saving: false,
         _error: '',
     };
 }
 
-function ensureDraftSlot(cls, slotIndex) {
-    if (!draftPool[cls.id]) {
-        draftPool[cls.id] = {};
+function getDraftRowsForClass(cls) {
+    if (!draftRowsByClass[cls.id]) {
+        const savedCount = (journalsByClassroom.value[cls.id] || []).length;
+        const needed = Math.max(0, DEFAULT_ROW_COUNT - savedCount);
+        draftRowsByClass[cls.id] = Array.from({ length: needed }, () => buildEmptyDraft(cls));
     }
-    if (!draftPool[cls.id][slotIndex]) {
-        draftPool[cls.id][slotIndex] = buildEmptyDraft(cls, slotIndex);
-    }
-    return draftPool[cls.id][slotIndex];
+    return draftRowsByClass[cls.id];
 }
 
 function syncFromProps() {
     localJournals.value = (props.dailyJournals || []).map(normalizeRow);
-    for (const key of Object.keys(draftPool)) {
-        delete draftPool[key];
-    }
-    for (const key of Object.keys(extraSlotsByClass)) {
-        delete extraSlotsByClass[key];
+    for (const key of Object.keys(draftRowsByClass)) {
+        delete draftRowsByClass[key];
     }
 }
 
@@ -336,41 +333,41 @@ const activeClassroomHeading = computed(() => {
     return `Kelas ${name}`;
 });
 
-// Unified Table Rows: saved entries + default 6 rows + any "+ Sesi" added
+// Unified Table Rows: saved entries + draft rows (6 default, + Sesi appends, Hapus removes empty row or clears filled data)
 const activeTableRows = computed(() => {
     const cls = activeClassroom.value;
     if (!cls) return [];
 
     const saved = journalsByClassroom.value[cls.id] || [];
-    const extra = extraSlotsByClass[cls.id] || 0;
-    const totalRows = Math.max(DEFAULT_ROW_COUNT, saved.length) + extra;
+    const drafts = getDraftRowsForClass(cls);
 
     const rows = [];
-    for (let i = 0; i < totalRows; i++) {
-        if (i < saved.length) {
-            rows.push({
-                key: `saved-${saved[i].id}`,
-                rowNumber: i + 1,
-                slotIndex: i,
-                row: saved[i],
-            });
-        } else {
-            const draft = ensureDraftSlot(cls, i);
-            rows.push({
-                key: draft._slotKey,
-                rowNumber: i + 1,
-                slotIndex: i,
-                row: draft,
-            });
-        }
-    }
+    saved.forEach((entry, idx) => {
+        rows.push({
+            key: `saved-${entry.id}`,
+            rowNumber: idx + 1,
+            draftIndex: -1,
+            row: entry,
+        });
+    });
+
+    drafts.forEach((draft, dIdx) => {
+        rows.push({
+            key: draft._slotKey,
+            rowNumber: saved.length + dIdx + 1,
+            draftIndex: dIdx,
+            row: draft,
+        });
+    });
+
     return rows;
 });
 
 function addExtraSessionSlot() {
     if (!activeClassroom.value) return;
-    const cid = activeClassroom.value.id;
-    extraSlotsByClass[cid] = (extraSlotsByClass[cid] || 0) + 1;
+    const cls = activeClassroom.value;
+    const drafts = getDraftRowsForClass(cls);
+    drafts.push(buildEmptyDraft(cls));
 }
 
 const activeClassTotalJp = computed(() => {
@@ -391,7 +388,8 @@ function hasDraftInput(row) {
         (row.guru_name || '').trim() ||
         (row.mapel || '').trim() ||
         (row.materi || '').trim() ||
-        (row.catatan || '').trim()
+        (row.catatan || '').trim() ||
+        (row._hadirModified && row.jumlah_hadir !== '' && row.jumlah_hadir !== null)
     );
 }
 
@@ -489,7 +487,7 @@ function extractValidationError(data, fallbackMsg) {
     return data?.message || fallbackMsg;
 }
 
-async function saveDraftRow(cls, draft, slotIndex) {
+async function saveDraftRow(cls, draft, draftIndex) {
     if (!draft || draft._saving) return;
 
     draft._error = '';
@@ -526,11 +524,9 @@ async function saveDraftRow(cls, draft, slotIndex) {
             return;
         }
 
-        if (draftPool[cls.id]?.[slotIndex]) {
-            delete draftPool[cls.id][slotIndex];
-        }
-        if ((extraSlotsByClass[cls.id] || 0) > 0) {
-            extraSlotsByClass[cls.id] = Math.max(0, extraSlotsByClass[cls.id] - 1);
+        const drafts = draftRowsByClass[cls.id];
+        if (Array.isArray(drafts) && draftIndex >= 0 && draftIndex < drafts.length) {
+            drafts.splice(draftIndex, 1);
         }
 
         if (data?.journal) {
@@ -605,9 +601,38 @@ async function saveExistingRow(row, force = false) {
 
 function handleSaveClick(item) {
     if (item.row._isNew) {
-        saveDraftRow(activeClassroom.value, item.row, item.slotIndex);
+        saveDraftRow(activeClassroom.value, item.row, item.draftIndex);
     } else {
         saveExistingRow(item.row, true);
+    }
+}
+
+function handleDeleteRowClick(item) {
+    if (!item.row._isNew) {
+        confirmDeleteJournal(item.row);
+        return;
+    }
+
+    if (hasDraftInput(item.row)) {
+        item.row.jam_mulai = '';
+        item.row.jam_selesai = '';
+        item.row.employee_id = '';
+        item.row.guru_name = '';
+        item.row.useManualGuru = false;
+        item.row.mapel = '';
+        item.row.materi = '';
+        item.row.jumlah_hadir = '';
+        item.row.catatan = '';
+        item.row._hadirModified = false;
+        item.row._error = '';
+        return;
+    }
+
+    const cls = activeClassroom.value;
+    if (!cls) return;
+    const drafts = draftRowsByClass[cls.id];
+    if (Array.isArray(drafts) && item.draftIndex >= 0 && item.draftIndex < drafts.length) {
+        drafts.splice(item.draftIndex, 1);
     }
 }
 
@@ -841,25 +866,13 @@ onUnmounted(() => {
                             type="button"
                             @click="selectedClassroomId = cls.id"
                             :class="[
-                                'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs transition-all cursor-pointer border',
+                                'inline-flex items-center px-3.5 py-1.5 rounded-full text-xs transition-all cursor-pointer border',
                                 Number(activeClassroom?.id) === Number(cls.id)
                                     ? 'bg-emerald-900 text-yellow-200 border-emerald-950 font-bold shadow-2xs'
                                     : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300 font-semibold',
                             ]"
                         >
                             <span>{{ cls.name }}</span>
-                            <span
-                                :class="[
-                                    'px-1.5 py-0.5 rounded-full text-[10px] leading-none font-bold',
-                                    Number(activeClassroom?.id) === Number(cls.id)
-                                        ? 'bg-emerald-800 text-yellow-100'
-                                        : classroomEntryCount(cls.id) > 0
-                                            ? 'bg-emerald-100 text-emerald-800'
-                                            : 'bg-slate-100 text-slate-500',
-                                ]"
-                            >
-                                {{ classroomEntryCount(cls.id) }}
-                            </span>
                         </button>
                     </div>
 
@@ -869,9 +882,8 @@ onUnmounted(() => {
                         class="w-full rounded-2xl bg-emerald-50/80 border border-emerald-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2"
                     >
                         <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                            <span class="inline-flex items-center gap-2 text-base sm:text-lg font-extrabold text-emerald-950 tracking-tight">
-                                <span class="material-symbols-outlined text-[20px] text-emerald-700">meeting_room</span>
-                                <span>{{ activeClassroomHeading }}</span>
+                            <span class="text-base sm:text-lg font-extrabold text-emerald-950 tracking-tight">
+                                {{ activeClassroomHeading }}
                             </span>
                             <span class="text-xs sm:text-[13px] font-semibold text-slate-600">
                                 • {{ activeClassroom.total_siswa }} siswa
@@ -902,7 +914,7 @@ onUnmounted(() => {
                                             <th class="py-3.5 px-3 min-w-[230px]">Materi</th>
                                             <th class="py-3.5 px-2.5 w-28 text-center whitespace-nowrap">Jml Hadir</th>
                                             <th class="py-3.5 px-3 w-44">Catatan</th>
-                                            <th class="py-3.5 px-3 w-24 text-center">Aksi</th>
+                                            <th class="py-3.5 px-3 w-44 text-center">Aksi</th>
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-slate-200 text-xs">
@@ -1038,7 +1050,7 @@ onUnmounted(() => {
                                                         min="0"
                                                         max="1000"
                                                         placeholder="0"
-                                                        @input="!item.row._isNew && (item.row._dirty = true)"
+                                                        @input="item.row._isNew ? (item.row._hadirModified = true) : (item.row._dirty = true)"
                                                         @blur="!item.row._isNew && saveExistingRow(item.row, false)"
                                                         @keydown.enter.prevent="handleSaveClick(item)"
                                                         class="w-16 px-2 py-2.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-center text-slate-900 focus:outline-none focus:border-emerald-600 min-h-[40px]"
@@ -1063,37 +1075,34 @@ onUnmounted(() => {
 
                                             <!-- Aksi -->
                                             <td class="py-3.5 px-3 text-center pt-4">
-                                                <div class="inline-flex items-center justify-center gap-1.5">
+                                                <div class="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
                                                     <button
                                                         type="button"
                                                         :disabled="item.row._saving"
                                                         @click="handleSaveClick(item)"
                                                         :class="[
-                                                            'h-9 px-2.5 rounded-lg border flex items-center justify-center gap-1 transition-colors cursor-pointer text-[11px] font-bold',
-                                                            item.row._isNew
-                                                                ? hasDraftInput(item.row)
+                                                            'h-9 px-3 rounded-lg border inline-flex items-center justify-center gap-1 transition-colors cursor-pointer text-[11.5px] font-bold shadow-2xs',
+                                                            item.row._savedNotice
+                                                                ? 'bg-emerald-600 border-emerald-700 text-white'
+                                                                : (!item.row._isNew && item.row._dirty) || (item.row._isNew && hasDraftInput(item.row))
                                                                     ? 'bg-emerald-900 border-emerald-950 text-yellow-200 hover:bg-emerald-800'
-                                                                    : 'bg-white border-emerald-300 text-emerald-800 hover:bg-emerald-50'
-                                                                : item.row._dirty
-                                                                    ? 'bg-emerald-900 border-emerald-950 text-yellow-200 hover:bg-emerald-800'
-                                                                    : item.row._savedNotice
-                                                                        ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
-                                                                        : 'bg-white border-slate-200 text-slate-500 hover:text-emerald-800 hover:bg-emerald-50',
+                                                                    : 'bg-emerald-700 border-emerald-800 text-white hover:bg-emerald-800',
                                                         ]"
                                                         :title="item.row._saving ? 'Menyimpan...' : 'Simpan baris'"
                                                     >
-                                                        <span class="material-symbols-outlined text-[16px]">
+                                                        <span class="material-symbols-outlined text-[15px]">
                                                             {{ item.row._saving ? 'sync' : item.row._savedNotice ? 'check_circle' : 'save' }}
                                                         </span>
+                                                        <span>{{ item.row._saving ? 'Menyimpan...' : item.row._savedNotice ? 'Tersimpan' : 'Simpan' }}</span>
                                                     </button>
                                                     <button
-                                                        v-if="!item.row._isNew"
                                                         type="button"
-                                                        @click="confirmDeleteJournal(item.row)"
-                                                        class="w-9 h-9 rounded-lg bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-rose-500 hover:text-rose-700 flex items-center justify-center transition-colors cursor-pointer"
-                                                        title="Hapus baris"
+                                                        @click="handleDeleteRowClick(item)"
+                                                        class="h-9 px-2.5 rounded-lg bg-rose-50 hover:bg-rose-600 border border-rose-200 hover:border-rose-600 text-rose-700 hover:text-white inline-flex items-center justify-center gap-1 transition-colors cursor-pointer text-[11.5px] font-bold"
+                                                        :title="!item.row._isNew || hasDraftInput(item.row) ? 'Hapus semua data di baris ini' : 'Hapus baris ini'"
                                                     >
-                                                        <span class="material-symbols-outlined text-[16px]">delete</span>
+                                                        <span class="material-symbols-outlined text-[15px]">delete</span>
+                                                        <span>Hapus</span>
                                                     </button>
                                                 </div>
                                             </td>
@@ -1130,20 +1139,25 @@ onUnmounted(() => {
                                             type="button"
                                             :disabled="item.row._saving"
                                             @click="handleSaveClick(item)"
-                                            class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-900 text-yellow-200 text-xs font-bold cursor-pointer"
+                                            :class="[
+                                                'inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors',
+                                                item.row._savedNotice
+                                                    ? 'bg-emerald-600 text-white'
+                                                    : 'bg-emerald-800 hover:bg-emerald-900 text-yellow-200',
+                                            ]"
                                         >
                                             <span class="material-symbols-outlined text-[15px]">
                                                 {{ item.row._saving ? 'sync' : item.row._savedNotice ? 'check_circle' : 'save' }}
                                             </span>
-                                            <span>Simpan</span>
+                                            <span>{{ item.row._saving ? 'Menyimpan...' : item.row._savedNotice ? 'Tersimpan' : 'Simpan' }}</span>
                                         </button>
                                         <button
-                                            v-if="!item.row._isNew"
                                             type="button"
-                                            @click="confirmDeleteJournal(item.row)"
-                                            class="w-8 h-8 rounded-lg bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center cursor-pointer"
+                                            @click="handleDeleteRowClick(item)"
+                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 border border-rose-200 hover:border-rose-600 text-rose-700 hover:text-white text-xs font-bold cursor-pointer transition-colors"
                                         >
-                                            <span class="material-symbols-outlined text-[16px]">delete</span>
+                                            <span class="material-symbols-outlined text-[15px]">delete</span>
+                                            <span>Hapus</span>
                                         </button>
                                     </div>
                                 </div>
@@ -1227,7 +1241,7 @@ onUnmounted(() => {
                                             v-model="item.row.jumlah_hadir"
                                             type="number"
                                             min="0"
-                                            @input="!item.row._isNew && (item.row._dirty = true)"
+                                            @input="item.row._isNew ? (item.row._hadirModified = true) : (item.row._dirty = true)"
                                             @blur="!item.row._isNew && saveExistingRow(item.row, false)"
                                             class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900"
                                         />
@@ -1267,7 +1281,7 @@ onUnmounted(() => {
                             <button
                                 type="button"
                                 @click="addExtraSessionSlot"
-                                class="inline-flex items-center gap-1 px-4 py-2 rounded-full bg-slate-100 hover:bg-emerald-50 border border-slate-300 hover:border-emerald-400 text-xs font-bold text-slate-700 hover:text-emerald-900 cursor-pointer transition-colors"
+                                class="inline-flex items-center gap-1 px-4 py-2 rounded-full bg-emerald-900 hover:bg-emerald-800 border border-emerald-950 text-xs font-bold text-yellow-200 shadow-xs cursor-pointer transition-colors"
                             >
                                 <span>+ Sesi</span>
                             </button>
