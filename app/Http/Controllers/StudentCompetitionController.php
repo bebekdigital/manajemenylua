@@ -22,10 +22,12 @@ class StudentCompetitionController extends Controller
             && Schema::hasTable('student_competition_participants');
 
         $allAcademicYears = Schema::hasTable('academic_years')
-            ? AcademicYear::orderByDesc('name')->orderBy('semester')->get(['id', 'name', 'semester', 'is_active'])
+            ? AcademicYear::orderByDesc('name')->orderBy('semester')->get(['id', 'name', 'semester', 'start_date', 'end_date'])
             : collect();
 
-        $currentYear = $allAcademicYears->firstWhere('is_active', true) ?? $allAcademicYears->first();
+        $currentYear = Schema::hasTable('academic_years')
+            ? (AcademicYear::current() ?? $allAcademicYears->first())
+            : null;
 
         $requestedYearId = $request->query('academic_year_id');
         $selectedYearId = $requestedYearId === 'all'
@@ -93,7 +95,7 @@ class StudentCompetitionController extends Controller
                 'id' => $y->id,
                 'name' => $y->name,
                 'semester' => $y->semester,
-                'is_active' => (bool) $y->is_active,
+                'is_active' => $currentYear ? (int) $y->id === (int) $currentYear->id : false,
             ])->values()->all(),
             'selectedAcademicYearId' => $selectedYearId,
             'activeAcademicYear' => $currentYear ? [

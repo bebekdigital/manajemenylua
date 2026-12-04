@@ -27,7 +27,8 @@ class StudentCompetitionTest extends TestCase
         $this->academicYear = AcademicYear::current() ?? AcademicYear::create([
             'name' => '2026/2027',
             'semester' => 'Ganjil',
-            'is_active' => true,
+            'start_date' => now()->subMonth()->toDateString(),
+            'end_date' => now()->addMonths(5)->toDateString(),
         ]);
     }
 
