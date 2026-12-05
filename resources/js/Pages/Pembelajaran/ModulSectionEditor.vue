@@ -29,13 +29,29 @@ const props = defineProps({
         type: String,
         default: '',
     },
+    canAiImage: {
+        type: Boolean,
+        default: false,
+    },
+    requestHeaders: {
+        type: Object,
+        default: () => ({}),
+    },
 });
 
-const emit = defineEmits(['update:modelValue']);
+const emit = defineEmits(['update:modelValue', 'image-usage-updated']);
 
 const rawMode = ref(false);
 const showSymbolPalette = ref(false);
 const activeSymbolCat = ref(0);
+const showAiImageBox = ref(false);
+const aiImagePrompt = ref('');
+const aiImageCaption = ref('');
+const isGeneratingImage = ref(false);
+const isUploadingImage = ref(false);
+const imageActionError = ref('');
+const fileInputRef = ref(null);
+const replaceTargetIdx = ref(null);
 const blocks = ref([]);
 let lastEmitted = null;
 let lastTarget = null;
@@ -254,6 +270,126 @@ function renderMathPreview(text) {
 function serializeSingleTable(table) {
     return serializeRichBlocks([table]);
 }
+
+function triggerImagePicker(targetBlockIdx = null) {
+    imageActionError.value = '';
+    replaceTargetIdx.value = targetBlockIdx;
+    fileInputRef.value?.click();
+}
+
+function buildUploadHeaders() {
+    const out = {};
+    if (props.requestHeaders?.['X-XSRF-TOKEN']) {
+        out['X-XSRF-TOKEN'] = props.requestHeaders['X-XSRF-TOKEN'];
+    }
+    out.Accept = 'application/json';
+    out['X-Requested-With'] = 'XMLHttpRequest';
+    return out;
+}
+
+function appendOrReplaceImageBlock(url, alt) {
+    const imageBlock = {
+        type: 'image',
+        alt: alt || 'Ilustrasi Materi',
+        src: url,
+    };
+
+    if (replaceTargetIdx.value !== null && blocks.value[replaceTargetIdx.value]?.type === 'image') {
+        blocks.value[replaceTargetIdx.value] = imageBlock;
+    } else if (blocks.value.length === 1 && blocks.value[0].type === 'text' && blocks.value[0].content.trim() === '') {
+        blocks.value = [imageBlock];
+    } else {
+        blocks.value.push(imageBlock);
+    }
+
+    replaceTargetIdx.value = null;
+    rawMode.value = false;
+    commitBlocks();
+}
+
+async function handleImageFileSelected(event) {
+    const file = event?.target?.files?.[0];
+    if (event?.target) {
+        event.target.value = '';
+    }
+    if (!file) return;
+
+    isUploadingImage.value = true;
+    imageActionError.value = '';
+
+    try {
+        const formData = new FormData();
+        formData.append('image', file);
+        formData.append('caption', file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 100));
+
+        const response = await fetch('/pembelajaran/perangkat/rpp/upload-image', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: buildUploadHeaders(),
+            body: formData,
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data?.url) {
+            imageActionError.value = data?.message || 'Gagal mengunggah gambar.';
+            replaceTargetIdx.value = null;
+            return;
+        }
+
+        appendOrReplaceImageBlock(data.url, data.caption || 'Ilustrasi Materi');
+    } catch {
+        imageActionError.value = 'Koneksi terputus saat mengunggah gambar.';
+        replaceTargetIdx.value = null;
+    } finally {
+        isUploadingImage.value = false;
+    }
+}
+
+async function generateSectionAiImage() {
+    imageActionError.value = '';
+    const prompt = aiImagePrompt.value.trim();
+    if (prompt.length < 4) {
+        imageActionError.value = 'Tuliskan deskripsi gambar minimal 4 karakter.';
+        return;
+    }
+
+    isGeneratingImage.value = true;
+    try {
+        const response = await fetch('/pembelajaran/perangkat/rpp/generate-image', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                ...(props.requestHeaders?.['X-XSRF-TOKEN'] ? { 'X-XSRF-TOKEN': props.requestHeaders['X-XSRF-TOKEN'] } : {}),
+            },
+            body: JSON.stringify({
+                prompt,
+                caption: aiImageCaption.value.trim() || 'Ilustrasi Materi',
+            }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data?.url) {
+            imageActionError.value = data?.message || 'Gagal membuat gambar via Cloudflare AI.';
+            return;
+        }
+
+        replaceTargetIdx.value = null;
+        appendOrReplaceImageBlock(data.url, data.caption || aiImageCaption.value.trim() || 'Ilustrasi Materi');
+        emit('image-usage-updated', {
+            used_images_today: data.used_images_today,
+            remaining_images_today: data.remaining_images_today,
+            school_images_today: data.school_images_today,
+        });
+        aiImagePrompt.value = '';
+        aiImageCaption.value = '';
+        showAiImageBox.value = false;
+    } catch {
+        imageActionError.value = 'Koneksi terputus saat menghubungi Cloudflare Workers AI.';
+    } finally {
+        isGeneratingImage.value = false;
+    }
+}
 </script>
 
 <template>
@@ -263,7 +399,7 @@ function serializeSingleTable(table) {
                 {{ label }} <span v-if="required" class="text-rose-500">*</span>
             </label>
 
-            <div class="flex items-center gap-1.5">
+            <div class="flex flex-wrap items-center gap-1.5">
                 <button
                     type="button"
                     @mousedown.prevent
@@ -276,6 +412,27 @@ function serializeSingleTable(table) {
                     Simbol MTK
                 </button>
                 <button
+                    v-if="canAiImage"
+                    type="button"
+                    @click="showAiImageBox = !showAiImageBox; imageActionError = ''"
+                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10.5px] font-bold transition-colors"
+                    :class="showAiImageBox ? 'border-indigo-500 bg-indigo-100 text-indigo-900' : 'border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800'"
+                    title="Buat gambar ilustrasi materi dengan Cloudflare AI"
+                >
+                    <span class="material-symbols-outlined text-[13px]">auto_awesome</span>
+                    Gambar AI
+                </button>
+                <button
+                    type="button"
+                    :disabled="isUploadingImage"
+                    @click="triggerImagePicker(null)"
+                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-200 bg-amber-50 hover:bg-amber-100 disabled:opacity-50 text-amber-900 text-[10.5px] font-bold transition-colors"
+                    title="Unggah file gambar dari perangkat (JPG/PNG/WEBP)"
+                >
+                    <span class="material-symbols-outlined text-[13px]">add_photo_alternate</span>
+                    {{ isUploadingImage ? 'Mengunggah...' : '+ Gambar' }}
+                </button>
+                <button
                     type="button"
                     @click="insertTableBlock"
                     class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[10.5px] font-bold transition-colors"
@@ -285,7 +442,7 @@ function serializeSingleTable(table) {
                     + Tabel
                 </button>
                 <button
-                    v-if="hasAnyTable || rawMode"
+                    v-if="hasAnyTable || blocks.some((b) => b.type === 'image') || rawMode"
                     type="button"
                     @click="rawMode = !rawMode"
                     class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 text-[10.5px] font-bold transition-colors"
@@ -296,6 +453,66 @@ function serializeSingleTable(table) {
                 </button>
             </div>
         </div>
+
+        <input
+            ref="fileInputRef"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            class="hidden"
+            @change="handleImageFileSelected"
+        />
+
+        <!-- Panel Generator Gambar AI (Cloudflare Workers AI) -->
+        <div
+            v-if="showAiImageBox && canAiImage"
+            class="rounded-xl border border-indigo-200 bg-indigo-50/70 p-2.5 space-y-2"
+        >
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-bold text-indigo-950 flex items-center gap-1">
+                    <span class="material-symbols-outlined text-[14px]">image</span>
+                    Buat Ilustrasi Materi dengan Cloudflare AI
+                </span>
+                <button
+                    type="button"
+                    @click="showAiImageBox = false"
+                    class="text-slate-400 hover:text-slate-700 p-0.5"
+                >
+                    <span class="material-symbols-outlined text-[15px] leading-none">close</span>
+                </button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                <input
+                    v-model="aiImagePrompt"
+                    type="text"
+                    :disabled="isGeneratingImage"
+                    @keydown.enter.prevent="generateSectionAiImage"
+                    placeholder="Contoh: Clean illustration of solar water cycle with clouds and river, no text..."
+                    class="sm:col-span-7 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                />
+                <input
+                    v-model="aiImageCaption"
+                    type="text"
+                    :disabled="isGeneratingImage"
+                    placeholder="Keterangan / Caption gambar (opsional)"
+                    class="sm:col-span-3 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                />
+                <button
+                    type="button"
+                    :disabled="isGeneratingImage"
+                    @click="generateSectionAiImage"
+                    class="sm:col-span-2 px-3 py-1.5 rounded-lg bg-indigo-700 hover:bg-indigo-800 disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
+                >
+                    {{ isGeneratingImage ? 'Menggambar...' : 'Buat Gambar' }}
+                </button>
+            </div>
+        </div>
+
+        <p
+            v-if="imageActionError"
+            class="px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-[11px] font-semibold text-rose-700"
+        >
+            {{ imageActionError }}
+        </p>
 
         <!-- Panel Pilihan Simbol & Rumus Matematika -->
         <div
@@ -395,6 +612,58 @@ function serializeSingleTable(table) {
                         </div>
                         <div class="modul-rich-content text-xs" v-html="renderMathPreview(block.content)"></div>
                     </div>
+                </div>
+
+                <!-- Blok Gambar Ilustrasi -->
+                <div
+                    v-else-if="block.type === 'image'"
+                    class="rounded-xl border border-amber-200 bg-amber-50/40 p-3 space-y-2"
+                >
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-[11px] font-bold text-amber-900 inline-flex items-center gap-1">
+                            <span class="material-symbols-outlined text-[14px]">image</span>
+                            Gambar Materi / Ilustrasi
+                        </span>
+                        <div class="flex items-center gap-1.5">
+                            <button
+                                type="button"
+                                @click="triggerImagePicker(bIdx)"
+                                class="px-2 py-0.5 rounded bg-white hover:bg-amber-100 border border-amber-200 text-amber-900 text-[10.5px] font-bold"
+                            >
+                                Ganti File
+                            </button>
+                            <button
+                                type="button"
+                                @click="appendTextBlockAfter(bIdx)"
+                                class="px-2 py-0.5 rounded bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-[10.5px] font-semibold"
+                            >
+                                + Paragraf
+                            </button>
+                            <button
+                                type="button"
+                                @click="removeBlock(bIdx)"
+                                class="px-2 py-0.5 rounded bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 text-[10.5px] font-bold"
+                            >
+                                Hapus
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex justify-center bg-white rounded-lg border border-slate-200 p-2">
+                        <img
+                            :src="block.src"
+                            :alt="block.alt || 'Ilustrasi Materi'"
+                            class="max-h-56 w-auto object-contain rounded"
+                        />
+                    </div>
+
+                    <input
+                        v-model="block.alt"
+                        @input="commitBlocks"
+                        type="text"
+                        placeholder="Keterangan gambar (caption)..."
+                        class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 focus:border-emerald-600 focus:outline-none bg-white text-xs text-slate-800"
+                    />
                 </div>
 
                 <!-- Blok Tabel Interaktif -->

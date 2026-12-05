@@ -156,6 +156,8 @@ class ModulAjarPdfService
         foreach ($blocks as $block) {
             if ($block['type'] === 'table') {
                 $y = $this->renderMarkdownTable($pdf, $block['headers'], $block['rows'], $y);
+            } elseif ($block['type'] === 'image') {
+                $y = $this->renderImageBlock($pdf, (string) ($block['src'] ?? ''), (string) ($block['alt'] ?? ''), $y);
             } else {
                 $readable = $this->toPdfReadableText($block['content']);
                 $lines = $pdf->wrapText($readable, self::CONTENT_WIDTH - 6.0, 'F1', 10.0);
@@ -182,6 +184,56 @@ class ModulAjarPdfService
         }
 
         return $y + 3.5;
+    }
+
+    private function renderImageBlock(SimplePdfWriter $pdf, string $src, string $alt, float $y): float
+    {
+        $filePath = ModulAjarImageService::resolveLocalPath($src);
+        if ($filePath === null) {
+            return $y;
+        }
+
+        $info = @getimagesize($filePath);
+        $srcW = is_array($info) ? max(1, (int) $info[0]) : 900;
+        $srcH = is_array($info) ? max(1, (int) $info[1]) : 600;
+
+        $maxW = 122.0;
+        $maxH = 72.0;
+        $ratio = $srcW / $srcH;
+        if (($maxW / $maxH) > $ratio) {
+            $drawH = $maxH;
+            $drawW = $maxH * $ratio;
+        } else {
+            $drawW = $maxW;
+            $drawH = $maxW / $ratio;
+        }
+
+        $captionText = trim($alt);
+        $neededH = $drawH + ($captionText !== '' ? 8.0 : 4.0);
+        if ($y + $neededH > self::PAGE_BOTTOM_Y) {
+            $pdf->addPage();
+            $y = 18.0;
+        }
+
+        $drawX = self::MARGIN_X + ((self::CONTENT_WIDTH - $drawW) / 2.0);
+        $added = $pdf->addImage($filePath, $drawX, $y, $drawW, $drawH, false, false);
+        if (! $added) {
+            return $y;
+        }
+
+        $pdf->setDrawColor(203, 213, 225);
+        $pdf->setLineWidth(0.25);
+        $pdf->rect($drawX, $y, $drawW, $drawH, 'D');
+        $y += $drawH + 4.2;
+
+        if ($captionText !== '') {
+            $pdf->setTextColor(71, 85, 105);
+            $pdf->textAligned(self::MARGIN_X, $y, self::CONTENT_WIDTH, $captionText, 'F3', 8.5, 'C');
+            $pdf->setTextColor(15, 23, 42);
+            $y += 5.0;
+        }
+
+        return $y + 1.5;
     }
 
     /**

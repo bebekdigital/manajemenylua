@@ -17,8 +17,17 @@ class ModulAjarDocxService
 
     private const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
+    private const WP_NS = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
+
+    private const A_NS = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+
+    private const PIC_NS = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
+
     /** Total printable width inside A4 margins in twips (11906 - 2*1020). */
     private const CONTENT_TWIPS = 9866;
+
+    /** @var array<int, array{rId: string, filename: string, bytes: string, docPrId: int}> */
+    private array $embeddedImages = [];
 
     /**
      * Generate binary .docx content bytes for the given Modul Ajar payload.
@@ -31,6 +40,7 @@ class ModulAjarDocxService
             throw new RuntimeException('Ekstensi PHP ZipArchive tidak tersedia untuk membuat file DOCX.');
         }
 
+        $this->embeddedImages = [];
         $documentXml = $this->buildDocumentXml($plan, $academicYearLabel ?: '-');
         $tmpPath = tempnam(sys_get_temp_dir(), 'modul_docx_');
         if ($tmpPath === false) {
@@ -48,6 +58,9 @@ class ModulAjarDocxService
             $zip->addFromString('word/_rels/document.xml.rels', $this->buildDocumentRelsXml());
             $zip->addFromString('word/styles.xml', $this->buildStylesXml());
             $zip->addFromString('word/document.xml', $documentXml);
+            foreach ($this->embeddedImages as $img) {
+                $zip->addFromString('word/media/'.$img['filename'], $img['bytes']);
+            }
             $zip->close();
 
             $bytes = file_get_contents($tmpPath);
@@ -89,6 +102,8 @@ class ModulAjarDocxService
             foreach (ModulAjarContentParser::parseBlocks($raw) as $block) {
                 if ($block['type'] === 'table') {
                     $body[] = $this->buildContentTableXml($block['headers'], $block['rows']);
+                } elseif ($block['type'] === 'image') {
+                    $body[] = $this->buildImageBlockXml((string) ($block['src'] ?? ''), (string) ($block['alt'] ?? ''));
                 } else {
                     $body[] = $this->buildTextBlockXml($block['content']);
                 }
@@ -104,9 +119,90 @@ class ModulAjarDocxService
             .'</w:sectPr>';
 
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            .'<w:document xmlns:w="'.self::W_NS.'" xmlns:m="'.self::M_NS.'" xmlns:r="'.self::R_NS.'">'
+            .'<w:document xmlns:w="'.self::W_NS.'" xmlns:m="'.self::M_NS.'" xmlns:r="'.self::R_NS.'" xmlns:wp="'.self::WP_NS.'" xmlns:a="'.self::A_NS.'" xmlns:pic="'.self::PIC_NS.'">'
             .'<w:body>'.implode('', $body).$sectPr.'</w:body>'
             .'</w:document>';
+    }
+
+    private function buildImageBlockXml(string $src, string $alt): string
+    {
+        $filePath = ModulAjarImageService::resolveLocalPath($src);
+        if ($filePath === null) {
+            return '';
+        }
+
+        $bytes = @file_get_contents($filePath);
+        if (! is_string($bytes) || $bytes === '') {
+            return '';
+        }
+
+        $info = @getimagesize($filePath);
+        $srcW = is_array($info) ? max(1, (int) $info[0]) : 900;
+        $srcH = is_array($info) ? max(1, (int) $info[1]) : 600;
+        $ext = strtolower(pathinfo($filePath, PATHINFO_EXTENSION)) === 'png' ? 'png' : 'jpg';
+
+        $maxW = 4389120; // ~12.2 cm
+        $maxH = 2667000; // ~7.4 cm
+        $ratio = $srcW / $srcH;
+        if (($maxW / $maxH) > $ratio) {
+            $cy = $maxH;
+            $cx = (int) round($maxH * $ratio);
+        } else {
+            $cx = $maxW;
+            $cy = (int) round($maxW / $ratio);
+        }
+
+        $idx = count($this->embeddedImages) + 1;
+        $rId = 'rId'.($idx + 1); // rId1 is styles.xml
+        $filename = "image{$idx}.{$ext}";
+
+        $this->embeddedImages[] = [
+            'rId' => $rId,
+            'filename' => $filename,
+            'bytes' => $bytes,
+            'docPrId' => $idx,
+        ];
+
+        $captionText = trim($alt);
+        $keepNext = $captionText !== '' ? '<w:keepNext/>' : '';
+
+        $drawingPara = '<w:p><w:pPr><w:jc w:val="center"/>'.$keepNext.'<w:spacing w:before="80" w:after="40"/></w:pPr>'
+            .'<w:r><w:drawing>'
+            .'<wp:inline distT="0" distB="0" distL="0" distR="0">'
+            ."<wp:extent cx=\"{$cx}\" cy=\"{$cy}\"/>"
+            .'<wp:effectExtent l="0" t="0" r="0" b="0"/>'
+            ."<wp:docPr id=\"{$idx}\" name=\"Ilustrasi {$idx}\"/>"
+            .'<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>'
+            .'<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+            .'<pic:pic>'
+            .'<pic:nvPicPr>'
+            ."<pic:cNvPr id=\"{$idx}\" name=\"{$filename}\"/>"
+            .'<pic:cNvPicPr/>'
+            .'</pic:nvPicPr>'
+            .'<pic:blipFill>'
+            ."<a:blip r:embed=\"{$rId}\"/>"
+            .'<a:stretch><a:fillRect/></a:stretch>'
+            .'</pic:blipFill>'
+            .'<pic:spPr>'
+            ."<a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{$cx}\" cy=\"{$cy}\"/></a:xfrm>"
+            .'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
+            .'</pic:spPr>'
+            .'</pic:pic>'
+            .'</a:graphicData></a:graphic>'
+            .'</wp:inline>'
+            .'</w:drawing></w:r>'
+            .'</w:p>';
+
+        if ($captionText === '') {
+            return $drawingPara;
+        }
+
+        $captionPara = '<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="90"/></w:pPr>'
+            .'<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:i/><w:color w:val="475569"/><w:sz w:val="18"/></w:rPr>'
+            .'<w:t xml:space="preserve">'.$this->xmlEscape($captionText).'</w:t></w:r>'
+            .'</w:p>';
+
+        return $drawingPara.$captionPara;
     }
 
     private function makeCenteredHeadingParagraph(
@@ -887,6 +983,9 @@ class ModulAjarDocxService
             .'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
             .'<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
             .'<Default Extension="xml" ContentType="application/xml"/>'
+            .'<Default Extension="jpg" ContentType="image/jpeg"/>'
+            .'<Default Extension="jpeg" ContentType="image/jpeg"/>'
+            .'<Default Extension="png" ContentType="image/png"/>'
             .'<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
             .'<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
             .'</Types>';
@@ -902,9 +1001,15 @@ class ModulAjarDocxService
 
     private function buildDocumentRelsXml(): string
     {
+        $imageRels = '';
+        foreach ($this->embeddedImages as $img) {
+            $imageRels .= '<Relationship Id="'.$img['rId'].'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/'.$img['filename'].'"/>';
+        }
+
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
             .'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+            .$imageRels
             .'</Relationships>';
     }
 

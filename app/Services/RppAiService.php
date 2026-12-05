@@ -41,7 +41,7 @@ class RppAiService
 
     /**
      * @param  array<string, mixed>  $params
-     * @return array{data: array<string, string>, provider: string, model: string}
+     * @return array{data: array<string, string>, illustration: ?array{prompt: string, caption: string, target: string}, provider: string, model: string}
      */
     public function generate(RppAiSetting $setting, array $params): array
     {
@@ -50,7 +50,7 @@ class RppAiService
 
     /**
      * @param  array<string, mixed>  $currentPlan
-     * @return array{data: array<string, string>, provider: string, model: string}
+     * @return array{data: array<string, string>, illustration: ?array{prompt: string, caption: string, target: string}, provider: string, model: string}
      */
     public function refine(RppAiSetting $setting, array $currentPlan, string $instruction, string $targetSection = 'all'): array
     {
@@ -58,7 +58,7 @@ class RppAiService
     }
 
     /**
-     * @return array{data: array<string, string>, provider: string, model: string}
+     * @return array{data: array<string, string>, illustration: ?array{prompt: string, caption: string, target: string}, provider: string, model: string}
      */
     private function executeWithFallback(RppAiSetting $setting, string $prompt): array
     {
@@ -74,7 +74,8 @@ class RppAiService
             $parsed = $this->callProvider($primaryProvider, $primaryModel, $primaryKey, $prompt);
 
             return [
-                'data' => $parsed,
+                'data' => $parsed['data'],
+                'illustration' => $parsed['illustration'],
                 'provider' => $primaryProvider,
                 'model' => $primaryModel,
             ];
@@ -87,7 +88,8 @@ class RppAiService
                 $parsed = $this->callProvider($fallbackProvider, $fallbackModel, $fallbackKey, $prompt);
 
                 return [
-                    'data' => $parsed,
+                    'data' => $parsed['data'],
+                    'illustration' => $parsed['illustration'],
                     'provider' => $fallbackProvider,
                     'model' => $fallbackModel,
                 ];
@@ -131,7 +133,7 @@ class RppAiService
     }
 
     /**
-     * @return array<string, string>
+     * @return array{data: array<string, string>, illustration: ?array{prompt: string, caption: string, target: string}}
      */
     private function callProvider(string $provider, string $model, string $apiKey, string $prompt): array
     {
@@ -139,7 +141,34 @@ class RppAiService
         $rawText = $this->requestRawText($provider, $model, $apiKey, $prompt, 45);
         $json = $this->extractJsonObject($rawText);
 
-        return $this->normalizeRppPayload($json);
+        return [
+            'data' => $this->normalizeRppPayload($json),
+            'illustration' => $this->extractIllustrationMeta($json),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $raw
+     * @return ?array{prompt: string, caption: string, target: string}
+     */
+    private function extractIllustrationMeta(array $raw): ?array
+    {
+        $prompt = trim((string) ($raw['illustration_prompt'] ?? ''));
+        if ($prompt === '') {
+            return null;
+        }
+
+        $caption = trim((string) ($raw['illustration_caption'] ?? ''));
+        $target = trim((string) ($raw['illustration_target'] ?? 'lkpd_ringkas'));
+        if (! in_array($target, ['kegiatan_inti', 'lkpd_ringkas', 'pemahaman_bermakna'], true)) {
+            $target = 'lkpd_ringkas';
+        }
+
+        return [
+            'prompt' => mb_substr($prompt, 0, 500),
+            'caption' => mb_substr($caption !== '' ? $caption : 'Ilustrasi Materi Pembelajaran', 0, 140),
+            'target' => $target,
+        ];
     }
 
     private function requestRawText(string $provider, string $model, string $apiKey, string $prompt, int $timeoutSeconds): string
@@ -302,6 +331,11 @@ class RppAiService
         $catatan = trim((string) ($params['catatan_tambahan'] ?? ''));
 
         $extraLine = $catatan !== '' ? "\n- Konteks/Catatan Guru: {$catatan}" : '';
+        $includeIllustration = ! empty($params['include_illustration']);
+
+        $illustrationJsonKeys = $includeIllustration
+            ? ",\n  \"illustration_prompt\": \"Prompt singkat bahasa Inggris (15-28 kata) untuk membuat 1 gambar ilustrasi edukasi tematik yang bersih sesuai materi (gaya flat vector textbook illustration, no text labels, no letters, no watermark), atau string kosong jika topik murni hitungan tanpa ilustrasi\",\n  \"illustration_caption\": \"Judul singkat ilustrasi berbahasa Indonesia (maks 60 karakter)\",\n  \"illustration_target\": \"lkpd_ringkas atau kegiatan_inti\""
+            : '';
 
         return <<<PROMPT
 Susunlah Modul Ajar Kurikulum Merdeka lengkap, praktis, dan siap ajar untuk Sekolah Islam Terpadu (Yayasan Li Ulil Albab) berdasarkan data berikut:
@@ -326,7 +360,7 @@ Kembalikan HANYA JSON valid (tanpa markdown fence, tanpa pengantar) dengan struk
   "kegiatan_penutup": "Kesimpulan, refleksi siswa, umpan balik, doa penutup, dan estimasi menit",
   "asesmen": "Asesmen diagnostik, formatif (sikap/pengetahuan/keterampilan), dan rubrik ringkas",
   "lkpd_ringkas": "Instruksi atau 3-5 butir tugas/latihan singkat LKPD siap pakai",
-  "refleksi_guru": "2-3 poin pertanyaan refleksi guru setelah pembelajaran"
+  "refleksi_guru": "2-3 poin pertanyaan refleksi guru setelah pembelajaran"{$illustrationJsonKeys}
 }
 
 Setiap nilai field berupa teks string berbahasa Indonesia yang jelas, rapi dengan baris baru (\\n) jika bernomor. Jika menyertakan rubrik penilaian atau matriks kegiatan berbentuk tabel, gunakan format tabel Markdown standar (`| Kolom 1 | Kolom 2 |` dengan baris pemisah `| --- | --- |`). Untuk rumus matematika atau IPA, tuliskan menggunakan notasi LaTeX `$...$` (inline) atau `$$...$$` (blok) agar tampil rapi.

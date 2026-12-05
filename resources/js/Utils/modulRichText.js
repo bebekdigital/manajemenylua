@@ -149,6 +149,19 @@ export function parseRichBlocks(rawText) {
     while (i < lines.length) {
         const line = lines[i];
         const nextLine = i + 1 < lines.length ? lines[i + 1] : '';
+        const imgMatch = line.trim().match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
+
+        if (imgMatch) {
+            flushText();
+            blocks.push({
+                type: 'image',
+                alt: imgMatch[1].trim(),
+                src: imgMatch[2].trim(),
+            });
+            i += 1;
+            continue;
+        }
+
         const alignments = line.includes('|') ? parseSeparatorAlignments(nextLine) : null;
 
         if (alignments && alignments.length > 0) {
@@ -223,6 +236,12 @@ export function serializeRichBlocks(blocks) {
         .map((block) => {
             if (block.type === 'table') {
                 return serializeTableBlock(block);
+            }
+            if (block.type === 'image') {
+                const src = String(block.src ?? '').trim();
+                if (!src) return '';
+                const alt = String(block.alt ?? 'Ilustrasi Materi').replace(/[\r\n\[\]]/g, ' ').trim();
+                return `![${alt}](${src})`;
             }
             return String(block.content ?? '').replace(/^\n+|\n+$/g, '');
         })
@@ -693,8 +712,33 @@ export const MATH_SYMBOL_GROUPS = [
     },
 ];
 
+function sanitizeImageUrl(url) {
+    const trimmed = String(url ?? '').trim();
+    if (
+        trimmed.startsWith('/pembelajaran/perangkat/rpp/images/')
+        || trimmed.startsWith('https://')
+        || trimmed.startsWith('http://')
+        || trimmed.startsWith('data:image/')
+    ) {
+        return trimmed;
+    }
+    return '';
+}
+
+function renderImageBlockHtml(block) {
+    const safeUrl = sanitizeImageUrl(block.src);
+    if (!safeUrl) {
+        return '';
+    }
+    const safeAlt = escapeHtml(block.alt || 'Ilustrasi Materi');
+    const captionHtml = block.alt
+        ? `<figcaption class="modul-image-caption">${safeAlt}</figcaption>`
+        : '';
+    return `<figure class="modul-image-block"><img src="${escapeHtml(safeUrl)}" alt="${safeAlt}" class="modul-image" />${captionHtml}</figure>`;
+}
+
 /**
- * Render an entire Modul Ajar section string (including Markdown tables, lists, bold, and LaTeX math)
+ * Render an entire Modul Ajar section string (including Markdown tables, images, lists, bold, and LaTeX math)
  * into clean HTML for either live KaTeX preview/print ('katex') or Microsoft Word ('word').
  */
 export function renderRichSectionHtml(rawText, options = {}) {
@@ -706,8 +750,14 @@ export function renderRichSectionHtml(rawText, options = {}) {
     }
 
     return blocks
-        .map((block) => (block.type === 'table'
-            ? renderTableBlockHtml(block, mathMode)
-            : renderTextBlockHtml(block.content, mathMode)))
+        .map((block) => {
+            if (block.type === 'table') {
+                return renderTableBlockHtml(block, mathMode);
+            }
+            if (block.type === 'image') {
+                return renderImageBlockHtml(block);
+            }
+            return renderTextBlockHtml(block.content, mathMode);
+        })
         .join('');
 }

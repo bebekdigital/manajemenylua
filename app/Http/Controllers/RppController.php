@@ -9,6 +9,7 @@ use App\Models\RppAiSetting;
 use App\Models\RppAiUsageLog;
 use App\Models\RppLessonPlan;
 use App\Services\ModulAjarDocxService;
+use App\Services\ModulAjarImageService;
 use App\Services\ModulAjarPdfService;
 use App\Services\RppAiService;
 use Illuminate\Http\JsonResponse;
@@ -18,6 +19,7 @@ use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class RppController extends Controller
 {
@@ -103,14 +105,23 @@ class RppController extends Controller
         }
 
         $setting = $tablesReady ? RppAiSetting::query()->first() : null;
-        $todayUsage = ($tablesReady && $user)
-            ? (int) (RppAiUsageLog::where('user_id', $user->id)
+        $hasImageColumns = $tablesReady && Schema::hasColumn('rpp_ai_settings', 'image_enabled') && Schema::hasColumn('rpp_ai_usage_logs', 'image_count');
+
+        $usageRow = ($tablesReady && $user)
+            ? RppAiUsageLog::where('user_id', $user->id)
                 ->whereDate('usage_date', now()->toDateString())
-                ->value('count') ?? 0)
-            : 0;
+                ->first()
+            : null;
+
+        $todayUsage = (int) ($usageRow?->count ?? 0);
+        $todayImageUsage = $hasImageColumns ? (int) ($usageRow?->image_count ?? 0) : 0;
 
         $dailyLimit = $setting?->daily_limit_per_user ?? 10;
+        $imageDailyLimit = $hasImageColumns ? (int) ($setting?->image_daily_limit_per_user ?? 5) : 5;
         $hasPrimaryKey = $setting ? ! empty($setting->getDecryptedApiKey()) : false;
+        $hasImageKey = $hasImageColumns && $setting
+            ? (! empty($setting->cf_account_id) && ! empty($setting->getDecryptedCfApiToken()))
+            : false;
 
         $lessonPlans = [];
         if ($tablesReady) {
@@ -139,6 +150,14 @@ class RppController extends Controller
             'used_today' => $todayUsage,
             'remaining_today' => max(0, $dailyLimit - $todayUsage),
             'providers_catalog' => RppAiService::providers(),
+            'image_enabled' => $hasImageColumns && $setting ? (bool) $setting->image_enabled : false,
+            'has_image_key' => $hasImageKey,
+            'image_provider' => 'cloudflare',
+            'image_model' => $hasImageColumns && $setting?->image_model ? $setting->image_model : '@cf/black-forest-labs/flux-1-schnell',
+            'image_daily_limit_per_user' => $imageDailyLimit,
+            'used_images_today' => $todayImageUsage,
+            'remaining_images_today' => max(0, $imageDailyLimit - $todayImageUsage),
+            'image_models_catalog' => ModulAjarImageService::modelsCatalog(),
         ];
 
         if ($isSuperadmin) {
@@ -147,6 +166,14 @@ class RppController extends Controller
             $aiConfig['fallback_model'] = $setting?->fallback_model ?? '';
             $aiConfig['has_fallback_key'] = $setting ? ! empty($setting->getDecryptedFallbackApiKey()) : false;
             $aiConfig['masked_fallback_key'] = $setting?->getMaskedFallbackApiKey();
+            $aiConfig['cf_account_id'] = $hasImageColumns ? ($setting?->cf_account_id ?? '') : '';
+            $aiConfig['masked_cf_api_token'] = $hasImageColumns ? $setting?->getMaskedCfApiToken() : null;
+            $aiConfig['school_images_today'] = $hasImageColumns
+                ? (int) RppAiUsageLog::whereDate('usage_date', now()->toDateString())->sum('image_count')
+                : 0;
+            $aiConfig['school_requests_today'] = $tablesReady
+                ? (int) RppAiUsageLog::whereDate('usage_date', now()->toDateString())->sum('count')
+                : 0;
         }
 
         $teacherDefaultName = $user?->employeeProfile()?->nama_lengkap_gelar ?: $user?->name;
@@ -180,6 +207,7 @@ class RppController extends Controller
             'alokasi_waktu' => ['required', 'string', 'max:80'],
             'model_pembelajaran' => ['nullable', 'string', 'max:120'],
             'catatan_tambahan' => ['nullable', 'string', 'max:500'],
+            'include_illustration' => ['nullable', 'boolean'],
         ], [
             'unit.required' => 'Unit wajib dipilih.',
             'kelas.required' => 'Kelas wajib diisi.',
@@ -213,10 +241,124 @@ class RppController extends Controller
         return response()->json([
             'message' => 'Draft Modul Ajar berhasil disusun oleh AI. Silakan tinjau, edit manual, atau sempurnakan dengan perintah lanjutan.',
             'draft' => $result['data'],
+            'illustration' => $result['illustration'] ?? null,
             'ai_provider' => $result['provider'],
             'ai_model' => $result['model'],
             'used_today' => (int) $usage->count,
             'remaining_today' => max(0, $limit - (int) $usage->count),
+        ]);
+    }
+
+    public function generateImage(Request $request, ModulAjarImageService $imageService): JsonResponse
+    {
+        $validated = $request->validate([
+            'prompt' => ['required', 'string', 'min:4', 'max:600'],
+            'caption' => ['nullable', 'string', 'max:150'],
+        ], [
+            'prompt.required' => 'Deskripsi gambar wajib diisi.',
+            'prompt.min' => 'Deskripsi gambar minimal 4 karakter.',
+        ]);
+
+        if (! Schema::hasTable('rpp_ai_settings') || ! Schema::hasTable('rpp_ai_usage_logs') || ! Schema::hasColumn('rpp_ai_settings', 'image_enabled')) {
+            return response()->json(['message' => 'Fitur gambar AI belum tersedia (migrasi belum dijalankan).'], 503);
+        }
+
+        $setting = RppAiSetting::query()->first();
+        if (! $setting || ! $setting->image_enabled) {
+            return response()->json(['message' => 'Fitur ilustrasi gambar AI sedang dinonaktifkan oleh admin.'], 403);
+        }
+
+        if (empty($setting->cf_account_id) || empty($setting->getDecryptedCfApiToken())) {
+            return response()->json(['message' => 'Account ID atau API Token Cloudflare Workers AI belum diatur di Pengaturan AI.'], 422);
+        }
+
+        $user = $request->user();
+        $today = now()->toDateString();
+        $usage = RppAiUsageLog::where('user_id', $user->id)
+            ->whereDate('usage_date', $today)
+            ->first();
+
+        if (! $usage) {
+            $usage = RppAiUsageLog::create([
+                'user_id' => $user->id,
+                'usage_date' => $today,
+                'count' => 0,
+                'image_count' => 0,
+            ]);
+        }
+
+        $limit = max(1, (int) $setting->image_daily_limit_per_user);
+        if ($user->role !== 'superadmin' && $usage->image_count >= $limit) {
+            return response()->json([
+                'message' => "Batas kuota harian ({$limit} gambar AI per hari) telah tercapai. Anda masih bisa mengunggah gambar sendiri secara manual.",
+            ], 429);
+        }
+
+        try {
+            $saved = $imageService->generateFromPrompt(
+                $setting,
+                $validated['prompt'],
+                $validated['caption'] ?? null
+            );
+        } catch (\Throwable $e) {
+            return response()->json([
+                'message' => $e->getMessage() ?: 'Gagal membuat gambar ilustrasi via Cloudflare Workers AI.',
+            ], 502);
+        }
+
+        $usage->increment('image_count');
+        $usage->refresh();
+
+        $schoolImagesToday = (int) RppAiUsageLog::whereDate('usage_date', $today)->sum('image_count');
+
+        return response()->json([
+            'message' => 'Gambar ilustrasi materi berhasil dibuat.',
+            'url' => $saved['url'],
+            'filename' => $saved['filename'],
+            'caption' => trim((string) ($validated['caption'] ?? '')) ?: 'Ilustrasi Materi Pembelajaran',
+            'model' => $saved['model'],
+            'used_images_today' => (int) $usage->image_count,
+            'remaining_images_today' => max(0, $limit - (int) $usage->image_count),
+            'school_images_today' => $schoolImagesToday,
+        ]);
+    }
+
+    public function uploadImage(Request $request, ModulAjarImageService $imageService): JsonResponse
+    {
+        $validated = $request->validate([
+            'image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+            'caption' => ['nullable', 'string', 'max:150'],
+        ], [
+            'image.required' => 'Pilih berkas gambar terlebih dahulu.',
+            'image.image' => 'Berkas harus berupa gambar (JPG, PNG, atau WEBP).',
+            'image.max' => 'Ukuran gambar maksimal 4 MB.',
+        ]);
+
+        try {
+            $saved = $imageService->storeUploadedImage($request->file('image'));
+        } catch (\Throwable $e) {
+            return response()->json([
+                'message' => $e->getMessage() ?: 'Gagal memproses gambar yang diunggah.',
+            ], 422);
+        }
+
+        return response()->json([
+            'message' => 'Gambar berhasil diunggah dan disisipkan ke Modul Ajar.',
+            'url' => $saved['url'],
+            'filename' => $saved['filename'],
+            'caption' => trim((string) ($validated['caption'] ?? '')) ?: 'Ilustrasi Materi',
+        ], 201);
+    }
+
+    public function serveImage(string $filename): BinaryFileResponse
+    {
+        $path = ModulAjarImageService::resolveLocalPath($filename);
+        if ($path === null) {
+            abort(404);
+        }
+
+        return response()->file($path, [
+            'Cache-Control' => 'private, max-age=604800',
         ]);
     }
 
@@ -476,6 +618,12 @@ class RppController extends Controller
             'fallback_api_key' => ['nullable', 'string', 'max:500'],
             'clear_fallback_key' => ['nullable', 'boolean'],
             'daily_limit_per_user' => ['required', 'integer', 'min:1', 'max:200'],
+            'image_enabled' => ['nullable', 'boolean'],
+            'image_model' => ['nullable', 'string', 'max:120'],
+            'cf_account_id' => ['nullable', 'string', 'max:120'],
+            'cf_api_token' => ['nullable', 'string', 'max:500'],
+            'clear_cf_token' => ['nullable', 'boolean'],
+            'image_daily_limit_per_user' => ['nullable', 'integer', 'min:1', 'max:200'],
         ]);
 
         $setting = RppAiSetting::query()->first() ?? new RppAiSetting;
@@ -499,6 +647,21 @@ class RppController extends Controller
             $setting->setPlainFallbackApiKey($validated['fallback_api_key']);
         }
 
+        $hasImageColumns = Schema::hasColumn('rpp_ai_settings', 'image_enabled');
+        if ($hasImageColumns) {
+            $setting->image_enabled = (bool) ($validated['image_enabled'] ?? false);
+            $setting->image_provider = 'cloudflare';
+            $setting->image_model = trim((string) ($validated['image_model'] ?? '')) ?: '@cf/black-forest-labs/flux-1-schnell';
+            $setting->cf_account_id = trim((string) ($validated['cf_account_id'] ?? '')) ?: null;
+            $setting->image_daily_limit_per_user = (int) ($validated['image_daily_limit_per_user'] ?? 5);
+
+            if (! empty($validated['clear_cf_token'])) {
+                $setting->setPlainCfApiToken(null);
+            } elseif (! empty(trim((string) ($validated['cf_api_token'] ?? '')))) {
+                $setting->setPlainCfApiToken($validated['cf_api_token']);
+            }
+        }
+
         $setting->save();
 
         if ($request->wantsJson()) {
@@ -508,10 +671,51 @@ class RppController extends Controller
                 'masked_api_key' => $setting->getMaskedApiKey(),
                 'has_fallback_key' => ! empty($setting->getDecryptedFallbackApiKey()),
                 'masked_fallback_key' => $setting->getMaskedFallbackApiKey(),
+                'has_image_key' => $hasImageColumns && ! empty($setting->cf_account_id) && ! empty($setting->getDecryptedCfApiToken()),
+                'masked_cf_api_token' => $hasImageColumns ? $setting->getMaskedCfApiToken() : null,
             ]);
         }
 
         return redirect()->back()->with('success', 'Pengaturan AI RPP berhasil disimpan.');
+    }
+
+    public function testImageSettings(Request $request, ModulAjarImageService $imageService): JsonResponse
+    {
+        if ($request->user()?->role !== 'superadmin') {
+            abort(403, 'Hanya Superadmin yang dapat menguji koneksi gambar AI.');
+        }
+
+        $validated = $request->validate([
+            'cf_account_id' => ['nullable', 'string', 'max:120'],
+            'cf_api_token' => ['nullable', 'string', 'max:500'],
+            'image_model' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $setting = RppAiSetting::query()->first();
+        $accountId = trim((string) ($validated['cf_account_id'] ?? '')) ?: trim((string) ($setting?->cf_account_id ?? ''));
+        $apiToken = trim((string) ($validated['cf_api_token'] ?? '')) ?: trim((string) ($setting?->getDecryptedCfApiToken() ?? ''));
+
+        if ($accountId === '' || $apiToken === '') {
+            return response()->json(['message' => 'Masukkan Account ID dan API Token Cloudflare terlebih dahulu.'], 422);
+        }
+
+        try {
+            $result = $imageService->testConnection(
+                $accountId,
+                $apiToken,
+                $validated['image_model'] ?? null
+            );
+
+            return response()->json([
+                'ok' => true,
+                'message' => "{$result['message']} (Model: {$result['model']})",
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'ok' => false,
+                'message' => $e->getMessage() ?: 'Tes koneksi Cloudflare Workers AI gagal.',
+            ], 502);
+        }
     }
 
     public function testSettings(Request $request): JsonResponse

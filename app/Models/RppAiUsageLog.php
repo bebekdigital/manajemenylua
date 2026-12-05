@@ -11,6 +11,7 @@ class RppAiUsageLog extends Model
         'user_id',
         'usage_date',
         'count',
+        'image_count',
         'last_provider',
     ];
 
@@ -18,6 +19,7 @@ class RppAiUsageLog extends Model
     {
         return [
             'count' => 'integer',
+            'image_count' => 'integer',
         ];
     }
 

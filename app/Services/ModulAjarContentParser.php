@@ -63,6 +63,18 @@ class ModulAjarContentParser
             $line = $lines[$i];
             $nextLine = $i + 1 < $count ? $lines[$i + 1] : '';
 
+            if (preg_match('/^!\[([^\]]*)\]\(([^)\s]+)\)$/', trim($line), $imgMatch)) {
+                $flushText();
+                $blocks[] = [
+                    'type' => 'image',
+                    'alt' => trim($imgMatch[1]),
+                    'src' => trim($imgMatch[2]),
+                ];
+                $i++;
+
+                continue;
+            }
+
             if (str_contains($line, '|') && self::isSeparatorLine($nextLine)) {
                 $flushText();
 

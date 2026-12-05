@@ -8,10 +8,12 @@ use App\Models\RppAiSetting;
 use App\Models\RppLessonPlan;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -114,6 +116,12 @@ class RppTest extends TestCase
             $table->string('fallback_model', 120)->nullable();
             $table->text('fallback_api_key_encrypted')->nullable();
             $table->unsignedSmallInteger('daily_limit_per_user')->default(10);
+            $table->boolean('image_enabled')->default(false);
+            $table->string('image_provider', 40)->default('cloudflare');
+            $table->string('image_model', 120)->default('@cf/black-forest-labs/flux-1-schnell');
+            $table->string('cf_account_id', 120)->nullable();
+            $table->text('cf_api_token_encrypted')->nullable();
+            $table->unsignedSmallInteger('image_daily_limit_per_user')->default(5);
             $table->foreignId('updated_by')->nullable();
             $table->timestamps();
         });
@@ -155,6 +163,7 @@ class RppTest extends TestCase
             $table->foreignId('user_id');
             $table->date('usage_date');
             $table->unsignedSmallInteger('count')->default(0);
+            $table->unsignedSmallInteger('image_count')->default(0);
             $table->string('last_provider', 40)->nullable();
             $table->timestamps();
             $table->unique(['user_id', 'usage_date']);
@@ -581,5 +590,173 @@ class RppTest extends TestCase
         $this->assertStringContainsString('<w:tbl>', $docXml);
         $this->assertStringContainsString('∫', $docXml);
         $this->assertStringContainsString('n+1', $docXml);
+    }
+
+    public function test_cloudflare_ai_image_generation_upload_quota_and_exports(): void
+    {
+        Storage::fake('local');
+
+        $gd = imagecreatetruecolor(320, 200);
+        $bg = imagecolorallocate($gd, 236, 253, 245);
+        $fg = imagecolorallocate($gd, 6, 95, 70);
+        imagefill($gd, 0, 0, $bg);
+        imagefilledrectangle($gd, 40, 40, 280, 160, $fg);
+        ob_start();
+        imagejpeg($gd, null, 85);
+        $fakeJpgBytes = (string) ob_get_clean();
+        imagedestroy($gd);
+
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'candidates' => [[
+                    'content' => [
+                        'parts' => [[
+                            'text' => json_encode([
+                                'capaian_pembelajaran' => 'CP Siklus Air',
+                                'tujuan_pembelajaran' => '1. Menjelaskan tahapan siklus air',
+                                'profil_pelajar' => 'Bernalar Kritis',
+                                'sarana_prasarana' => 'Gambar siklus air',
+                                'pemahaman_bermakna' => 'Air berputar di alam.',
+                                'pertanyaan_pemantik' => 'Dari mana asal hujan?',
+                                'kegiatan_pendahuluan' => 'Salam dan doa.',
+                                'kegiatan_inti' => 'Mengamati gambar siklus air.',
+                                'kegiatan_penutup' => 'Kesimpulan.',
+                                'asesmen' => 'Tes tulis.',
+                                'lkpd_ringkas' => 'Amati gambar berikut.',
+                                'refleksi_guru' => 'Evaluasi diskusi.',
+                                'illustration_prompt' => 'Clean flat vector educational illustration of solar water cycle, no text labels',
+                                'illustration_caption' => 'Ilustrasi Siklus Air di Alam',
+                                'illustration_target' => 'lkpd_ringkas',
+                            ]),
+                        ]],
+                    ],
+                ]],
+            ], 200),
+            'api.cloudflare.com/*' => Http::response([
+                'success' => true,
+                'result' => [
+                    'image' => base64_encode($fakeJpgBytes),
+                ],
+            ], 200),
+        ]);
+
+        // Superadmin configures primary Gemini + Cloudflare image settings
+        $this->actingAs($this->superadmin)
+            ->postJson('/pembelajaran/perangkat/rpp/settings', [
+                'is_enabled' => true,
+                'provider' => 'gemini',
+                'model' => 'gemini-3.5-flash-lite',
+                'api_key' => 'AIzaTestPrimaryKey',
+                'daily_limit_per_user' => 5,
+                'image_enabled' => true,
+                'image_model' => '@cf/black-forest-labs/flux-1-schnell',
+                'cf_account_id' => 'cfacc1234567890abcdef1234567890',
+                'cf_api_token' => 'cf_token_secret_12345',
+                'image_daily_limit_per_user' => 1,
+            ])
+            ->assertOk()
+            ->assertJsonPath('has_image_key', true);
+
+        $setting = RppAiSetting::firstOrFail();
+        $this->assertSame('cf_token_secret_12345', $setting->getDecryptedCfApiToken());
+
+        // Teacher cannot run test-image-ai
+        $this->actingAs($this->teacher)
+            ->postJson('/pembelajaran/perangkat/rpp/test-image-ai', [])
+            ->assertForbidden();
+
+        // Superadmin tests Cloudflare connection
+        $this->actingAs($this->superadmin)
+            ->postJson('/pembelajaran/perangkat/rpp/test-image-ai', [])
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+
+        // 1-click flow step 1: generate text + illustration prompt
+        $genText = $this->actingAs($this->teacher)
+            ->postJson('/pembelajaran/perangkat/rpp/generate', [
+                'unit' => 'SMPIT',
+                'kelas' => '7A',
+                'mapel' => 'IPA',
+                'topik_materi' => 'Siklus Air',
+                'alokasi_waktu' => '2 JP',
+                'include_illustration' => true,
+            ])
+            ->assertOk()
+            ->assertJsonPath('illustration.target', 'lkpd_ringkas')
+            ->assertJsonPath('illustration.caption', 'Ilustrasi Siklus Air di Alam');
+
+        // 1-click flow step 2: generate Cloudflare image from Gemini prompt
+        $genImg = $this->actingAs($this->teacher)
+            ->postJson('/pembelajaran/perangkat/rpp/generate-image', [
+                'prompt' => $genText->json('illustration.prompt'),
+                'caption' => $genText->json('illustration.caption'),
+            ])
+            ->assertOk()
+            ->assertJsonPath('remaining_images_today', 0);
+
+        $aiImageUrl = (string) $genImg->json('url');
+        $this->assertStringStartsWith('/pembelajaran/perangkat/rpp/images/img_', $aiImageUrl);
+
+        // Second AI image attempt hits teacher daily image quota (limit = 1)
+        $this->actingAs($this->teacher)
+            ->postJson('/pembelajaran/perangkat/rpp/generate-image', [
+                'prompt' => 'Second illustration attempt',
+            ])
+            ->assertStatus(429);
+
+        // Authenticated image route serves stored file
+        $this->actingAs($this->teacher)
+            ->get($aiImageUrl)
+            ->assertOk();
+
+        // Manual image upload works without consuming AI quota
+        $uploadResp = $this->actingAs($this->teacher)
+            ->postJson('/pembelajaran/perangkat/rpp/upload-image', [
+                'image' => UploadedFile::fake()->image('diagram.jpg', 400, 300),
+                'caption' => 'Diagram Tambahan',
+            ])
+            ->assertCreated();
+        $uploadedUrl = (string) $uploadResp->json('url');
+
+        // Export PDF and DOCX with embedded images
+        $sectionWithImages = "Amati gambar berikut:\n\n![Ilustrasi Siklus Air]({$aiImageUrl})\n\n![Diagram Tambahan]({$uploadedUrl})";
+
+        $pdfResp = $this->actingAs($this->teacher)
+            ->post('/pembelajaran/perangkat/rpp/pdf', [
+                'unit' => 'SMPIT',
+                'kelas' => '7A',
+                'mapel' => 'IPA',
+                'topik_materi' => 'Siklus Air',
+                'alokasi_waktu' => '2 JP',
+                'lkpd_ringkas' => $sectionWithImages,
+            ]);
+        $pdfResp->assertOk();
+        $this->assertStringContainsString('/Subtype /Image', (string) $pdfResp->getContent());
+
+        $docxResp = $this->actingAs($this->teacher)
+            ->post('/pembelajaran/perangkat/rpp/docx', [
+                'unit' => 'SMPIT',
+                'kelas' => '7A',
+                'mapel' => 'IPA',
+                'topik_materi' => 'Siklus Air',
+                'alokasi_waktu' => '2 JP',
+                'lkpd_ringkas' => $sectionWithImages,
+            ]);
+        $docxResp->assertOk();
+
+        $tmpDocx = tempnam(sys_get_temp_dir(), 'test_img_docx_');
+        file_put_contents($tmpDocx, (string) $docxResp->getContent());
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($tmpDocx) === true);
+        $this->assertNotFalse($zip->getFromName('word/media/image1.jpg'));
+        $this->assertNotFalse($zip->getFromName('word/media/image2.jpg'));
+        $docXml = (string) $zip->getFromName('word/document.xml');
+        $zip->close();
+        @unlink($tmpDocx);
+
+        $dom = new \DOMDocument;
+        $this->assertTrue($dom->loadXML($docXml));
+        $this->assertStringContainsString('<w:drawing>', $docXml);
+        $this->assertStringContainsString('Ilustrasi Siklus Air', $docXml);
     }
 }

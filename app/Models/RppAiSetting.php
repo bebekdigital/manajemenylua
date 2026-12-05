@@ -17,6 +17,12 @@ class RppAiSetting extends Model
         'fallback_model',
         'fallback_api_key_encrypted',
         'daily_limit_per_user',
+        'image_enabled',
+        'image_provider',
+        'image_model',
+        'cf_account_id',
+        'cf_api_token_encrypted',
+        'image_daily_limit_per_user',
         'updated_by',
     ];
 
@@ -25,6 +31,8 @@ class RppAiSetting extends Model
         return [
             'is_enabled' => 'boolean',
             'daily_limit_per_user' => 'integer',
+            'image_enabled' => 'boolean',
+            'image_daily_limit_per_user' => 'integer',
         ];
     }
 
@@ -43,16 +51,24 @@ class RppAiSetting extends Model
         return $this->decryptSecret($this->fallback_api_key_encrypted);
     }
 
+    public function getDecryptedCfApiToken(): ?string
+    {
+        return $this->decryptSecret($this->cf_api_token_encrypted);
+    }
+
     public function setPlainApiKey(?string $plainKey): void
     {
-        $trimmed = trim((string) $plainKey);
-        $this->api_key_encrypted = $trimmed !== '' ? Crypt::encryptString($trimmed) : null;
+        $this->setEncryptedColumn('api_key_encrypted', $plainKey);
     }
 
     public function setPlainFallbackApiKey(?string $plainKey): void
     {
-        $trimmed = trim((string) $plainKey);
-        $this->fallback_api_key_encrypted = $trimmed !== '' ? Crypt::encryptString($trimmed) : null;
+        $this->setEncryptedColumn('fallback_api_key_encrypted', $plainKey);
+    }
+
+    public function setPlainCfApiToken(?string $plainToken): void
+    {
+        $this->setEncryptedColumn('cf_api_token_encrypted', $plainToken);
     }
 
     public function getMaskedApiKey(): ?string
@@ -63,6 +79,17 @@ class RppAiSetting extends Model
     public function getMaskedFallbackApiKey(): ?string
     {
         return $this->maskSecret($this->getDecryptedFallbackApiKey());
+    }
+
+    public function getMaskedCfApiToken(): ?string
+    {
+        return $this->maskSecret($this->getDecryptedCfApiToken());
+    }
+
+    private function setEncryptedColumn(string $column, ?string $plain): void
+    {
+        $trimmed = trim((string) $plain);
+        $this->{$column} = $trimmed !== '' ? Crypt::encryptString($trimmed) : null;
     }
 
     private function decryptSecret(?string $encrypted): ?string

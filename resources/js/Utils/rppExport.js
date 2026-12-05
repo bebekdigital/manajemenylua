@@ -150,6 +150,24 @@ export function buildRppHtmlDocument(plan, activeAcademicYear = null, options = 
         .section-body .katex-display {
             margin: 6px 0;
         }
+        .section-body .modul-image-block {
+            margin: 10px auto;
+            text-align: center;
+            page-break-inside: avoid;
+        }
+        .section-body .modul-image {
+            max-width: 120mm;
+            max-height: 75mm;
+            object-fit: contain;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+        }
+        .section-body .modul-image-caption {
+            margin-top: 4px;
+            font-size: 9.5pt;
+            font-style: italic;
+            color: #475569;
+        }
         table.ttd {
             width: 100%;
             border-collapse: collapse;
@@ -361,13 +379,22 @@ export function openRppPrintWindow(plan, activeAcademicYear = null) {
     };
 
     win.addEventListener('load', () => {
-        if (win.document.fonts && typeof win.document.fonts.ready?.then === 'function') {
-            win.document.fonts.ready.then(() => setTimeout(triggerPrint, 120)).catch(() => triggerPrint());
-        } else {
-            setTimeout(triggerPrint, 250);
-        }
+        const fontWait = (win.document.fonts && typeof win.document.fonts.ready?.then === 'function')
+            ? win.document.fonts.ready.catch(() => {})
+            : Promise.resolve();
+
+        const imgs = Array.from(win.document.images || []);
+        const imgWait = Promise.all(imgs.map((img) => {
+            if (img.complete) return Promise.resolve();
+            return new Promise((resolve) => {
+                img.addEventListener('load', resolve, { once: true });
+                img.addEventListener('error', resolve, { once: true });
+            });
+        }));
+
+        Promise.all([fontWait, imgWait]).then(() => setTimeout(triggerPrint, 120));
     });
 
-    setTimeout(triggerPrint, 900);
+    setTimeout(triggerPrint, 1800);
     return true;
 }
