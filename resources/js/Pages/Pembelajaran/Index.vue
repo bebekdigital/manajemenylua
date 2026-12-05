@@ -545,6 +545,13 @@ const refinePresets = computed(() => {
     return list;
 });
 const refineStatusText = ref('');
+const refineChipsRef = ref(null);
+
+function scrollRefineChips(direction) {
+    const el = refineChipsRef.value;
+    if (!el) return;
+    el.scrollBy({ left: direction * 240, behavior: 'smooth' });
+}
 
 async function submitRefineInstruction() {
     refineError.value = '';
@@ -1546,48 +1553,78 @@ onUnmounted(() => {
                                 </span>
                             </div>
 
-                            <div class="flex flex-wrap items-center gap-1.5">
+                            <div class="flex items-center gap-1.5">
                                 <button
-                                    v-for="preset in refinePresets"
-                                    :key="preset"
                                     type="button"
-                                    @click="refineInstruction = preset"
-                                    class="px-2.5 py-1 rounded-full bg-white hover:bg-emerald-100 border border-emerald-200 text-[11px] font-semibold text-emerald-900 cursor-pointer transition-colors"
+                                    @click="scrollRefineChips(-1)"
+                                    class="hidden sm:inline-flex items-center justify-center w-6 h-6 rounded-full bg-white hover:bg-emerald-100 border border-emerald-200 text-emerald-800 shrink-0 cursor-pointer transition-colors"
+                                    title="Geser rekomendasi ke kiri"
                                 >
-                                    + {{ preset }}
+                                    <span class="material-symbols-outlined text-[15px] leading-none">chevron_left</span>
+                                </button>
+
+                                <div
+                                    ref="refineChipsRef"
+                                    class="flex-1 flex items-center gap-1.5 overflow-x-auto refine-chips-scroll py-0.5"
+                                >
+                                    <button
+                                        v-for="preset in refinePresets"
+                                        :key="preset"
+                                        type="button"
+                                        @click="refineInstruction = preset"
+                                        class="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full bg-white hover:bg-emerald-100 border border-emerald-200 text-[11px] font-semibold text-emerald-900 cursor-pointer transition-colors"
+                                    >
+                                        + {{ preset }}
+                                    </button>
+                                </div>
+
+                                <button
+                                    type="button"
+                                    @click="scrollRefineChips(1)"
+                                    class="hidden sm:inline-flex items-center justify-center w-6 h-6 rounded-full bg-white hover:bg-emerald-100 border border-emerald-200 text-emerald-800 shrink-0 cursor-pointer transition-colors"
+                                    title="Geser rekomendasi ke kanan"
+                                >
+                                    <span class="material-symbols-outlined text-[15px] leading-none">chevron_right</span>
                                 </button>
                             </div>
 
-                            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                                <select
-                                    v-model="refineTargetSection"
-                                    class="sm:w-52 px-3 py-2.5 rounded-xl border border-emerald-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-700"
-                                >
-                                    <option v-for="opt in refineTargetOptions" :key="opt.value" :value="opt.value">
-                                        {{ opt.label }}
-                                    </option>
-                                </select>
-
-                                <input
+                            <div class="space-y-2">
+                                <textarea
                                     v-model="refineInstruction"
-                                    type="text"
+                                    rows="3"
                                     :disabled="isRefining"
-                                    @keydown.enter.prevent="submitRefineInstruction"
-                                    placeholder="Ketik perintah lanjutan ke AI (misal: Tambahkan 5 soal HOTS di LKPD atau perinci langkah diskusi)..."
-                                    class="flex-1 px-3.5 py-2.5 rounded-xl border border-emerald-300 bg-white text-xs sm:text-[13px] font-medium text-slate-800 focus:outline-none focus:border-emerald-700"
-                                />
+                                    @keydown.enter.exact.prevent="submitRefineInstruction"
+                                    placeholder="Ketik perintah lanjutan ke AI dengan leluasa (misal: Tambahkan 5 soal HOTS di LKPD, perinci langkah diskusi kelompok, atau buatkan ilustrasi organ pernapasan manusia)..."
+                                    class="w-full min-h-[82px] px-3.5 py-2.5 rounded-xl border border-emerald-300 bg-white text-xs sm:text-[13px] font-medium text-slate-800 leading-relaxed resize-y focus:outline-none focus:border-emerald-700"
+                                ></textarea>
 
-                                <button
-                                    type="button"
-                                    :disabled="isRefining"
-                                    @click="submitRefineInstruction"
-                                    class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 disabled:opacity-60 text-xs font-bold text-yellow-200 cursor-pointer shrink-0 transition-colors"
-                                >
-                                    <span class="material-symbols-outlined text-[16px]" :class="isRefining ? 'animate-spin' : ''">
-                                        {{ isRefining ? 'sync' : 'send' }}
-                                    </span>
-                                    <span>{{ isRefining ? 'Memproses...' : 'Perbaiki dengan AI' }}</span>
-                                </button>
+                                <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+                                    <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+                                        <select
+                                            v-model="refineTargetSection"
+                                            class="sm:w-56 px-3 py-2 rounded-xl border border-emerald-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-700"
+                                        >
+                                            <option v-for="opt in refineTargetOptions" :key="opt.value" :value="opt.value">
+                                                {{ opt.label }}
+                                            </option>
+                                        </select>
+                                        <span class="hidden md:inline text-[11px] text-emerald-800/75">
+                                            Tekan <kbd class="px-1.5 py-0.5 rounded bg-white border border-emerald-200 font-semibold text-[10px]">Enter</kbd> untuk kirim, <kbd class="px-1.5 py-0.5 rounded bg-white border border-emerald-200 font-semibold text-[10px]">Shift+Enter</kbd> baris baru
+                                        </span>
+                                    </div>
+
+                                    <button
+                                        type="button"
+                                        :disabled="isRefining"
+                                        @click="submitRefineInstruction"
+                                        class="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 disabled:opacity-60 text-xs font-bold text-yellow-200 cursor-pointer shrink-0 transition-colors"
+                                    >
+                                        <span class="material-symbols-outlined text-[16px]" :class="isRefining ? 'animate-spin' : ''">
+                                            {{ isRefining ? 'sync' : 'send' }}
+                                        </span>
+                                        <span>{{ isRefining ? 'Memproses...' : 'Perbaiki dengan AI' }}</span>
+                                    </button>
+                                </div>
                             </div>
 
                             <p v-if="refineError" class="text-xs font-semibold text-rose-700">
@@ -2693,5 +2730,12 @@ onUnmounted(() => {
     font-size: 11px;
     font-style: italic;
     color: #475569;
+}
+.refine-chips-scroll {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+.refine-chips-scroll::-webkit-scrollbar {
+    display: none;
 }
 </style>
