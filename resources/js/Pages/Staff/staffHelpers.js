@@ -328,6 +328,18 @@ export const EMPLOYEE_SKILL_GROUPS = [
         ],
     },
     {
+        group: 'Manajerial & Kepemimpinan',
+        items: [
+            'Kepemimpinan',
+            'Manajemen Tim',
+            'Perencanaan & Evaluasi Program',
+            'Problem Solving',
+            'Coaching & Mentoring',
+            'Manajemen Proyek',
+            'Manajemen Risiko',
+        ],
+    },
+    {
         group: 'Lainnya',
         items: ['Lainnya'],
     },

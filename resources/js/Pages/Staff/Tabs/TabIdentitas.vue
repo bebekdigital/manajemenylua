@@ -227,6 +227,7 @@ function removeSelectedSkill(index) {
 
 function handleSkillOutsideClick(event) {
     if (!skillDropdownOpen.value) return;
+    if (event?.target?.closest?.('.mobile-skill-sheet')) return;
     if (skillDropdownRef.value && !skillDropdownRef.value.contains(event.target)) {
         skillDropdownOpen.value = false;
     }
@@ -722,11 +723,11 @@ watch(
                         </span>
                     </button>
 
-                    <!-- Dropdown Menu Terkelompok -->
+                    <!-- Dropdown Menu Terkelompok (Desktop) -->
                     <div
                         v-if="skillDropdownOpen"
                         @keydown.esc="skillDropdownOpen = false"
-                        class="absolute left-0 right-0 mt-1.5 z-30 bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden"
+                        class="hidden sm:block absolute left-0 right-0 mt-1.5 z-30 bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden"
                     >
                         <div class="p-2.5 border-b border-slate-100 bg-slate-50/80">
                             <div class="relative">
@@ -734,7 +735,7 @@ watch(
                                 <input
                                     v-model="skillSearchQuery"
                                     type="text"
-                                    placeholder="Cari skill (mis. AI, Musik, Ice Breaking, Driver, Lainnya)..."
+                                    placeholder="Cari skill (mis. AI, Musik, Manajerial, Driver, Lainnya)..."
                                     class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-[13px] text-slate-800 focus:outline-none focus:border-emerald-700"
                                 />
                             </div>
@@ -787,6 +788,104 @@ watch(
                             </button>
                         </div>
                     </div>
+
+                    <!-- Bottom Sheet Pemilih Skill (Mobile) -->
+                    <Teleport to="body">
+                        <div
+                            v-if="skillDropdownOpen"
+                            class="mobile-skill-sheet fixed inset-0 z-[110] sm:hidden flex items-end justify-center bg-slate-900/50 backdrop-blur-xs"
+                            @click.self="skillDropdownOpen = false"
+                            @keydown.esc="skillDropdownOpen = false"
+                        >
+                            <div class="w-full bg-white rounded-t-3xl max-h-[85vh] flex flex-col shadow-2xl border-t border-slate-200 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                                <div class="w-12 h-1.5 bg-slate-200 rounded-full mx-auto my-3 shrink-0"></div>
+
+                                <div class="px-5 pb-3 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0">
+                                    <div>
+                                        <h3 class="text-base font-extrabold text-slate-900">Pilih Skill / Keahlian</h3>
+                                        <p class="text-xs text-slate-500 mt-0.5">
+                                            {{ selectedSkills.length > 0 ? `${selectedSkills.length} keahlian dipilih` : 'Bisa pilih lebih dari satu keahlian' }}
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        @click="skillDropdownOpen = false"
+                                        class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center cursor-pointer"
+                                        title="Tutup"
+                                    >
+                                        <span class="material-symbols-outlined text-[20px]">close</span>
+                                    </button>
+                                </div>
+
+                                <div class="px-4 py-3 border-b border-slate-100 shrink-0">
+                                    <div class="relative">
+                                        <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-[18px] text-slate-400">search</span>
+                                        <input
+                                            v-model="skillSearchQuery"
+                                            type="text"
+                                            placeholder="Cari skill (AI, Musik, Manajerial, Driver)..."
+                                            class="w-full pl-10 pr-9 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-emerald-700"
+                                        />
+                                        <button
+                                            v-if="skillSearchQuery"
+                                            type="button"
+                                            @click="skillSearchQuery = ''"
+                                            class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+                                        >
+                                            <span class="material-symbols-outlined text-[16px]">close</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="flex-1 overflow-y-auto px-4 py-3 space-y-3.5">
+                                    <div v-for="grp in filteredSkillGroups" :key="`m-${grp.group}`" class="space-y-1.5">
+                                        <div class="px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-emerald-800 bg-emerald-50 rounded-lg">
+                                            {{ grp.group }}
+                                        </div>
+                                        <div class="space-y-1.5">
+                                            <button
+                                                v-for="item in grp.items"
+                                                :key="`m-${grp.group}-${item}`"
+                                                type="button"
+                                                @click="togglePresetSkill(item, grp.group)"
+                                                class="w-full px-3.5 py-2.5 rounded-xl text-left text-[13px] font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                                                :class="isSkillSelected(item)
+                                                    ? 'bg-emerald-900 text-yellow-200'
+                                                    : 'bg-white hover:bg-slate-50 text-slate-800 border border-slate-200/80'"
+                                            >
+                                                <span>{{ item }}</span>
+                                                <span class="material-symbols-outlined text-[18px] shrink-0">
+                                                    {{ isSkillSelected(item) ? 'check_circle' : 'add_circle_outline' }}
+                                                </span>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <p v-if="filteredSkillGroups.length === 0" class="py-6 text-center text-xs text-slate-500">
+                                        Tidak ada pilihan skill cocok. Tap <strong>Tambah Lainnya</strong> di bawah untuk mengisi manual.
+                                    </p>
+                                </div>
+
+                                <div class="px-4 pt-3 pb-1 border-t border-slate-100 bg-white flex items-center justify-between gap-2.5 shrink-0">
+                                    <button
+                                        type="button"
+                                        @click="addLainnyaSkill()"
+                                        class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-emerald-50 border border-slate-200 text-xs font-bold text-emerald-900 cursor-pointer"
+                                    >
+                                        <span class="material-symbols-outlined text-[16px]">add</span>
+                                        <span>Tambah Lainnya</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="skillDropdownOpen = false"
+                                        class="flex-1 py-2.5 rounded-xl bg-emerald-900 text-yellow-200 text-xs font-bold cursor-pointer text-center"
+                                    >
+                                        Selesai ({{ selectedSkills.length }})
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </Teleport>
                 </div>
 
                 <!-- Daftar Skill Terpilih + Input Rincian Langsung -->
