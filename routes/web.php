@@ -167,10 +167,17 @@ Route::middleware('auth')->group(function () {
 
     // Data Pegawai
     Route::get('/staff', [EmployeeController::class, 'index'])->name('staff.index');
+    Route::get('/staff/create', [EmployeeController::class, 'create'])->name('staff.create');
+    Route::post('/staff', [EmployeeController::class, 'store'])->name('staff.store');
+    Route::get('/staff/inline-edit', [EmployeeController::class, 'inlineEdit'])->name('staff.inline-edit');
+    Route::post('/staff/inline-update', [EmployeeController::class, 'inlineUpdate'])->name('staff.inline-update');
+    Route::post('/staff/upload-photos', [EmployeeController::class, 'uploadPhotos'])->name('staff.upload-photos');
+    Route::get('/staff/photo/{filename}', [EmployeeController::class, 'showPhoto'])->name('staff.photo');
     Route::get('/staff/template', [EmployeeController::class, 'downloadTemplate'])->name('staff.template');
     Route::post('/staff/import', [EmployeeController::class, 'import'])->name('staff.import');
     Route::get('/staff/{id}', [EmployeeController::class, 'show'])->name('staff.show');
     Route::match(['put', 'post'], '/staff/{id}', [EmployeeController::class, 'update'])->name('staff.update');
+    Route::delete('/staff/{id}', [EmployeeController::class, 'destroy'])->name('staff.destroy');
 
     // Riwayat Sub-Resource Pegawai (Dedicated Lightweight Endpoints)
     Route::post('/staff/{id}/positions', [EmployeeController::class, 'storePosition'])->name('staff.positions.store');

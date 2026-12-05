@@ -6,16 +6,20 @@ use App\Models\AcademicYear;
 use App\Models\Department;
 use App\Models\Employee;
 use App\Models\EmployeePosition;
+use App\Models\EmployeeRecord;
 use App\Models\RolePermission;
 use App\Models\SchoolUnit;
 use App\Services\EmployeeImportService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -137,6 +141,7 @@ class EmployeeController extends Controller
             'gelar_depan' => $employee->gelar_depan,
             'gelar_belakang' => $employee->gelar_belakang,
             'nama_lengkap_gelar' => $employee->nama,
+            'foto' => $this->resolvePhotoUrl($employee->foto),
             'jk' => $employee->jk,
             'ttl' => $employee->ttl,
             'tempat_lahir' => $employee->tempat_lahir,
@@ -1165,9 +1170,648 @@ class EmployeeController extends Controller
         ])->deleteFileAfterSend(true);
     }
 
+    /**
+     * Show the form for creating a new employee manually.
+     */
+    public function create(): Response
+    {
+        $user = auth()->user();
+        if (! RolePermission::canAccess($user, 'employee_directory', 'create') || RolePermission::getEmployeeDataScope($user) === RolePermission::SCOPE_SELF) {
+            abort(403, 'Akses ditolak: Role Anda tidak memiliki izin untuk menambah data pegawai.');
+        }
+
+        return Inertia::render('Staff/Create', [
+            'availableUnits' => $this->getAvailableUnits(),
+            'schoolUnits' => $this->getSchoolUnits(),
+            'departments' => $this->getDepartments(),
+        ]);
+    }
+
+    /**
+     * Store a newly created employee in storage.
+     */
+    public function store(Request $request): RedirectResponse
+    {
+        $user = auth()->user();
+        if (! RolePermission::canAccess($user, 'employee_directory', 'create') || RolePermission::getEmployeeDataScope($user) === RolePermission::SCOPE_SELF) {
+            abort(403, 'Akses ditolak: Role Anda tidak memiliki izin untuk menambah data pegawai.');
+        }
+
+        $validated = $request->validate([
+            'nama' => ['required', 'string', 'max:255'],
+            'gelar_depan' => ['nullable', 'string', 'max:50'],
+            'gelar_belakang' => ['nullable', 'string', 'max:50'],
+            'nipy' => ['nullable', 'string', 'max:50'],
+            'nik' => ['required', 'string', 'max:50', Rule::unique('employees', 'nik')],
+            'jk' => ['required', 'in:L,P'],
+            'tempat_lahir' => ['required', 'string', 'max:100'],
+            'tanggal_lahir' => ['required', 'date'],
+            'no_wa' => ['required', 'string', 'max:50'],
+            'email' => ['required', 'email', 'max:100'],
+            'kepemilikan_bpjs' => ['required', 'in:Ya,Tidak'],
+            'penanggung_bpjs' => ['required', 'string', 'max:100'],
+            'skill' => ['nullable', 'string', 'max:2000'],
+
+            'jalan_domisili' => ['nullable', 'string', 'max:255'],
+            'rt_rw_domisili' => ['nullable', 'string', 'max:50'],
+            'dusun_domisili' => ['nullable', 'string', 'max:100'],
+            'desa_domisili' => ['nullable', 'string', 'max:100'],
+            'kecamatan_domisili' => ['nullable', 'string', 'max:100'],
+            'kab_domisili' => ['nullable', 'string', 'max:100'],
+            'provinsi_domisili' => ['nullable', 'string', 'max:100'],
+
+            'jalan_tinggal' => ['nullable', 'string', 'max:255'],
+            'rt_rw_tinggal' => ['nullable', 'string', 'max:50'],
+            'dusun_tinggal' => ['nullable', 'string', 'max:100'],
+            'desa_tinggal' => ['nullable', 'string', 'max:100'],
+            'kecamatan_tinggal' => ['nullable', 'string', 'max:100'],
+            'kabupaten_tinggal' => ['nullable', 'string', 'max:100'],
+            'provinsi_tinggal' => ['nullable', 'string', 'max:100'],
+            'status_rumah' => ['nullable', 'string', 'max:50'],
+
+            'status_pernikahan' => ['nullable', 'string', 'max:50'],
+            'nama_suami_istri' => ['nullable', 'string', 'max:255'],
+            'ttl_suami_istri' => ['nullable', 'string', 'max:100'],
+            'pekerjaan_suami_istri' => ['nullable', 'string', 'max:100'],
+            'tanggal_menikah' => ['nullable', 'date'],
+            'jumlah_anak' => ['nullable', 'integer', 'min:0'],
+            'nama_ibu' => ['nullable', 'string', 'max:255'],
+            'nama_ayah' => ['nullable', 'string', 'max:255'],
+            'alamat_orangtua' => ['nullable', 'string', 'max:255'],
+            'kontak_darurat' => ['nullable', 'string', 'max:50'],
+            'hubungan_kontak_darurat' => ['nullable', 'string', 'max:100'],
+
+            'tmt_pengangkatan' => ['nullable', 'date'],
+            'tst_pengangkatan' => ['nullable', 'date'],
+            'keaktifan_dapodik' => ['nullable', 'string', 'max:50'],
+            'unit_keaktifan_dapodik' => ['nullable', 'string', 'max:100'],
+            'status_keaktifan' => ['nullable', 'string', 'max:50'],
+            'keterangan_tidak_aktif' => ['nullable', 'string', 'max:255'],
+
+            'jenjang_kepegawaian' => ['nullable', 'string', 'max:50'],
+            'tmt_kenaikan_jenjang' => ['nullable', 'date'],
+            'unit_kerja' => ['nullable', 'string', 'max:100'],
+            'jabatan' => ['nullable', 'string', 'max:100'],
+            'jenis_kepegawaian' => ['nullable', 'string', 'max:100'],
+            'tmt_jabatan' => ['nullable', 'date'],
+        ], [
+            'nama.required' => 'Nama lengkap pegawai wajib diisi.',
+            'nik.required' => 'NIK pegawai wajib diisi.',
+            'nik.unique' => 'NIK sudah terdaftar untuk pegawai lain.',
+            'jk.required' => 'Jenis kelamin wajib dipilih.',
+            'tempat_lahir.required' => 'Tempat lahir wajib diisi.',
+            'tanggal_lahir.required' => 'Tanggal lahir wajib diisi.',
+            'no_wa.required' => 'Nomor WhatsApp wajib diisi.',
+            'email.required' => 'Email wajib diisi.',
+            'email.email' => 'Format email tidak valid.',
+            'kepemilikan_bpjs.required' => 'Kepemilikan BPJS wajib dipilih.',
+            'penanggung_bpjs.required' => 'Penanggung BPJS wajib diisi.',
+        ]);
+
+        $employee = DB::transaction(function () use ($validated) {
+            $employee = Employee::create([
+                'nama' => $validated['nama'],
+                'gelar_depan' => $validated['gelar_depan'] ?? null,
+                'gelar_belakang' => $validated['gelar_belakang'] ?? null,
+                'nipy' => $validated['nipy'] ?? null,
+                'nik' => $validated['nik'],
+                'jk' => $validated['jk'],
+                'tempat_lahir' => $validated['tempat_lahir'],
+                'tanggal_lahir' => $validated['tanggal_lahir'],
+                'no_wa' => $validated['no_wa'],
+                'email' => $validated['email'],
+                'kepemilikan_bpjs' => $validated['kepemilikan_bpjs'],
+                'penanggung_bpjs' => $validated['penanggung_bpjs'],
+                'skill' => $validated['skill'] ?? null,
+                'jalan_domisili' => $validated['jalan_domisili'] ?? null,
+                'rt_rw_domisili' => $validated['rt_rw_domisili'] ?? null,
+                'dusun_domisili' => $validated['dusun_domisili'] ?? null,
+                'desa_domisili' => $validated['desa_domisili'] ?? null,
+                'kecamatan_domisili' => $validated['kecamatan_domisili'] ?? null,
+                'kab_domisili' => $validated['kab_domisili'] ?? null,
+                'provinsi_domisili' => $validated['provinsi_domisili'] ?? null,
+                'jalan_tinggal' => $validated['jalan_tinggal'] ?? null,
+                'rt_rw_tinggal' => $validated['rt_rw_tinggal'] ?? null,
+                'dusun_tinggal' => $validated['dusun_tinggal'] ?? null,
+                'desa_tinggal' => $validated['desa_tinggal'] ?? null,
+                'kecamatan_tinggal' => $validated['kecamatan_tinggal'] ?? null,
+                'kabupaten_tinggal' => $validated['kabupaten_tinggal'] ?? null,
+                'provinsi_tinggal' => $validated['provinsi_tinggal'] ?? null,
+                'status_rumah' => $validated['status_rumah'] ?? null,
+                'status_pernikahan' => $validated['status_pernikahan'] ?? null,
+                'nama_suami_istri' => $validated['nama_suami_istri'] ?? null,
+                'ttl_suami_istri' => $validated['ttl_suami_istri'] ?? null,
+                'pekerjaan_suami_istri' => $validated['pekerjaan_suami_istri'] ?? null,
+                'tanggal_menikah' => $validated['tanggal_menikah'] ?? null,
+                'jumlah_anak' => $validated['jumlah_anak'] ?? null,
+                'nama_ibu' => $validated['nama_ibu'] ?? null,
+                'nama_ayah' => $validated['nama_ayah'] ?? null,
+                'alamat_orangtua' => $validated['alamat_orangtua'] ?? null,
+                'kontak_darurat' => $validated['kontak_darurat'] ?? null,
+                'hubungan_kontak_darurat' => $validated['hubungan_kontak_darurat'] ?? null,
+                'tmt_pengangkatan' => $validated['tmt_pengangkatan'] ?? null,
+                'tst_pengangkatan' => $validated['tst_pengangkatan'] ?? null,
+                'keaktifan_dapodik' => $validated['keaktifan_dapodik'] ?? null,
+                'unit_keaktifan_dapodik' => $validated['unit_keaktifan_dapodik'] ?? null,
+                'status_keaktifan' => $validated['status_keaktifan'] ?? 'Aktif',
+                'keterangan_tidak_aktif' => $validated['keterangan_tidak_aktif'] ?? null,
+            ]);
+
+            if (! empty($validated['jenjang_kepegawaian'])) {
+                EmployeeRecord::create([
+                    'employee_id' => $employee->id,
+                    'jenjang_kepegawaian' => $validated['jenjang_kepegawaian'],
+                    'tmt_kenaikan_jenjang' => $validated['tmt_kenaikan_jenjang'] ?? $validated['tmt_pengangkatan'] ?? now()->toDateString(),
+                ]);
+            }
+
+            if (! empty($validated['unit_kerja']) || ! empty($validated['jabatan'])) {
+                EmployeePosition::create([
+                    'employee_id' => $employee->id,
+                    'unit_kerja' => $validated['unit_kerja'] ?? null,
+                    'jabatan' => $validated['jabatan'] ?? null,
+                    'jenis_kepegawaian' => $validated['jenis_kepegawaian'] ?? null,
+                    'tmt_jabatan' => $validated['tmt_jabatan'] ?? $validated['tmt_pengangkatan'] ?? now()->toDateString(),
+                ]);
+            }
+
+            return $employee;
+        });
+
+        $this->forgetEmployeeSwitcherCaches($user);
+
+        return redirect()
+            ->route('staff.show', ['id' => $employee->id])
+            ->with('success', "Data pegawai '{$employee->nama}' berhasil ditambahkan.");
+    }
+
+    /**
+     * Show the bulk inline editing spreadsheet page for employees.
+     */
+    public function inlineEdit(): Response
+    {
+        $user = auth()->user();
+        if (! RolePermission::canAccess($user, 'employee_directory', 'update')) {
+            abort(403, 'Akses ditolak: Role Anda tidak memiliki izin untuk mengubah data pegawai secara massal.');
+        }
+
+        $dataScope = RolePermission::getEmployeeDataScope($user);
+        $myEmployee = $dataScope !== RolePermission::SCOPE_ALL ? $user?->employeeProfile() : null;
+        $userUnits = $dataScope === RolePermission::SCOPE_UNIT ? ($user?->employeeUnits() ?? []) : [];
+
+        $employeeCollection = Employee::with(['records', 'positions'])
+            ->orderBy('nama')
+            ->get();
+
+        if ($user && $dataScope !== RolePermission::SCOPE_ALL) {
+            $employeeCollection = $employeeCollection
+                ->filter(fn (Employee $emp): bool => RolePermission::canAccessEmployee($user, $emp, $dataScope, $myEmployee, $userUnits))
+                ->values();
+        }
+
+        $employees = $employeeCollection->map(function (Employee $emp): array {
+            $latestPos = $emp->positions->sortByDesc('tmt_jabatan')->first();
+            $latestRec = $emp->records->sortByDesc('tmt_kenaikan_jenjang')->first();
+
+            return [
+                'id' => $emp->id,
+                'nipy' => $emp->nipy,
+                'nama' => $emp->nama,
+                'gelar_depan' => $emp->gelar_depan,
+                'gelar_belakang' => $emp->gelar_belakang,
+                'nik' => $emp->nik,
+                'jk' => $emp->jk,
+                'tempat_lahir' => $emp->tempat_lahir,
+                'tanggal_lahir' => $emp->tanggal_lahir?->format('Y-m-d'),
+                'no_wa' => $emp->no_wa,
+                'email' => $emp->email,
+                'kepemilikan_bpjs' => $emp->kepemilikan_bpjs,
+                'penanggung_bpjs' => $emp->penanggung_bpjs,
+                'skill' => $emp->skill,
+                'status_keaktifan' => $emp->status_keaktifan ?: 'Aktif',
+                'keterangan_tidak_aktif' => $emp->keterangan_tidak_aktif,
+                'keaktifan_dapodik' => $emp->keaktifan_dapodik,
+                'unit_keaktifan_dapodik' => $emp->unit_keaktifan_dapodik,
+                'tmt_pengangkatan' => $emp->tmt_pengangkatan?->format('Y-m-d'),
+                'tst_pengangkatan' => $emp->tst_pengangkatan?->format('Y-m-d'),
+                'unit_kerja' => $latestPos?->unit_kerja,
+                'jabatan' => $latestPos?->jabatan,
+                'jenjang_kepegawaian' => $latestRec?->jenjang_kepegawaian,
+            ];
+        })->values()->all();
+
+        return Inertia::render('Staff/InlineEdit', [
+            'employees' => $employees,
+            'availableUnits' => $this->getAvailableUnits(),
+            'schoolUnits' => $this->getSchoolUnits(),
+            'departments' => $this->getDepartments(),
+        ]);
+    }
+
+    /**
+     * Process batch updates from bulk inline employee editing.
+     */
+    public function inlineUpdate(Request $request): RedirectResponse
+    {
+        $user = auth()->user();
+        if (! RolePermission::canAccess($user, 'employee_directory', 'update')) {
+            abort(403, 'Akses ditolak: Role Anda tidak memiliki izin untuk mengubah data pegawai secara massal.');
+        }
+
+        $validated = $request->validate([
+            'employees' => ['required', 'array', 'min:1'],
+            'employees.*.id' => ['required', 'integer', 'exists:employees,id'],
+            'employees.*.nipy' => ['nullable', 'string', 'max:50'],
+            'employees.*.nama' => ['required', 'string', 'max:255'],
+            'employees.*.gelar_depan' => ['nullable', 'string', 'max:50'],
+            'employees.*.gelar_belakang' => ['nullable', 'string', 'max:50'],
+            'employees.*.nik' => ['nullable', 'string', 'max:50'],
+            'employees.*.jk' => ['nullable', 'in:L,P'],
+            'employees.*.tempat_lahir' => ['nullable', 'string', 'max:100'],
+            'employees.*.tanggal_lahir' => ['nullable', 'date'],
+            'employees.*.no_wa' => ['nullable', 'string', 'max:50'],
+            'employees.*.email' => ['nullable', 'email', 'max:100'],
+            'employees.*.kepemilikan_bpjs' => ['nullable', 'string', 'max:50'],
+            'employees.*.penanggung_bpjs' => ['nullable', 'string', 'max:100'],
+            'employees.*.skill' => ['nullable', 'string', 'max:2000'],
+            'employees.*.status_keaktifan' => ['nullable', 'string', 'max:50'],
+            'employees.*.keterangan_tidak_aktif' => ['nullable', 'string', 'max:255'],
+            'employees.*.keaktifan_dapodik' => ['nullable', 'string', 'max:50'],
+            'employees.*.unit_keaktifan_dapodik' => ['nullable', 'string', 'max:100'],
+            'employees.*.tmt_pengangkatan' => ['nullable', 'date'],
+            'employees.*.tst_pengangkatan' => ['nullable', 'date'],
+        ]);
+
+        $dataScope = RolePermission::getEmployeeDataScope($user);
+        $myEmployee = $dataScope !== RolePermission::SCOPE_ALL ? $user?->employeeProfile() : null;
+        $userUnits = $dataScope === RolePermission::SCOPE_UNIT ? ($user?->employeeUnits() ?? []) : [];
+
+        $updatedCount = 0;
+
+        DB::transaction(function () use ($validated, $user, $dataScope, $myEmployee, $userUnits, &$updatedCount) {
+            foreach ($validated['employees'] as $item) {
+                $employee = Employee::with('positions')->find($item['id']);
+                if (! $employee) {
+                    continue;
+                }
+
+                if ($user && $dataScope !== RolePermission::SCOPE_ALL && ! RolePermission::canAccessEmployee($user, $employee, $dataScope, $myEmployee, $userUnits)) {
+                    continue;
+                }
+
+                $previousIdentity = $employee->snapshotUserLinkIdentity();
+                $nik = trim((string) ($item['nik'] ?? ''));
+
+                if ($nik !== '' && $nik !== (string) $employee->nik && Employee::where('nik', $nik)->where('id', '!=', $employee->id)->exists()) {
+                    throw ValidationException::withMessages([
+                        'employees' => "NIK '{$nik}' untuk {$item['nama']} sudah dipakai oleh pegawai lain.",
+                    ]);
+                }
+
+                $employee->update([
+                    'nipy' => $item['nipy'] ?? null,
+                    'nama' => $item['nama'],
+                    'gelar_depan' => $item['gelar_depan'] ?? null,
+                    'gelar_belakang' => $item['gelar_belakang'] ?? null,
+                    'nik' => $nik !== '' ? $nik : $employee->nik,
+                    'jk' => $item['jk'] ?? $employee->jk,
+                    'tempat_lahir' => $item['tempat_lahir'] ?? null,
+                    'tanggal_lahir' => $item['tanggal_lahir'] ?? null,
+                    'no_wa' => $item['no_wa'] ?? null,
+                    'email' => $item['email'] ?? null,
+                    'kepemilikan_bpjs' => $item['kepemilikan_bpjs'] ?? null,
+                    'penanggung_bpjs' => $item['penanggung_bpjs'] ?? null,
+                    'skill' => $item['skill'] ?? null,
+                    'status_keaktifan' => $item['status_keaktifan'] ?: 'Aktif',
+                    'keterangan_tidak_aktif' => $item['keterangan_tidak_aktif'] ?? null,
+                    'keaktifan_dapodik' => $item['keaktifan_dapodik'] ?? null,
+                    'unit_keaktifan_dapodik' => $item['unit_keaktifan_dapodik'] ?? null,
+                    'tmt_pengangkatan' => $item['tmt_pengangkatan'] ?? null,
+                    'tst_pengangkatan' => $item['tst_pengangkatan'] ?? null,
+                ]);
+
+                $employee->syncLinkedUsers($previousIdentity);
+                $updatedCount++;
+            }
+        });
+
+        $this->forgetEmployeeSwitcherCaches($user);
+
+        return back()->with('success', "{$updatedCount} data pegawai berhasil diperbarui.");
+    }
+
+    /**
+     * Batch upload employee photos matched by NIK (ZIP or multiple image files).
+     */
+    public function uploadPhotos(Request $request): RedirectResponse
+    {
+        $user = auth()->user();
+        if (! RolePermission::canAccess($user, 'employee_directory', 'update') && ! RolePermission::canAccess($user, 'employee_directory', 'create')) {
+            abort(403, 'Akses ditolak: Role Anda tidak memiliki izin untuk mengunggah foto pegawai.');
+        }
+
+        if ($request->hasFile('zip')) {
+            return $this->handlePhotoZipUpload($request);
+        }
+
+        $request->validate([
+            'photos' => ['required', 'array', 'min:1'],
+            'photos.*' => ['required', 'image', 'mimes:jpeg,png,jpg,webp', 'max:5120'],
+        ], [
+            'photos.required' => 'Pilih minimal 1 file foto.',
+            'photos.*.image' => 'File harus berupa gambar.',
+            'photos.*.mimes' => 'Format foto harus jpeg, png, jpg, atau webp.',
+            'photos.*.max' => 'Ukuran foto maksimal 5MB per file.',
+        ]);
+
+        [$matched, $unmatched, $total] = $this->processEmployeePhotoFiles($request->file('photos'));
+
+        return $this->buildPhotoUploadResponse($matched, $total, $unmatched);
+    }
+
+    /**
+     * Serve stored employee photo safely for authenticated users.
+     */
+    public function showPhoto(string $filename): BinaryFileResponse|HttpResponse
+    {
+        $safe = basename($filename);
+        if (! preg_match('/^[a-zA-Z0-9_.-]+\.(?:jpe?g|png|webp)$/', $safe)) {
+            abort(404, 'Foto pegawai tidak ditemukan.');
+        }
+
+        $path = 'employee-photos/'.$safe;
+        if (! Storage::disk('local')->exists($path)) {
+            abort(404, 'Foto pegawai tidak ditemukan.');
+        }
+
+        return response()->file(Storage::disk('local')->path($path), [
+            'Cache-Control' => 'public, max-age=86400',
+        ]);
+    }
+
+    /**
+     * Permanently delete an employee record and associated local files.
+     */
+    public function destroy(string $id): RedirectResponse
+    {
+        $employee = $this->authorizeEmployeeAction($id, 'employee_detail_history', 'delete');
+        $employee->load(['documents', 'permits']);
+
+        $nama = $employee->nama;
+        $filesToDelete = [];
+
+        if ($employee->foto) {
+            $filesToDelete[] = $employee->foto;
+        }
+        foreach ($employee->documents as $doc) {
+            if ($doc->file_path) {
+                $filesToDelete[] = $doc->file_path;
+            }
+        }
+        foreach ($employee->permits as $permit) {
+            if ($permit->lampiran_path) {
+                $filesToDelete[] = $permit->lampiran_path;
+            }
+        }
+
+        DB::transaction(function () use ($employee) {
+            $employee->delete();
+        });
+
+        foreach (array_unique($filesToDelete) as $path) {
+            if (Storage::disk('local')->exists($path)) {
+                Storage::disk('local')->delete($path);
+            }
+        }
+
+        $this->forgetEmployeeSwitcherCaches(auth()->user());
+
+        return redirect()
+            ->route('staff.index')
+            ->with('success', "Data pegawai \"{$nama}\" berhasil dihapus.");
+    }
+
     // =========================================================================
     // Private helpers
     // =========================================================================
+
+    private function resolvePhotoUrl(?string $foto): ?string
+    {
+        if (! $foto) {
+            return null;
+        }
+
+        return route('staff.photo', ['filename' => basename($foto)], false);
+    }
+
+    private function forgetEmployeeSwitcherCaches(mixed $user): void
+    {
+        Cache::forget('staff_switcher_list_admin');
+        if ($user) {
+            Cache::forget('staff_switcher_list_'.$user->id);
+            foreach ([RolePermission::SCOPE_ALL, RolePermission::SCOPE_UNIT, RolePermission::SCOPE_SELF] as $scope) {
+                Cache::forget('staff_switcher_list_'.$user->id.'_'.$scope);
+            }
+        }
+    }
+
+    private function handlePhotoZipUpload(Request $request): RedirectResponse
+    {
+        $request->validate([
+            'zip' => ['required', 'file', 'mimes:zip', 'max:102400'],
+        ], [
+            'zip.required' => 'File ZIP wajib diunggah.',
+            'zip.mimes' => 'File harus berformat .zip.',
+            'zip.max' => 'Ukuran ZIP maksimal 100MB.',
+        ]);
+
+        $zipPath = $request->file('zip')->getRealPath();
+        $zip = new \ZipArchive;
+
+        if ($zip->open($zipPath) !== true) {
+            return back()->with('error', 'File ZIP tidak valid atau rusak.');
+        }
+
+        $allowedExtensions = ['jpg', 'jpeg', 'png', 'webp'];
+        $extractedFiles = [];
+        $tmpDir = sys_get_temp_dir().'/employee_photos_'.uniqid();
+        @mkdir($tmpDir, 0755, true);
+
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $name = $zip->getNameIndex($i);
+            $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+            if (str_ends_with($name, '/') || ! in_array($ext, $allowedExtensions, true)) {
+                continue;
+            }
+
+            $basename = basename($name);
+            $tmpPath = $tmpDir.'/'.$basename;
+            file_put_contents($tmpPath, $zip->getFromIndex($i));
+            $extractedFiles[] = ['path' => $tmpPath, 'name' => $basename];
+        }
+
+        $zip->close();
+
+        [$matched, $unmatched] = $this->matchAndStoreEmployeePhotos($extractedFiles, unlinkSource: true);
+        @rmdir($tmpDir);
+
+        return $this->buildPhotoUploadResponse($matched, count($extractedFiles), $unmatched);
+    }
+
+    /**
+     * @param  array<int, UploadedFile>  $photos
+     * @return array{int, array<int, string>, int}
+     */
+    private function processEmployeePhotoFiles(array $photos): array
+    {
+        $items = [];
+        foreach ($photos as $photo) {
+            $items[] = [
+                'path' => (string) $photo->getRealPath(),
+                'name' => $photo->getClientOriginalName(),
+            ];
+        }
+
+        [$matched, $unmatched] = $this->matchAndStoreEmployeePhotos($items, unlinkSource: false);
+
+        return [$matched, $unmatched, count($photos)];
+    }
+
+    /**
+     * @param  array<int, array{path: string, name: string}>  $files
+     * @return array{int, array<int, string>}
+     */
+    private function matchAndStoreEmployeePhotos(array $files, bool $unlinkSource): array
+    {
+        $candidates = Employee::whereNotNull('nik')
+            ->get(['id', 'nik', 'foto'])
+            ->map(function (Employee $emp): array {
+                $rawNik = trim((string) $emp->nik);
+                $digits = preg_replace('/\D+/', '', $rawNik) ?? '';
+
+                return [
+                    'id' => $emp->id,
+                    'raw_nik' => $rawNik,
+                    'digits' => $digits,
+                    'foto' => $emp->foto,
+                ];
+            })
+            ->filter(fn (array $item): bool => strlen($item['digits']) >= 6 || strlen($item['raw_nik']) >= 6)
+            ->sortByDesc(fn (array $item): int => max(strlen($item['digits']), strlen($item['raw_nik'])))
+            ->values()
+            ->all();
+
+        $matched = 0;
+        $unmatched = [];
+
+        foreach ($files as $fileInfo) {
+            $originalName = pathinfo($fileInfo['name'], PATHINFO_FILENAME);
+            $nameDigits = preg_replace('/\D+/', '', $originalName) ?? '';
+
+            $found = null;
+            foreach ($candidates as $cand) {
+                if (
+                    ($cand['raw_nik'] !== '' && str_contains($originalName, $cand['raw_nik']))
+                    || ($cand['digits'] !== '' && str_contains($nameDigits, $cand['digits']))
+                ) {
+                    $found = $cand;
+                    break;
+                }
+            }
+
+            if (! $found) {
+                $unmatched[] = $fileInfo['name'];
+                if ($unlinkSource) {
+                    @unlink($fileInfo['path']);
+                }
+
+                continue;
+            }
+
+            $fileKey = preg_replace('/[^a-zA-Z0-9_-]/', '', $found['digits'] ?: $found['raw_nik']);
+            $storagePath = 'employee-photos/'.$fileKey.'.jpg';
+
+            if (! empty($found['foto']) && $found['foto'] !== $storagePath) {
+                Storage::disk('local')->delete($found['foto']);
+            }
+
+            $destAbsolutePath = Storage::disk('local')->path($storagePath);
+            $this->compressAndSaveAsJpeg($fileInfo['path'], $destAbsolutePath, 1000, 1000, 82);
+
+            if ($unlinkSource) {
+                @unlink($fileInfo['path']);
+            }
+
+            Employee::where('id', $found['id'])->update(['foto' => $storagePath]);
+            $matched++;
+        }
+
+        return [$matched, $unmatched];
+    }
+
+    /**
+     * @param  array<int, string>  $unmatched
+     */
+    private function buildPhotoUploadResponse(int $matched, int $total, array $unmatched): RedirectResponse
+    {
+        $msg = "{$matched} dari {$total} foto berhasil dicocokkan berdasarkan NIK pegawai dan disimpan.";
+
+        if (count($unmatched) > 0) {
+            $failedList = implode(', ', array_slice($unmatched, 0, 5));
+            $msg .= ' File tidak cocok: '.$failedList;
+            if (count($unmatched) > 5) {
+                $msg .= ' dan '.(count($unmatched) - 5).' lainnya';
+            }
+            $msg .= '.';
+        }
+
+        return back()->with($matched > 0 ? 'success' : 'error', $msg);
+    }
+
+    private function compressAndSaveAsJpeg(string $sourcePath, string $targetPath, int $maxWidth = 1000, int $maxHeight = 1000, int $quality = 82): bool
+    {
+        $dir = dirname($targetPath);
+        if (! is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+
+        if (! extension_loaded('gd') || ! file_exists($sourcePath)) {
+            return @copy($sourcePath, $targetPath);
+        }
+
+        $imageInfo = @getimagesize($sourcePath);
+        if (! $imageInfo) {
+            return @copy($sourcePath, $targetPath);
+        }
+
+        [$origWidth, $origHeight, $imageType] = $imageInfo;
+
+        $sourceImage = match ($imageType) {
+            IMAGETYPE_JPEG => @imagecreatefromjpeg($sourcePath),
+            IMAGETYPE_PNG => @imagecreatefrompng($sourcePath),
+            IMAGETYPE_WEBP => function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($sourcePath) : false,
+            default => false,
+        };
+
+        if (! $sourceImage) {
+            return @copy($sourcePath, $targetPath);
+        }
+
+        $ratio = min($maxWidth / max(1, $origWidth), $maxHeight / max(1, $origHeight), 1.0);
+        $newWidth = max(1, (int) round($origWidth * $ratio));
+        $newHeight = max(1, (int) round($origHeight * $ratio));
+
+        $canvas = imagecreatetruecolor($newWidth, $newHeight);
+        $white = imagecolorallocate($canvas, 255, 255, 255);
+        imagefill($canvas, 0, 0, $white);
+        imagecopyresampled($canvas, $sourceImage, 0, 0, 0, 0, $newWidth, $newHeight, $origWidth, $origHeight);
+
+        $saved = imagejpeg($canvas, $targetPath, $quality);
+        imagedestroy($sourceImage);
+        imagedestroy($canvas);
+
+        return $saved;
+    }
 
     /**
      * @return array<string, mixed>
@@ -1184,6 +1828,7 @@ class EmployeeController extends Controller
             'gelar_depan' => $employee->gelar_depan,
             'gelar_belakang' => $employee->gelar_belakang,
             'nama_lengkap_gelar' => $employee->nama,
+            'foto' => $this->resolvePhotoUrl($employee->foto),
             'jk' => $employee->jk,
             'ttl' => $employee->ttl,
             'nik' => $employee->nik,

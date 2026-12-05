@@ -101,6 +101,7 @@ const activeTab = ref(getInitialTab());
 const isEditing = ref(false);
 
 const canEdit = computed(() => props.permissions?.can_update ?? true);
+const canDelete = computed(() => Boolean(props.permissions?.can_delete));
 const canViewKepegawaian = computed(() => props.permissions?.can_view_kepegawaian ?? true);
 const canCreateKepegawaian = computed(() => props.permissions?.can_create_kepegawaian ?? true);
 const canUpdateKepegawaian = computed(() => props.permissions?.can_update_kepegawaian ?? true);
@@ -237,6 +238,22 @@ function handleConfirmDelete() {
 function closeDeleteConfirmModal() {
     if (deleteConfirmData.isDeleting) return;
     isDeleteConfirmModalOpen.value = false;
+}
+
+function requestDeleteEmployee() {
+    requestDeleteConfirm({
+        title: 'Hapus Data Pegawai?',
+        message: 'Seluruh profil, riwayat kepegawaian, jabatan, pendidikan, perizinan, dan dokumen milik pegawai ini akan dihapus permanen.',
+        itemLabel: props.employee.nama,
+        onConfirm: () => {
+            router.delete(`/staff/${props.employee.id}`, {
+                preserveScroll: false,
+                onFinish: () => {
+                    deleteConfirmData.isDeleting = false;
+                },
+            });
+        },
+    });
 }
 
 // Preview Modal State & Methods
@@ -641,7 +658,7 @@ function handleBackClick(e) {
         <Head :title="`${isEditing ? 'Edit' : 'Detail'} Pegawai - ${employee.nama}`" />
 
         <div class="max-w-[1440px] mx-auto">
-            <!-- Back Button -->
+            <!-- Back & Delete Bar -->
             <div class="mb-5 flex items-center justify-between gap-4">
                 <Link
                     href="/staff"
@@ -651,6 +668,17 @@ function handleBackClick(e) {
                     <span class="material-symbols-outlined text-[18px] text-slate-500">arrow_back</span>
                     <span>Kembali ke Data Pegawai</span>
                 </Link>
+
+                <button
+                    v-if="canDelete"
+                    type="button"
+                    @click="requestDeleteEmployee"
+                    class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white text-xs sm:text-sm font-bold shadow-2xs transition-all cursor-pointer active:scale-95"
+                    title="Hapus data pegawai ini permanen"
+                >
+                    <span class="material-symbols-outlined text-[18px]">delete</span>
+                    <span>Hapus Pegawai</span>
+                </button>
             </div>
 
             <!-- Header Card Identitas Profil Pegawai -->

@@ -5,6 +5,8 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import StaffToolbar from '@/Components/Staff/StaffToolbar.vue';
 import StaffTable from '@/Components/Staff/StaffTable.vue';
 import StaffImportModal from '@/Components/Staff/StaffImportModal.vue';
+import StaffPhotoUploadModal from '@/Components/Staff/StaffPhotoUploadModal.vue';
+import EditDataButton from '@/Components/Shared/EditDataButton.vue';
 
 defineOptions({
     layout: AppLayout,
@@ -52,9 +54,15 @@ const sortDirection = ref('asc');
 const currentPage = ref(1);
 const perPage = ref(15);
 const showImportModal = ref(false);
+const showPhotoUploadModal = ref(false);
+const showEditDropdown = ref(false);
+const showTemplateDropdown = ref(false);
 const dismissedFlash = ref(false);
 const isKelolaOpen = ref(false);
 const isMobileFilterDrawerOpen = ref(false);
+
+const canManageData = computed(() => !props.isTeacher && Boolean(props.permissions?.can_create || props.permissions?.can_update));
+const canImportExport = computed(() => !props.isTeacher && Boolean(props.permissions?.can_export || props.permissions?.can_import));
 
 const pageContainerRef = ref(null);
 const mainTitleRef = ref(null);
@@ -408,7 +416,7 @@ function onPageChange(p) {
                 <div class="flex items-start gap-3">
                     <span class="material-symbols-outlined text-emerald-700 text-2xl shrink-0 mt-0.5">check_circle</span>
                     <div>
-                        <h4 class="text-[13.5px] font-bold text-emerald-900">Import Berhasil</h4>
+                        <h4 class="text-[13.5px] font-bold text-emerald-900">Operasi Berhasil</h4>
                         <p class="text-[12.5px] text-emerald-800 mt-0.5 leading-relaxed">{{ flashSuccess }}</p>
                     </div>
                 </div>
@@ -428,7 +436,7 @@ function onPageChange(p) {
                 <div class="flex items-start gap-3">
                     <span class="material-symbols-outlined text-rose-600 text-2xl shrink-0 mt-0.5">error</span>
                     <div>
-                        <h4 class="text-[13.5px] font-bold text-rose-900">Import Gagal</h4>
+                        <h4 class="text-[13.5px] font-bold text-rose-900">Terjadi Kesalahan</h4>
                         <p class="text-[12.5px] text-rose-800 mt-0.5 leading-relaxed">{{ flashError }}</p>
                     </div>
                 </div>
@@ -477,7 +485,7 @@ function onPageChange(p) {
 
                     <!-- Tombol Kelola Sesuai Hak Akses di Samping Judul -->
                     <div
-                        v-if="!isTeacher && (permissions?.can_export || permissions?.can_import || permissions?.can_create)"
+                        v-if="canManageData || canImportExport"
                         class="shrink-0"
                     >
                         <button
@@ -628,8 +636,15 @@ function onPageChange(p) {
                             :href="`/staff/${emp.id}`"
                             class="bg-white rounded-2xl border border-slate-200/90 p-3.5 shadow-2xs hover:border-emerald-400 hover:shadow-xs transition-all flex items-center justify-between gap-3 group active:scale-[0.99] cursor-pointer"
                         >
-                            <!-- Avatar Kotak Rounded Warna Pastel Halus + Inisial 2 Huruf -->
+                            <!-- Foto Pegawai / Avatar Kotak Rounded -->
+                            <img
+                                v-if="emp.foto"
+                                :src="emp.foto"
+                                :alt="emp.nama"
+                                class="w-13 h-13 rounded-2xl object-cover shrink-0 border border-slate-200 shadow-2xs"
+                            />
                             <div
+                                v-else
                                 :class="[
                                     'w-13 h-13 rounded-2xl flex items-center justify-center font-bold text-base shrink-0 border shadow-2xs',
                                     getAvatarStyle(emp)
@@ -880,7 +895,58 @@ function onPageChange(p) {
 
                             <!-- Pilihan Aksi Kelola -->
                             <div class="space-y-2.5">
-                                <!-- Download Template -->
+                                <!-- 0. Tambah Pegawai Baru -->
+                                <Link
+                                    v-if="permissions?.can_create"
+                                    href="/staff/create"
+                                    @click="isKelolaOpen = false"
+                                    class="w-full flex items-center gap-3 p-3.5 rounded-2xl border border-emerald-300 bg-emerald-50/60 hover:bg-emerald-100/70 transition-all cursor-pointer group shadow-2xs text-left"
+                                >
+                                    <div class="w-10 h-10 rounded-xl bg-emerald-900 flex items-center justify-center text-yellow-200 group-hover:scale-105 transition-transform shrink-0">
+                                        <span class="material-symbols-outlined text-[22px]">person_add</span>
+                                    </div>
+                                    <div class="flex-1 text-left min-w-0">
+                                        <h4 class="text-xs font-bold text-emerald-950 truncate">Tambah Pegawai</h4>
+                                        <p class="text-[11px] text-emerald-800 font-medium truncate mt-0.5">Input data pegawai baru secara manual</p>
+                                    </div>
+                                    <span class="material-symbols-outlined text-[18px] text-emerald-700 group-hover:translate-x-0.5 transition-transform shrink-0">chevron_right</span>
+                                </Link>
+
+                                <!-- 1. Edit Massal Pegawai -->
+                                <Link
+                                    v-if="permissions?.can_update"
+                                    href="/staff/inline-edit"
+                                    @click="isKelolaOpen = false"
+                                    class="w-full flex items-center gap-3 p-3.5 rounded-2xl border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/50 bg-white transition-all cursor-pointer group shadow-2xs text-left"
+                                >
+                                    <div class="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center justify-center text-amber-800 group-hover:bg-amber-100 transition-colors shrink-0">
+                                        <span class="material-symbols-outlined text-[22px]">edit_note</span>
+                                    </div>
+                                    <div class="flex-1 text-left min-w-0">
+                                        <h4 class="text-xs font-bold text-slate-800 group-hover:text-amber-950 truncate">Edit Massal</h4>
+                                        <p class="text-[11px] text-slate-500 font-medium truncate mt-0.5">Edit langsung data pegawai secara massal</p>
+                                    </div>
+                                    <span class="material-symbols-outlined text-[18px] text-slate-400 group-hover:text-amber-800 transition-colors shrink-0">chevron_right</span>
+                                </Link>
+
+                                <!-- 2. Upload Foto Pegawai (by NIK) -->
+                                <button
+                                    v-if="permissions?.can_update || permissions?.can_create"
+                                    type="button"
+                                    @click="isKelolaOpen = false; showPhotoUploadModal = true"
+                                    class="w-full flex items-center gap-3 p-3.5 rounded-2xl border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/50 bg-white transition-all cursor-pointer group shadow-2xs text-left"
+                                >
+                                    <div class="w-10 h-10 rounded-xl bg-purple-50 border border-purple-200/80 flex items-center justify-center text-purple-800 group-hover:bg-purple-100 transition-colors shrink-0">
+                                        <span class="material-symbols-outlined text-[22px]">add_a_photo</span>
+                                    </div>
+                                    <div class="flex-1 text-left min-w-0">
+                                        <h4 class="text-xs font-bold text-slate-800 group-hover:text-purple-950 truncate">Upload Foto</h4>
+                                        <p class="text-[11px] text-slate-500 font-medium truncate mt-0.5">Upload foto pegawai massal via NIK</p>
+                                    </div>
+                                    <span class="material-symbols-outlined text-[18px] text-slate-400 group-hover:text-purple-800 transition-colors shrink-0">chevron_right</span>
+                                </button>
+
+                                <!-- 3. Download Template -->
                                 <a
                                     v-if="permissions?.can_export"
                                     href="/staff/template"
@@ -898,7 +964,7 @@ function onPageChange(p) {
                                     <span class="material-symbols-outlined text-[18px] text-slate-400 group-hover:text-emerald-800 transition-colors shrink-0">chevron_right</span>
                                 </a>
 
-                                <!-- Import Data Pegawai -->
+                                <!-- 4. Import Data Pegawai -->
                                 <button
                                     v-if="permissions?.can_import"
                                     type="button"
@@ -935,29 +1001,96 @@ function onPageChange(p) {
                         </p>
                     </div>
 
-                    <!-- Desktop Action Buttons -->
+                    <!-- Desktop Action Buttons (Selaras Data Siswa: Update Data + Template & Import) -->
                     <div v-if="!isTeacher" class="flex items-center gap-2.5 shrink-0">
-                        <a
-                            v-if="permissions?.can_export"
-                            href="/staff/template"
-                            download
-                            class="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 hover:border-slate-400 font-semibold text-[13px] transition-all shadow-2xs"
-                            title="Download template XLSX untuk import data pegawai"
-                        >
-                            <span class="material-symbols-outlined text-[18px] text-emerald-700">download</span>
-                            <span>Download Template</span>
-                        </a>
+                        <!-- Update Data Dropdown -->
+                        <div v-if="canManageData" class="relative">
+                            <EditDataButton
+                                label="Update Data"
+                                title="Update Data Pegawai"
+                                :is-dropdown="true"
+                                :is-open="showEditDropdown"
+                                @click="showEditDropdown = !showEditDropdown"
+                            />
 
-                        <button
-                            v-if="permissions?.can_import"
-                            type="button"
-                            @click="showImportModal = true"
-                            class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-yellow-200 font-semibold text-[13px] transition-all shadow-xs cursor-pointer active:scale-95"
-                            title="Import data pegawai dari file template Excel"
-                        >
-                            <span class="material-symbols-outlined text-[18px]">upload_file</span>
-                            <span>Import Data Pegawai</span>
-                        </button>
+                            <div v-if="showEditDropdown" @click="showEditDropdown = false" class="fixed inset-0 z-40"></div>
+
+                            <div v-show="showEditDropdown" class="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-slate-200 z-50 overflow-hidden py-1.5 animate-in fade-in zoom-in-95 duration-100">
+                                <Link
+                                    v-if="permissions?.can_create"
+                                    href="/staff/create"
+                                    class="flex items-center gap-2.5 px-4 py-2.5 text-[13px] font-bold text-emerald-950 bg-emerald-50/70 hover:bg-emerald-100/80 transition-colors w-full text-left"
+                                    @click="showEditDropdown = false"
+                                    title="Tambah Pegawai Baru secara Manual"
+                                >
+                                    <span class="material-symbols-outlined text-[18px] text-emerald-800">person_add</span>
+                                    <span>Tambah Pegawai</span>
+                                </Link>
+                                <Link
+                                    v-if="permissions?.can_update"
+                                    href="/staff/inline-edit"
+                                    class="flex items-center gap-2.5 px-4 py-2.5 text-[13px] font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-900 transition-colors w-full text-left"
+                                    @click="showEditDropdown = false"
+                                    title="Edit langsung data pegawai secara massal"
+                                >
+                                    <span class="material-symbols-outlined text-[18px] text-emerald-700">edit_note</span>
+                                    <span>Edit Massal</span>
+                                </Link>
+                                <button
+                                    v-if="permissions?.can_update || permissions?.can_create"
+                                    type="button"
+                                    @click="showPhotoUploadModal = true; showEditDropdown = false"
+                                    class="flex items-center gap-2.5 px-4 py-2.5 text-[13px] font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-900 transition-colors w-full text-left cursor-pointer"
+                                    title="Upload foto pegawai secara batch berdasarkan NIK"
+                                >
+                                    <span class="material-symbols-outlined text-[18px] text-emerald-700">add_a_photo</span>
+                                    <span>Upload Foto (by NIK)</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Template & Import Dropdown (1 Tombol Gabungan) -->
+                        <div v-if="canImportExport" class="relative">
+                            <button
+                                type="button"
+                                @click="showTemplateDropdown = !showTemplateDropdown"
+                                class="inline-flex items-center justify-between gap-2 px-4 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-yellow-200 font-semibold text-[13px] transition-all shadow-xs cursor-pointer active:scale-95"
+                            >
+                                <div class="flex items-center gap-1.5">
+                                    <span class="material-symbols-outlined text-[18px]">description</span>
+                                    <span>Template &amp; Import</span>
+                                </div>
+                                <span class="material-symbols-outlined text-[16px] transition-transform duration-200" :class="{ 'rotate-180': showTemplateDropdown }">
+                                    expand_more
+                                </span>
+                            </button>
+
+                            <div v-if="showTemplateDropdown" @click="showTemplateDropdown = false" class="fixed inset-0 z-40"></div>
+
+                            <div v-show="showTemplateDropdown" class="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-slate-200 z-50 overflow-hidden py-1.5 animate-in fade-in zoom-in-95 duration-100">
+                                <a
+                                    v-if="permissions?.can_export"
+                                    href="/staff/template"
+                                    download
+                                    @click="showTemplateDropdown = false"
+                                    class="flex items-center gap-2.5 px-4 py-2.5 text-[13px] font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-900 transition-colors w-full text-left"
+                                    title="Download template XLSX resmi untuk import data pegawai"
+                                >
+                                    <span class="material-symbols-outlined text-[18px] text-emerald-700">download</span>
+                                    <span>Download Template</span>
+                                </a>
+                                <button
+                                    v-if="permissions?.can_import"
+                                    type="button"
+                                    @click="showImportModal = true; showTemplateDropdown = false"
+                                    class="flex items-center gap-2.5 px-4 py-2.5 text-[13px] font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-900 transition-colors w-full text-left cursor-pointer"
+                                    title="Import data pegawai dari file template Excel"
+                                >
+                                    <span class="material-symbols-outlined text-[18px] text-emerald-700">upload_file</span>
+                                    <span>Import Data Pegawai</span>
+                                </button>
+                            </div>
+                        </div>
                     </div>
                     <div v-else-if="teacherEmployee" class="flex items-center gap-2 shrink-0">
                         <Link
@@ -1007,6 +1140,13 @@ function onPageChange(p) {
         <StaffImportModal
             :show="showImportModal"
             @close="showImportModal = false"
+            @success="dismissedFlash = false"
+        />
+
+        <!-- Upload Foto Massal (by NIK) Modal -->
+        <StaffPhotoUploadModal
+            :show="showPhotoUploadModal"
+            @close="showPhotoUploadModal = false"
             @success="dismissedFlash = false"
         />
     </div>

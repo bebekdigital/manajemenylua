@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\Employee;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class EmployeeIdentityValidationTest extends TestCase
@@ -219,5 +221,94 @@ class EmployeeIdentityValidationTest extends TestCase
 
         $this->employee->refresh();
         $this->assertSame($multiSkill, $this->employee->skill);
+    }
+
+    public function test_staff_create_inline_edit_photo_upload_by_nik_and_destroy_flow(): void
+    {
+        Storage::fake('local');
+
+        // 1. Create page & Store new employee with initial position and record
+        $this->actingAs($this->user)
+            ->get('/staff/create')
+            ->assertOk();
+
+        $storeResp = $this->actingAs($this->user)
+            ->post('/staff', [
+                'nama' => 'Siti Aminah',
+                'nik' => '3313090808990002',
+                'jk' => 'P',
+                'tempat_lahir' => 'Karanganyar',
+                'tanggal_lahir' => '1999-08-08',
+                'no_wa' => '081234567899',
+                'email' => 'siti@example.com',
+                'kepemilikan_bpjs' => 'Ya',
+                'penanggung_bpjs' => 'Yayasan',
+                'unit_kerja' => 'SDIT Ulil Albab',
+                'jabatan' => 'Guru Kelas',
+                'jenjang_kepegawaian' => 'GTY',
+            ]);
+
+        $createdEmployee = Employee::where('nik', '3313090808990002')->firstOrFail();
+        $storeResp->assertRedirect("/staff/{$createdEmployee->id}");
+        $this->assertDatabaseHas('employee_positions', [
+            'employee_id' => $createdEmployee->id,
+            'unit_kerja' => 'SDIT Ulil Albab',
+            'jabatan' => 'Guru Kelas',
+        ]);
+        $this->assertDatabaseHas('employee_records', [
+            'employee_id' => $createdEmployee->id,
+            'jenjang_kepegawaian' => 'GTY',
+        ]);
+
+        // 2. Inline Edit page & Bulk Update
+        $this->actingAs($this->user)
+            ->get('/staff/inline-edit')
+            ->assertOk();
+
+        $this->actingAs($this->user)
+            ->from('/staff/inline-edit')
+            ->post('/staff/inline-update', [
+                'employees' => [[
+                    'id' => $createdEmployee->id,
+                    'nama' => 'Siti Aminah, S.Pd',
+                    'nik' => '3313090808990002',
+                    'jk' => 'P',
+                    'skill' => 'Perencanaan & Evaluasi Program: Kurikulum SD',
+                    'status_keaktifan' => 'Aktif',
+                ]],
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect('/staff/inline-edit');
+
+        $createdEmployee->refresh();
+        $this->assertSame('Siti Aminah, S.Pd', $createdEmployee->nama);
+        $this->assertSame('Perencanaan & Evaluasi Program: Kurikulum SD', $createdEmployee->skill);
+
+        // 3. Batch Upload Photos matched by NIK
+        $this->actingAs($this->user)
+            ->from('/staff')
+            ->post('/staff/upload-photos', [
+                'photos' => [
+                    UploadedFile::fake()->image('3313090808990002_Siti.jpg', 300, 300),
+                    UploadedFile::fake()->image('0000000000000000_unknown.jpg', 300, 300),
+                ],
+            ])
+            ->assertRedirect('/staff');
+
+        $createdEmployee->refresh();
+        $this->assertSame('employee-photos/3313090808990002.jpg', $createdEmployee->foto);
+        Storage::disk('local')->assertExists('employee-photos/3313090808990002.jpg');
+
+        $this->actingAs($this->user)
+            ->get('/staff/photo/3313090808990002.jpg')
+            ->assertOk();
+
+        // 4. Delete Employee from Detail Page
+        $this->actingAs($this->user)
+            ->delete("/staff/{$createdEmployee->id}")
+            ->assertRedirect('/staff');
+
+        $this->assertDatabaseMissing('employees', ['id' => $createdEmployee->id]);
+        Storage::disk('local')->assertMissing('employee-photos/3313090808990002.jpg');
     }
 }
