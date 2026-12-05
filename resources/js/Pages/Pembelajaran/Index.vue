@@ -174,6 +174,7 @@ const activeImageProviderShortLabel = computed(() => {
     return 'Cloudflare AI';
 });
 const canUseAiImage = computed(() => Boolean(aiState.image_enabled && (aiState.image_provider === 'wikimedia' || aiState.has_image_key)));
+const hasImageQuotaOrUnlimited = computed(() => Boolean(props.isSuperadmin || aiState.image_provider === 'wikimedia' || aiState.remaining_images_today > 0));
 const includeIllustration = ref(true);
 const customAiProgressText = ref('');
 
@@ -335,19 +336,26 @@ function applyKbmTopicShortcut(topic) {
     showToast('success', `Data dari Jurnal KBM (${topic.mapel}) dimuat ke parameter.`);
 }
 
+function normalizeMarkdownImages(text) {
+    return String(text || '').replace(
+        /^!\(\s*((?:\/pembelajaran\/perangkat\/rpp\/images\/|https?:\/\/)[^)\s]+)\s*\)$/gm,
+        '![Ilustrasi Materi]($1)'
+    );
+}
+
 function applyDraftContent(draft) {
-    modulForm.capaian_pembelajaran = draft.capaian_pembelajaran || '';
-    modulForm.tujuan_pembelajaran = draft.tujuan_pembelajaran || '';
+    modulForm.capaian_pembelajaran = normalizeMarkdownImages(draft.capaian_pembelajaran);
+    modulForm.tujuan_pembelajaran = normalizeMarkdownImages(draft.tujuan_pembelajaran);
     modulForm.profil_pelajar = draft.profil_pelajar || '';
     modulForm.sarana_prasarana = draft.sarana_prasarana || '';
-    modulForm.pemahaman_bermakna = draft.pemahaman_bermakna || '';
-    modulForm.pertanyaan_pemantik = draft.pertanyaan_pemantik || '';
-    modulForm.kegiatan_pendahuluan = draft.kegiatan_pendahuluan || '';
-    modulForm.kegiatan_inti = draft.kegiatan_inti || '';
-    modulForm.kegiatan_penutup = draft.kegiatan_penutup || '';
-    modulForm.asesmen = draft.asesmen || '';
-    modulForm.lkpd_ringkas = draft.lkpd_ringkas || '';
-    modulForm.refleksi_guru = draft.refleksi_guru || '';
+    modulForm.pemahaman_bermakna = normalizeMarkdownImages(draft.pemahaman_bermakna);
+    modulForm.pertanyaan_pemantik = normalizeMarkdownImages(draft.pertanyaan_pemantik);
+    modulForm.kegiatan_pendahuluan = normalizeMarkdownImages(draft.kegiatan_pendahuluan);
+    modulForm.kegiatan_inti = normalizeMarkdownImages(draft.kegiatan_inti);
+    modulForm.kegiatan_penutup = normalizeMarkdownImages(draft.kegiatan_penutup);
+    modulForm.asesmen = normalizeMarkdownImages(draft.asesmen);
+    modulForm.lkpd_ringkas = normalizeMarkdownImages(draft.lkpd_ringkas);
+    modulForm.refleksi_guru = normalizeMarkdownImages(draft.refleksi_guru);
 }
 
 function openCreateWithAi() {
@@ -412,7 +420,7 @@ async function generateWithAi() {
         return;
     }
 
-    const wantIllustration = canUseAiImage.value && includeIllustration.value && aiState.remaining_images_today > 0;
+    const wantIllustration = canUseAiImage.value && includeIllustration.value && hasImageQuotaOrUnlimited.value;
     customAiProgressText.value = '';
     isGenerating.value = true;
     susunStep.value = 'generating';
@@ -546,7 +554,7 @@ async function submitRefineInstruction() {
         return;
     }
 
-    const wantIllustration = canUseAiImage.value && aiState.remaining_images_today > 0;
+    const wantIllustration = canUseAiImage.value && hasImageQuotaOrUnlimited.value;
     refineStatusText.value = 'AI sedang menyempurnakan draf Modul Ajar...';
     isRefining.value = true;
     try {
@@ -616,9 +624,18 @@ async function submitRefineInstruction() {
                 const imgData = await imgResp.json().catch(() => ({}));
                 if (imgResp.ok && imgData?.url) {
                     const allowedFields = ['kegiatan_inti', 'lkpd_ringkas', 'pemahaman_bermakna', 'kegiatan_pendahuluan', 'asesmen'];
-                    const preferred = refineTargetSection.value !== 'all' && allowedFields.includes(refineTargetSection.value)
+                    const imgTagPattern = /(?:!\[[^\]]*\]|!)\([^)]+\)/;
+                    const isReplaceRequest = /\b(ganti|ubah|perbaiki|buat ulang)\b/i.test(prompt);
+                    let preferred = refineTargetSection.value !== 'all' && allowedFields.includes(refineTargetSection.value)
                         ? refineTargetSection.value
                         : (allowedFields.includes(illustrationMeta.target) ? illustrationMeta.target : 'lkpd_ringkas');
+                    if (isReplaceRequest && refineTargetSection.value === 'all' && !imgTagPattern.test(String(modulForm[preferred] || ''))) {
+                        const fieldWithImg = allowedFields.find((f) => imgTagPattern.test(String(modulForm[f] || '')));
+                        if (fieldWithImg) {
+                            preferred = fieldWithImg;
+                        }
+                    }
+
                     const caption = imgData.caption || illustrationMeta.caption || 'Ilustrasi Materi';
                     const markdownImg = `![${caption}](${imgData.url})`;
 
@@ -627,9 +644,8 @@ async function submitRefineInstruction() {
                         .replace(/\[(?:Ilustrasi|Gambar)[^\]]*\]/gi, '')
                         .trim();
 
-                    const isReplaceRequest = /\b(ganti|ubah|perbaiki|buat ulang)\b/i.test(prompt);
-                    if (isReplaceRequest && /!\[[^\]]*\]\([^)]+\)/.test(sectionText)) {
-                        sectionText = sectionText.replace(/!\[[^\]]*\]\([^)]+\)(?![\s\S]*!\[[^\]]*\]\([^)]+\))/, markdownImg);
+                    if (isReplaceRequest && imgTagPattern.test(sectionText)) {
+                        sectionText = sectionText.replace(/(?:!\[[^\]]*\]|!)\([^)]+\)(?![\s\S]*(?:!\[[^\]]*\]|!)\([^)]+\))/, markdownImg);
                     } else {
                         sectionText = sectionText ? `${sectionText}\n\n${markdownImg}` : markdownImg;
                     }

@@ -844,7 +844,7 @@ class RppTest extends TestCase
                             'index' => 1,
                             'title' => 'File:Lung_alveoli_diagram.png',
                             'imageinfo' => [[
-                                'thumburl' => 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Lung_alveoli_diagram.png/800px-Lung_alveoli_diagram.png',
+                                'thumburl' => 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Lung_alveoli_diagram.png/800px-Lung_alveoli_diagram.png?utm_source=commons.wikimedia.org',
                                 'url' => 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Lung_alveoli_diagram.png',
                                 'mime' => 'image/png',
                                 'thumbwidth' => 800,
@@ -860,6 +860,7 @@ class RppTest extends TestCase
             ], 200),
             'pixabay.com/get/*' => Http::response($fakeJpgBytes, 200, ['Content-Type' => 'image/jpeg']),
             'upload.wikimedia.org/*' => Http::response($fakeJpgBytes, 200, ['Content-Type' => 'image/png']),
+            'thumb.wikimedia.org/*' => Http::response($fakeJpgBytes, 200, ['Content-Type' => 'image/png']),
         ]);
 
         // Superadmin switches 1-click image provider to Pixabay and saves encrypted API key
@@ -973,10 +974,10 @@ class RppTest extends TestCase
             ])
             ->assertStatus(422);
 
-        // Trusted Wikimedia Commons URL imports cleanly into local storage
+        // Trusted Wikimedia Commons URLs (both thumb.wikimedia.org and upload.wikimedia.org) import cleanly
         $importOk = $this->actingAs($this->teacher)
             ->postJson('/pembelajaran/perangkat/rpp/import-image', [
-                'url' => 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Lung_alveoli_diagram.png/800px-Lung_alveoli_diagram.png',
+                'url' => 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Lung_alveoli_diagram.png/800px-Lung_alveoli_diagram.png?utm_source=commons.wikimedia.org',
                 'caption' => 'Diagram Alveolus Paru',
             ])
             ->assertCreated()

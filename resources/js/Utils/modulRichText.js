@@ -149,14 +149,17 @@ export function parseRichBlocks(rawText) {
     while (i < lines.length) {
         const line = lines[i];
         const nextLine = i + 1 < lines.length ? lines[i + 1] : '';
-        const imgMatch = line.trim().match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
+        const trimmedLine = line.trim();
+        const imgMatch = trimmedLine.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/)
+            || trimmedLine.match(/^!\(\s*((?:\/pembelajaran\/perangkat\/rpp\/images\/|https?:\/\/)[^)\s]+)\s*\)$/);
 
         if (imgMatch) {
             flushText();
+            const isBareImage = imgMatch.length === 2;
             blocks.push({
                 type: 'image',
-                alt: imgMatch[1].trim(),
-                src: imgMatch[2].trim(),
+                alt: isBareImage ? 'Ilustrasi Materi' : imgMatch[1].trim(),
+                src: isBareImage ? imgMatch[1].trim() : imgMatch[2].trim(),
             });
             i += 1;
             continue;

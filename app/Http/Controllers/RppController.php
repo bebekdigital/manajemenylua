@@ -314,7 +314,7 @@ class RppController extends Controller
         }
 
         $limit = max(1, (int) $setting->image_daily_limit_per_user);
-        if ($user->role !== 'superadmin' && $usage->image_count >= $limit) {
+        if ($user->role !== 'superadmin' && $provider !== 'wikimedia' && $usage->image_count >= $limit) {
             return response()->json([
                 'message' => "Batas kuota harian ({$limit} gambar otomatis per hari) telah tercapai. Anda masih bisa mengunggah atau mencari gambar secara manual.",
             ], 429);

@@ -28,6 +28,7 @@ class ModulAjarImageService
      */
     private const TRUSTED_IMPORT_HOSTS = [
         'upload.wikimedia.org',
+        'thumb.wikimedia.org',
         'commons.wikimedia.org',
         'pixabay.com',
         'cdn.pixabay.com',
@@ -117,14 +118,17 @@ class ModulAjarImageService
                     if ($hits === [] && $resolvedType !== 'all') {
                         $hits = $this->searchPixabay($pixabayKey, $searchQuery, 'all', 6);
                     }
-                    if ($hits !== []) {
-                        $chosen = $hits[0];
-                        $saved = $this->importFromRemoteUrl($chosen['download_url'], $caption);
-                        $saved['model'] = 'pixabay:'.$resolvedType;
-                        $saved['source'] = 'pixabay';
-                        $saved['credit'] = $chosen['credit'];
+                    foreach (array_slice($hits, 0, 4) as $chosen) {
+                        try {
+                            $saved = $this->importFromRemoteUrl($chosen['download_url'], $caption);
+                            $saved['model'] = 'pixabay:'.$resolvedType;
+                            $saved['source'] = 'pixabay';
+                            $saved['credit'] = $chosen['credit'];
 
-                        return $saved;
+                            return $saved;
+                        } catch (\Throwable) {
+                            continue;
+                        }
                     }
                 } catch (\Throwable) {
                     // Fall through to Wikimedia Commons when Pixabay fails or rate-limits
@@ -508,11 +512,11 @@ class ModulAjarImageService
      */
     private function fetchBestWikimediaImage(string $searchQuery, ?string $caption = null): array
     {
-        $hits = $this->searchWikimedia($searchQuery, 6);
+        $hits = $this->searchWikimedia($searchQuery, 8);
         if ($hits === []) {
             $words = preg_split('/\s+/', trim($searchQuery)) ?: [];
             if (count($words) > 2) {
-                $hits = $this->searchWikimedia(implode(' ', array_slice($words, 0, 2)), 6);
+                $hits = $this->searchWikimedia(implode(' ', array_slice($words, 0, 2)), 8);
             }
         }
 
@@ -520,13 +524,21 @@ class ModulAjarImageService
             throw new RuntimeException("Tidak ditemukan gambar yang cocok untuk \"{$searchQuery}\". Gunakan Unggah Lokal atau Cari Gambar manual.");
         }
 
-        $chosen = $hits[0];
-        $saved = $this->importFromRemoteUrl($chosen['download_url'], $caption);
-        $saved['model'] = 'wikimedia:commons';
-        $saved['source'] = 'wikimedia';
-        $saved['credit'] = $chosen['credit'];
+        $lastError = null;
+        foreach (array_slice($hits, 0, 4) as $chosen) {
+            try {
+                $saved = $this->importFromRemoteUrl($chosen['download_url'], $caption);
+                $saved['model'] = 'wikimedia:commons';
+                $saved['source'] = 'wikimedia';
+                $saved['credit'] = $chosen['credit'];
 
-        return $saved;
+                return $saved;
+            } catch (\Throwable $e) {
+                $lastError = $e;
+            }
+        }
+
+        throw new RuntimeException($lastError?->getMessage() ?: 'Gagal mengunduh gambar dari Wikimedia Commons.');
     }
 
     /**
@@ -689,9 +701,17 @@ class ModulAjarImageService
                 'license' => mb_substr($license !== '' ? $license : 'CC / Public Domain', 0, 40),
                 'credit' => $license !== '' ? "Wikimedia ({$license})" : 'Wikimedia Commons',
                 'source' => 'wikimedia',
+                '_is_gif' => str_contains(strtolower($downloadUrl), '.gif') || $mime === 'image/gif',
             ];
         }
 
-        return $results;
+        // Prefer static JPEG/PNG/WEBP diagrams ahead of animated GIFs while preserving search relevance
+        usort($results, fn (array $a, array $b): int => ((int) $a['_is_gif']) <=> ((int) $b['_is_gif']));
+
+        return array_map(function (array $item): array {
+            unset($item['_is_gif']);
+
+            return $item;
+        }, $results);
     }
 }
