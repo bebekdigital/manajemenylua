@@ -184,4 +184,40 @@ class EmployeeIdentityValidationTest extends TestCase
         $this->assertEquals('Jl. Lawu No. 10', $this->employee->jalan_domisili);
         $this->assertEquals('Milik Sendiri', $this->employee->status_rumah);
     }
+
+    public function test_updating_identity_tab_accepts_multiple_skills_with_details(): void
+    {
+        $multiSkill = implode('; ', [
+            'Pemanfaatan AI & Otomasi Kerja: Prompt ChatGPT & Gemini untuk administrasi cepat',
+            'Musik, Vokal & Hadroh / Nasyid: Hadroh & vokal nasyid acara sekolah',
+            'Ice Breaking & Dinamika Kelompok: Outbound siswa dan raker pegawai',
+            'Operator Sound: Mixer digital & wireless mic aula',
+            'Marketing Lapangan: Kunjungan TK mitra dan sosialisasi PSB',
+            'Lainnya: Kaligrafi dan tata panggung acara wisuda',
+        ]);
+
+        $this->assertGreaterThan(255, strlen($multiSkill));
+
+        $response = $this->actingAs($this->user)
+            ->from("/staff/{$this->employee->id}")
+            ->put("/staff/{$this->employee->id}", [
+                '_tab' => 'identitas',
+                'nama' => 'Budi Santoso, S.Pd',
+                'nik' => '3301010101010099',
+                'jk' => 'L',
+                'tempat_lahir' => 'Solo',
+                'tanggal_lahir' => '1992-08-20',
+                'no_wa' => '081987654321',
+                'email' => 'budibaru@example.com',
+                'kepemilikan_bpjs' => 'Tidak',
+                'penanggung_bpjs' => 'Tidak Ada',
+                'skill' => $multiSkill,
+            ]);
+
+        $response->assertSessionHasNoErrors();
+        $response->assertRedirect("/staff/{$this->employee->id}");
+
+        $this->employee->refresh();
+        $this->assertSame($multiSkill, $this->employee->skill);
+    }
 }

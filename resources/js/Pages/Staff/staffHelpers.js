@@ -265,3 +265,143 @@ export function getStatusStyle(status) {
     };
 }
 
+export const EMPLOYEE_SKILL_GROUPS = [
+    {
+        group: 'Digital, AI & Media',
+        items: [
+            'Pemanfaatan AI & Otomasi Kerja',
+            'Digital Marketing',
+            'Desain Grafis',
+            'Fotografi & Videografi',
+            'Editing Video & Medsos',
+            'Olah Data / Spreadsheet',
+            'Troubleshooting IT & Jaringan',
+        ],
+    },
+    {
+        group: 'Acara, Panggung & Hiburan',
+        items: [
+            'MC / Pembawa Acara',
+            'Ice Breaking & Dinamika Kelompok',
+            'Musik, Vokal & Hadroh / Nasyid',
+            'Operator Sound',
+            'Operator Presentasi',
+            'Live Streaming',
+            'Event Organizer (EO)',
+        ],
+    },
+    {
+        group: 'Komunikasi, Humas & Marketing',
+        items: [
+            'Public Speaking & Presentasi',
+            'Marketing Lapangan',
+            'Humas & Kemitraan',
+            'Customer Service',
+            'Mediasi & Pendampingan Komunikasi',
+        ],
+    },
+    {
+        group: 'Administrasi & Keuangan',
+        items: [
+            'Persuratan & Pengarsipan',
+            'Pembukuan & Keuangan',
+            'Penyusunan Proposal & LPJ',
+            'Inventaris & Pengadaan Barang',
+        ],
+    },
+    {
+        group: 'Kesehatan & Keselamatan',
+        items: [
+            'P3K & Tanggap Darurat',
+            'Keamanan & Ketertiban',
+            'Mitigasi Risiko & Evakuasi',
+        ],
+    },
+    {
+        group: 'Sarpras & Operasional',
+        items: [
+            'Memasak & Pengelolaan Konsumsi',
+            'Kelistrikan & Perbaikan Ringan',
+            'Pertukangan & Perawatan Gedung',
+            'Dekorasi & Tata Ruang',
+            'Mengemudi / Driver',
+        ],
+    },
+    {
+        group: 'Lainnya',
+        items: ['Lainnya'],
+    },
+];
+
+const SKILL_LOOKUP = (() => {
+    const map = new Map();
+    for (const grp of EMPLOYEE_SKILL_GROUPS) {
+        for (const item of grp.items) {
+            map.set(item.toLowerCase(), { name: item, group: grp.group });
+        }
+    }
+    return map;
+})();
+
+export function parseEmployeeSkills(rawSkill) {
+    const text = String(rawSkill ?? '').trim();
+    if (!text) return [];
+
+    let tokens;
+    if (text.includes(';') || /\r?\n/.test(text)) {
+        tokens = text.split(/[;\r\n]+/).map((s) => s.trim()).filter(Boolean);
+    } else {
+        const prefixCandidate = text.includes(': ') ? text.slice(0, text.indexOf(': ')).trim() : text;
+        if (SKILL_LOOKUP.has(prefixCandidate.toLowerCase())) {
+            tokens = [text];
+        } else {
+            tokens = text.split(',').map((s) => s.trim()).filter(Boolean);
+        }
+    }
+
+    return tokens.map((token, idx) => {
+        let base = token;
+        let detail = '';
+
+        const colonIdx = token.indexOf(': ');
+        if (colonIdx !== -1) {
+            base = token.slice(0, colonIdx).trim();
+            detail = token.slice(colonIdx + 2).trim();
+        }
+
+        const matched = SKILL_LOOKUP.get(base.toLowerCase());
+        if (matched) {
+            return {
+                uid: `${idx}-${matched.name}`,
+                name: matched.name,
+                group: matched.group,
+                detail,
+            };
+        }
+
+        return {
+            uid: `${idx}-lainnya`,
+            name: 'Lainnya',
+            group: 'Lainnya',
+            detail: detail ? `${base} — ${detail}` : base,
+        };
+    });
+}
+
+export function serializeEmployeeSkills(entries) {
+    if (!Array.isArray(entries) || entries.length === 0) return '';
+
+    return entries
+        .map((entry) => {
+            const name = String(entry?.name ?? '').trim();
+            if (!name) return '';
+            const cleanDetail = String(entry?.detail ?? '')
+                .replace(/[;\r\n]+/g, ', ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            return cleanDetail ? `${name}: ${cleanDetail}` : name;
+        })
+        .filter(Boolean)
+        .join('; ');
+}
+

@@ -411,7 +411,7 @@ class EmployeeController extends Controller
             'tanggal_lahir' => [$identityRule, 'date'],
             'no_wa' => [$identityRule, 'string', 'max:50'],
             'email' => [$identityRule, 'email', 'max:100'],
-            'skill' => ['nullable', 'string', 'max:255'],
+            'skill' => ['nullable', 'string', 'max:2000'],
 
             // Alamat Domisili
             'provinsi_domisili' => [$addressRule, 'string', 'max:100'],

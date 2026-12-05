@@ -1,6 +1,11 @@
 <script setup>
-import { inject, nextTick, ref, watch } from 'vue';
-import { hitungUsia } from '../staffHelpers';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import {
+    EMPLOYEE_SKILL_GROUPS,
+    hitungUsia,
+    parseEmployeeSkills,
+    serializeEmployeeSkills,
+} from '../staffHelpers';
 
 const props = defineProps({
     employee: {
@@ -136,14 +141,125 @@ function validateAndSave() {
 
 function handleCancel() {
     localErrors.value = {};
+    skillDropdownOpen.value = false;
+    skillSearchQuery.value = '';
     emit('cancelEdit');
 }
+
+// ============================================================
+// Multi-select Skill / Keahlian Operasional + Rincian Inline
+// ============================================================
+const selectedSkills = ref([]);
+const skillDropdownOpen = ref(false);
+const skillSearchQuery = ref('');
+const skillDropdownRef = ref(null);
+let skillUidCounter = 0;
+
+const parsedViewSkills = computed(() => parseEmployeeSkills(props.employee?.skill));
+
+const filteredSkillGroups = computed(() => {
+    const q = skillSearchQuery.value.trim().toLowerCase();
+    if (!q) return EMPLOYEE_SKILL_GROUPS;
+
+    return EMPLOYEE_SKILL_GROUPS
+        .map((grp) => {
+            const groupMatches = grp.group.toLowerCase().includes(q);
+            const items = groupMatches
+                ? grp.items
+                : grp.items.filter((item) => item.toLowerCase().includes(q));
+            return { group: grp.group, items };
+        })
+        .filter((grp) => grp.items.length > 0);
+});
+
+function isSkillSelected(itemName) {
+    return selectedSkills.value.some((s) => s.name === itemName);
+}
+
+function syncFormSkill() {
+    props.form.skill = serializeEmployeeSkills(selectedSkills.value);
+    clearFieldError('skill');
+}
+
+function togglePresetSkill(itemName, groupName) {
+    if (itemName === 'Lainnya') {
+        const existingIdx = selectedSkills.value.findIndex((s) => s.name === 'Lainnya');
+        if (existingIdx !== -1) {
+            selectedSkills.value.splice(existingIdx, 1);
+        } else {
+            addLainnyaSkill();
+            return;
+        }
+        syncFormSkill();
+        return;
+    }
+
+    const idx = selectedSkills.value.findIndex((s) => s.name === itemName);
+    if (idx !== -1) {
+        selectedSkills.value.splice(idx, 1);
+    } else {
+        skillUidCounter += 1;
+        selectedSkills.value.push({
+            uid: `sk-${skillUidCounter}`,
+            name: itemName,
+            group: groupName,
+            detail: '',
+        });
+    }
+    syncFormSkill();
+}
+
+function addLainnyaSkill() {
+    skillUidCounter += 1;
+    selectedSkills.value.push({
+        uid: `sk-${skillUidCounter}`,
+        name: 'Lainnya',
+        group: 'Lainnya',
+        detail: '',
+    });
+    syncFormSkill();
+}
+
+function removeSelectedSkill(index) {
+    selectedSkills.value.splice(index, 1);
+    syncFormSkill();
+}
+
+function handleSkillOutsideClick(event) {
+    if (!skillDropdownOpen.value) return;
+    if (skillDropdownRef.value && !skillDropdownRef.value.contains(event.target)) {
+        skillDropdownOpen.value = false;
+    }
+}
+
+onMounted(() => {
+    document.addEventListener('click', handleSkillOutsideClick);
+});
+
+onBeforeUnmount(() => {
+    document.removeEventListener('click', handleSkillOutsideClick);
+});
 
 watch(
     () => props.isEditing,
     (val) => {
-        if (!val) {
+        if (val) {
+            selectedSkills.value = parseEmployeeSkills(props.form.skill);
+        } else {
             localErrors.value = {};
+            skillDropdownOpen.value = false;
+            skillSearchQuery.value = '';
+        }
+    },
+    { immediate: true }
+);
+
+watch(
+    () => props.form.skill,
+    (nextSkill) => {
+        if (!props.isEditing) return;
+        if (serializeEmployeeSkills(selectedSkills.value) !== String(nextSkill ?? '').trim()) {
+            selectedSkills.value = parseEmployeeSkills(nextSkill);
         }
     }
 );
@@ -272,7 +388,18 @@ watch(
             </div>
             <div class="md:col-span-2">
                 <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Skill / Keahlian</label>
-                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ employee.skill || '-' }}</p>
+                <div v-if="parsedViewSkills.length > 0" class="flex flex-wrap gap-2 mt-1.5">
+                    <div
+                        v-for="(item, idx) in parsedViewSkills"
+                        :key="`vs-${idx}-${item.name}`"
+                        class="inline-flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200/80 text-xs sm:text-[13px] text-emerald-950"
+                    >
+                        <span class="font-bold">{{ item.name }}</span>
+                        <span v-if="item.detail" class="text-slate-400">•</span>
+                        <span v-if="item.detail" class="font-medium text-slate-700">{{ item.detail }}</span>
+                    </div>
+                </div>
+                <p v-else class="text-sm sm:text-base font-semibold text-slate-900 mt-1">-</p>
             </div>
         </div>
 
@@ -567,18 +694,139 @@ watch(
                 </div>
             </div>
 
-            <!-- Skill / Keahlian -->
-            <div class="md:col-span-2">
-                <label class="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1.5">
-                    Skill / Keahlian
-                </label>
-                <input
-                    v-model="form.skill"
-                    type="text"
-                    placeholder="Contoh: Matematika, Desain Grafis, IT"
-                    class="w-full px-3.5 py-2 sm:py-2.5 bg-white border border-outline-variant/60 rounded-xl text-xs sm:text-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
-                    :class="{ 'border-error': form.errors.skill }"
-                />
+            <!-- Skill / Keahlian (Multi-Pilih Terkelompok + Rincian Langsung) -->
+            <div ref="skillDropdownRef" class="md:col-span-2 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <label class="block text-xs font-bold text-on-surface-variant uppercase tracking-wider">
+                        Skill / Keahlian
+                    </label>
+                    <span class="text-[11px] font-medium text-slate-500">
+                        Bisa pilih lebih dari 1 &amp; beri rincian masing-masing
+                    </span>
+                </div>
+
+                <!-- Dropdown Trigger -->
+                <div class="relative">
+                    <button
+                        type="button"
+                        @click="skillDropdownOpen = !skillDropdownOpen"
+                        @keydown.esc="skillDropdownOpen = false"
+                        class="w-full px-3.5 py-2.5 bg-white border border-outline-variant/60 hover:border-emerald-700 rounded-xl text-xs sm:text-sm text-left flex items-center justify-between gap-2 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all cursor-pointer"
+                        :class="{ 'border-error': form.errors.skill }"
+                    >
+                        <span :class="selectedSkills.length > 0 ? 'font-semibold text-slate-900' : 'text-outline'">
+                            {{ selectedSkills.length > 0 ? `${selectedSkills.length} keahlian dipilih — klik untuk tambah atau ubah` : 'Pilih keahlian operasional sekolah (bisa lebih dari 1)...' }}
+                        </span>
+                        <span class="material-symbols-outlined text-[19px] text-slate-500 transition-transform" :class="{ 'rotate-180': skillDropdownOpen }">
+                            expand_more
+                        </span>
+                    </button>
+
+                    <!-- Dropdown Menu Terkelompok -->
+                    <div
+                        v-if="skillDropdownOpen"
+                        @keydown.esc="skillDropdownOpen = false"
+                        class="absolute left-0 right-0 mt-1.5 z-30 bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden"
+                    >
+                        <div class="p-2.5 border-b border-slate-100 bg-slate-50/80">
+                            <div class="relative">
+                                <span class="material-symbols-outlined text-[17px] text-slate-400 absolute left-3 top-1/2 -translate-y-1/2">search</span>
+                                <input
+                                    v-model="skillSearchQuery"
+                                    type="text"
+                                    placeholder="Cari skill (mis. AI, Musik, Ice Breaking, Driver, Lainnya)..."
+                                    class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-[13px] text-slate-800 focus:outline-none focus:border-emerald-700"
+                                />
+                            </div>
+                        </div>
+
+                        <div class="max-h-64 overflow-y-auto p-2 space-y-2.5">
+                            <div v-for="grp in filteredSkillGroups" :key="grp.group" class="space-y-1">
+                                <div class="px-2.5 py-1 text-[10.5px] font-extrabold uppercase tracking-wider text-emerald-800 bg-emerald-50/80 rounded-lg">
+                                    {{ grp.group }}
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                                    <button
+                                        v-for="item in grp.items"
+                                        :key="`${grp.group}-${item}`"
+                                        type="button"
+                                        @click="togglePresetSkill(item, grp.group)"
+                                        class="w-full px-2.5 py-2 rounded-xl text-left text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                                        :class="isSkillSelected(item)
+                                            ? 'bg-emerald-900 text-yellow-200'
+                                            : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-100'"
+                                    >
+                                        <span class="truncate">{{ item }}</span>
+                                        <span class="material-symbols-outlined text-[16px] shrink-0">
+                                            {{ isSkillSelected(item) ? 'check_circle' : 'add_circle_outline' }}
+                                        </span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <p v-if="filteredSkillGroups.length === 0" class="py-4 text-center text-xs text-slate-500">
+                                Tidak ada pilihan skill yang cocok dengan "{{ skillSearchQuery }}". Pilih <strong>Lainnya</strong> lalu ketik rincian langsung.
+                            </p>
+                        </div>
+
+                        <div class="px-3 py-2 border-t border-slate-100 bg-slate-50 flex items-center justify-between gap-2">
+                            <button
+                                type="button"
+                                @click="addLainnyaSkill()"
+                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-900 cursor-pointer"
+                            >
+                                <span class="material-symbols-outlined text-[14px]">add</span>
+                                <span>Tambah Lainnya</span>
+                            </button>
+                            <button
+                                type="button"
+                                @click="skillDropdownOpen = false"
+                                class="px-3 py-1 rounded-lg bg-emerald-900 text-yellow-200 text-[11px] font-bold cursor-pointer"
+                            >
+                                Selesai
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Daftar Skill Terpilih + Input Rincian Langsung -->
+                <div v-if="selectedSkills.length > 0" class="space-y-2 pt-1">
+                    <div
+                        v-for="(entry, idx) in selectedSkills"
+                        :key="entry.uid || `${entry.name}-${idx}`"
+                        class="p-2.5 sm:p-3 rounded-xl border border-emerald-200 bg-emerald-50/40 flex flex-col sm:flex-row sm:items-center gap-2"
+                    >
+                        <div class="sm:w-56 shrink-0 flex items-center justify-between sm:justify-start gap-2">
+                            <div class="min-w-0">
+                                <span class="block text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                                    {{ entry.group }}
+                                </span>
+                                <span class="block text-xs sm:text-[13px] font-extrabold text-slate-900 truncate">
+                                    {{ entry.name }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="flex-1 flex items-center gap-2">
+                            <input
+                                v-model="entry.detail"
+                                @input="syncFormSkill"
+                                type="text"
+                                :placeholder="entry.name === 'Lainnya' ? 'Tuliskan nama/rincian keahlian lainnya...' : 'Rincian langsung (opsional), mis. keahlian khusus atau pengalaman...'"
+                                class="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-[13px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-700"
+                            />
+                            <button
+                                type="button"
+                                @click="removeSelectedSkill(idx)"
+                                class="p-2 rounded-xl bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer shrink-0"
+                                title="Hapus keahlian ini"
+                            >
+                                <span class="material-symbols-outlined text-[16px] leading-none">close</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
                 <div v-if="form.errors.skill" class="text-error text-xs mt-1">{{ form.errors.skill }}</div>
             </div>
 
