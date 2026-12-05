@@ -150,6 +150,8 @@ const aiState = reactive({
     masked_fallback_key: props.aiConfig?.masked_fallback_key || '',
     image_enabled: Boolean(props.aiConfig?.image_enabled ?? false),
     has_image_key: Boolean(props.aiConfig?.has_image_key ?? false),
+    has_cf_key: Boolean(props.aiConfig?.has_cf_key ?? false),
+    has_pixabay_key: Boolean(props.aiConfig?.has_pixabay_key ?? false),
     image_provider: props.aiConfig?.image_provider || 'cloudflare',
     image_model: props.aiConfig?.image_model || '@cf/black-forest-labs/flux-1-schnell',
     image_daily_limit_per_user: Number(props.aiConfig?.image_daily_limit_per_user ?? 5),
@@ -157,14 +159,21 @@ const aiState = reactive({
     remaining_images_today: Number(props.aiConfig?.remaining_images_today ?? 5),
     cf_account_id: props.aiConfig?.cf_account_id || '',
     masked_cf_api_token: props.aiConfig?.masked_cf_api_token || '',
+    masked_pixabay_api_key: props.aiConfig?.masked_pixabay_api_key || '',
     school_images_today: Number(props.aiConfig?.school_images_today ?? 0),
     school_requests_today: Number(props.aiConfig?.school_requests_today ?? 0),
 });
 
 const providersCatalog = computed(() => props.aiConfig?.providers_catalog || {});
 const imageModelsCatalog = computed(() => props.aiConfig?.image_models_catalog || {});
+const imageProvidersCatalog = computed(() => props.aiConfig?.image_providers_catalog || {});
 const activeProviderLabel = computed(() => providersCatalog.value[aiState.provider]?.label || aiState.provider);
-const canUseAiImage = computed(() => aiState.image_enabled && aiState.has_image_key);
+const activeImageProviderShortLabel = computed(() => {
+    if (aiState.image_provider === 'pixabay') return 'Pixabay + Wikimedia';
+    if (aiState.image_provider === 'wikimedia') return 'Wikimedia Commons';
+    return 'Cloudflare AI';
+});
+const canUseAiImage = computed(() => Boolean(aiState.image_enabled && (aiState.image_provider === 'wikimedia' || aiState.has_image_key)));
 const includeIllustration = ref(true);
 const customAiProgressText = ref('');
 
@@ -449,15 +458,17 @@ async function generateWithAi() {
         let imageWarning = '';
         const illustrationMeta = data?.illustration;
 
-        if (wantIllustration && illustrationMeta?.prompt) {
-            customAiProgressText.value = 'Menggambar ilustrasi materi dengan Cloudflare Workers AI...';
+        if (wantIllustration && (illustrationMeta?.prompt || illustrationMeta?.keywords)) {
+            customAiProgressText.value = `Menyiapkan ilustrasi materi (${activeImageProviderShortLabel.value})...`;
             try {
                 const imgResp = await fetch('/pembelajaran/perangkat/rpp/generate-image', {
                     method: 'POST',
                     credentials: 'same-origin',
                     headers: getRequestHeaders(),
                     body: JSON.stringify({
-                        prompt: illustrationMeta.prompt,
+                        prompt: illustrationMeta.prompt || illustrationMeta.keywords,
+                        keywords: illustrationMeta.keywords || '',
+                        image_type: illustrationMeta.image_type || 'illustration',
                         caption: illustrationMeta.caption || `Ilustrasi ${modulForm.topik_materi}`,
                     }),
                 });
@@ -473,10 +484,10 @@ async function generateWithAi() {
                         : markdownImg;
                     handleImageUsageUpdated(imgData);
                 } else {
-                    imageWarning = extractError(imgData, 'Gambar ilustrasi belum dapat dibuat.');
+                    imageWarning = extractError(imgData, 'Gambar ilustrasi belum dapat disiapkan.');
                 }
             } catch {
-                imageWarning = 'Koneksi ke Cloudflare AI terputus saat membuat gambar.';
+                imageWarning = `Koneksi ke layanan gambar (${activeImageProviderShortLabel.value}) terputus.`;
             }
         }
 
@@ -588,15 +599,17 @@ async function submitRefineInstruction() {
         let imageWarning = '';
         const illustrationMeta = data?.illustration;
 
-        if (wantIllustration && illustrationMeta?.prompt) {
-            refineStatusText.value = 'Menggambar ilustrasi materi dengan Cloudflare Workers AI...';
+        if (wantIllustration && (illustrationMeta?.prompt || illustrationMeta?.keywords)) {
+            refineStatusText.value = `Menyiapkan ilustrasi materi (${activeImageProviderShortLabel.value})...`;
             try {
                 const imgResp = await fetch('/pembelajaran/perangkat/rpp/generate-image', {
                     method: 'POST',
                     credentials: 'same-origin',
                     headers: getRequestHeaders(),
                     body: JSON.stringify({
-                        prompt: illustrationMeta.prompt,
+                        prompt: illustrationMeta.prompt || illustrationMeta.keywords,
+                        keywords: illustrationMeta.keywords || '',
+                        image_type: illustrationMeta.image_type || 'illustration',
                         caption: illustrationMeta.caption || `Ilustrasi ${modulForm.topik_materi}`,
                     }),
                 });
@@ -624,18 +637,18 @@ async function submitRefineInstruction() {
                     modulForm[preferred] = sectionText;
                     handleImageUsageUpdated(imgData);
                 } else {
-                    imageWarning = extractError(imgData, 'Gambar ilustrasi belum dapat dibuat.');
+                    imageWarning = extractError(imgData, 'Gambar ilustrasi belum dapat disiapkan.');
                 }
             } catch {
-                imageWarning = 'Koneksi ke Cloudflare AI terputus saat membuat gambar.';
+                imageWarning = `Koneksi ke layanan gambar (${activeImageProviderShortLabel.value}) terputus.`;
             }
         }
 
         refineInstruction.value = '';
         if (imageWarning) {
             showToast('error', `Teks diperbarui, tetapi gambar gagal: ${imageWarning}`);
-        } else if (wantIllustration && illustrationMeta?.prompt) {
-            showToast('success', 'Modul Ajar & gambar ilustrasi berhasil diperbarui oleh AI.');
+        } else if (wantIllustration && (illustrationMeta?.prompt || illustrationMeta?.keywords)) {
+            showToast('success', 'Modul Ajar & gambar ilustrasi berhasil diperbarui.');
         } else {
             showToast('success', data?.message || 'Modul Ajar berhasil disempurnakan sesuai perintah Anda.');
         }
@@ -850,15 +863,19 @@ const settingsForm = reactive({
     clear_fallback_key: false,
     daily_limit_per_user: aiState.daily_limit_per_user,
     image_enabled: aiState.image_enabled,
+    image_provider: aiState.image_provider,
     image_model: aiState.image_model,
     cf_account_id: aiState.cf_account_id,
     cf_api_token: '',
     clear_cf_token: false,
+    pixabay_api_key: '',
+    clear_pixabay_key: false,
     image_daily_limit_per_user: aiState.image_daily_limit_per_user,
 });
 const showPrimaryKey = ref(false);
 const showFallbackKey = ref(false);
 const showCfToken = ref(false);
+const showPixabayKey = ref(false);
 const isSavingSettings = ref(false);
 const isTestingAi = ref(false);
 const isTestingImageAi = ref(false);
@@ -896,10 +913,13 @@ async function saveAiSettings() {
                 clear_fallback_key: Boolean(settingsForm.clear_fallback_key),
                 daily_limit_per_user: Number(settingsForm.daily_limit_per_user),
                 image_enabled: Boolean(settingsForm.image_enabled),
+                image_provider: settingsForm.image_provider || 'cloudflare',
                 image_model: settingsForm.image_model || null,
                 cf_account_id: settingsForm.cf_account_id || null,
                 cf_api_token: settingsForm.cf_api_token || null,
                 clear_cf_token: Boolean(settingsForm.clear_cf_token),
+                pixabay_api_key: settingsForm.pixabay_api_key || null,
+                clear_pixabay_key: Boolean(settingsForm.clear_pixabay_key),
                 image_daily_limit_per_user: Number(settingsForm.image_daily_limit_per_user),
             }),
         });
@@ -919,12 +939,16 @@ async function saveAiSettings() {
         aiState.has_fallback_key = Boolean(data?.has_fallback_key);
         aiState.masked_fallback_key = data?.masked_fallback_key || '';
         aiState.image_enabled = Boolean(settingsForm.image_enabled);
+        aiState.image_provider = data?.image_provider || settingsForm.image_provider || 'cloudflare';
         aiState.image_model = settingsForm.image_model;
         aiState.cf_account_id = settingsForm.cf_account_id;
         aiState.image_daily_limit_per_user = Number(settingsForm.image_daily_limit_per_user);
         aiState.remaining_images_today = Math.max(0, aiState.image_daily_limit_per_user - aiState.used_images_today);
         aiState.has_image_key = Boolean(data?.has_image_key);
+        aiState.has_cf_key = Boolean(data?.has_cf_key);
+        aiState.has_pixabay_key = Boolean(data?.has_pixabay_key);
         aiState.masked_cf_api_token = data?.masked_cf_api_token || '';
+        aiState.masked_pixabay_api_key = data?.masked_pixabay_api_key || '';
 
         settingsForm.api_key = '';
         settingsForm.clear_api_key = false;
@@ -932,6 +956,8 @@ async function saveAiSettings() {
         settingsForm.clear_fallback_key = false;
         settingsForm.cf_api_token = '';
         settingsForm.clear_cf_token = false;
+        settingsForm.pixabay_api_key = '';
+        settingsForm.clear_pixabay_key = false;
         showToast('success', data?.message || 'Pengaturan AI Modul Ajar berhasil disimpan.');
     } catch {
         showToast('error', 'Koneksi terputus saat menyimpan pengaturan AI.');
@@ -951,6 +977,8 @@ async function testImageAiConnection() {
             credentials: 'same-origin',
             headers: getRequestHeaders(),
             body: JSON.stringify({
+                image_provider: settingsForm.image_provider || 'cloudflare',
+                pixabay_api_key: settingsForm.pixabay_api_key || null,
                 cf_account_id: settingsForm.cf_account_id || null,
                 cf_api_token: settingsForm.cf_api_token || null,
                 image_model: settingsForm.image_model || null,
@@ -959,10 +987,10 @@ async function testImageAiConnection() {
         const data = await response.json().catch(() => ({}));
         imageTestResult.value = {
             ok: Boolean(response.ok && data?.ok),
-            message: data?.message || 'Tes koneksi Cloudflare Workers AI selesai.',
+            message: data?.message || 'Tes koneksi layanan gambar selesai.',
         };
     } catch {
-        imageTestResult.value = { ok: false, message: 'Gagal menghubungi server untuk uji Cloudflare AI.' };
+        imageTestResult.value = { ok: false, message: 'Gagal menghubungi server untuk uji layanan gambar.' };
     } finally {
         isTestingImageAi.value = false;
     }
@@ -1419,10 +1447,10 @@ onUnmounted(() => {
                                         />
                                         <div>
                                             <p class="text-xs font-extrabold text-indigo-950">
-                                                Sertakan gambar ilustrasi materi otomatis (Cloudflare AI)
+                                                Sertakan gambar ilustrasi materi otomatis ({{ activeImageProviderShortLabel }})
                                             </p>
                                             <p class="text-[11px] text-indigo-800/80">
-                                                Dalam 1 klik, AI merumuskan prompt &amp; menggambar 1 ilustrasi edukasi yang cocok untuk materi/LKPD.
+                                                Dalam 1 klik, AI merumuskan kata kunci &amp; mengambil/membuat 1 ilustrasi edukasi yang cocok untuk materi atau LKPD.
                                             </p>
                                         </div>
                                     </label>
@@ -1791,6 +1819,11 @@ onUnmounted(() => {
                                             v-model="modulForm.capaian_pembelajaran"
                                             label="Capaian Pembelajaran (CP)"
                                             :rows="3"
+                                            :has-pixabay-key="aiState.has_pixabay_key"
+                                            :image-provider="aiState.image_provider"
+                                            :default-query="modulForm.topik_materi || modulForm.mapel"
+                                            :request-headers="getRequestHeaders()"
+                                            @image-usage-updated="handleImageUsageUpdated"
                                         />
                                     </div>
 
@@ -1800,6 +1833,11 @@ onUnmounted(() => {
                                             label="Tujuan Pembelajaran (TP)"
                                             :required="true"
                                             :rows="3"
+                                            :has-pixabay-key="aiState.has_pixabay_key"
+                                            :image-provider="aiState.image_provider"
+                                            :default-query="modulForm.topik_materi || modulForm.mapel"
+                                            :request-headers="getRequestHeaders()"
+                                            @image-usage-updated="handleImageUsageUpdated"
                                         />
                                     </div>
 
@@ -1831,6 +1869,9 @@ onUnmounted(() => {
                                             label="Pemahaman Bermakna"
                                             :rows="2"
                                             :can-ai-image="canUseAiImage"
+                                            :has-pixabay-key="aiState.has_pixabay_key"
+                                            :image-provider="aiState.image_provider"
+                                            :default-query="modulForm.topik_materi || modulForm.mapel"
                                             :request-headers="getRequestHeaders()"
                                             @image-usage-updated="handleImageUsageUpdated"
                                         />
@@ -1841,6 +1882,11 @@ onUnmounted(() => {
                                             v-model="modulForm.pertanyaan_pemantik"
                                             label="Pertanyaan Pemantik"
                                             :rows="2"
+                                            :has-pixabay-key="aiState.has_pixabay_key"
+                                            :image-provider="aiState.image_provider"
+                                            :default-query="modulForm.topik_materi || modulForm.mapel"
+                                            :request-headers="getRequestHeaders()"
+                                            @image-usage-updated="handleImageUsageUpdated"
                                         />
                                     </div>
                                 </div>
@@ -1852,6 +1898,9 @@ onUnmounted(() => {
                                         :required="true"
                                         :rows="3"
                                         :can-ai-image="canUseAiImage"
+                                        :has-pixabay-key="aiState.has_pixabay_key"
+                                        :image-provider="aiState.image_provider"
+                                        :default-query="modulForm.topik_materi || modulForm.mapel"
                                         :request-headers="getRequestHeaders()"
                                         @image-usage-updated="handleImageUsageUpdated"
                                     />
@@ -1862,6 +1911,9 @@ onUnmounted(() => {
                                         :required="true"
                                         :rows="6"
                                         :can-ai-image="canUseAiImage"
+                                        :has-pixabay-key="aiState.has_pixabay_key"
+                                        :image-provider="aiState.image_provider"
+                                        :default-query="modulForm.topik_materi || modulForm.mapel"
                                         :request-headers="getRequestHeaders()"
                                         @image-usage-updated="handleImageUsageUpdated"
                                     />
@@ -1872,6 +1924,9 @@ onUnmounted(() => {
                                         :required="true"
                                         :rows="3"
                                         :can-ai-image="canUseAiImage"
+                                        :has-pixabay-key="aiState.has_pixabay_key"
+                                        :image-provider="aiState.image_provider"
+                                        :default-query="modulForm.topik_materi || modulForm.mapel"
                                         :request-headers="getRequestHeaders()"
                                         @image-usage-updated="handleImageUsageUpdated"
                                     />
@@ -1884,6 +1939,9 @@ onUnmounted(() => {
                                         :required="true"
                                         :rows="4"
                                         :can-ai-image="canUseAiImage"
+                                        :has-pixabay-key="aiState.has_pixabay_key"
+                                        :image-provider="aiState.image_provider"
+                                        :default-query="modulForm.topik_materi || modulForm.mapel"
                                         :request-headers="getRequestHeaders()"
                                         @image-usage-updated="handleImageUsageUpdated"
                                     />
@@ -1893,6 +1951,9 @@ onUnmounted(() => {
                                         label="LKPD Ringkas (Siap Pakai)"
                                         :rows="4"
                                         :can-ai-image="canUseAiImage"
+                                        :has-pixabay-key="aiState.has_pixabay_key"
+                                        :image-provider="aiState.image_provider"
+                                        :default-query="modulForm.topik_materi || modulForm.mapel"
                                         :request-headers="getRequestHeaders()"
                                         @image-usage-updated="handleImageUsageUpdated"
                                     />
@@ -1901,6 +1962,11 @@ onUnmounted(() => {
                                         v-model="modulForm.refleksi_guru"
                                         label="Refleksi Guru"
                                         :rows="2"
+                                        :has-pixabay-key="aiState.has_pixabay_key"
+                                        :image-provider="aiState.image_provider"
+                                        :default-query="modulForm.topik_materi || modulForm.mapel"
+                                        :request-headers="getRequestHeaders()"
+                                        @image-usage-updated="handleImageUsageUpdated"
                                     />
                                 </div>
                             </div>
@@ -2230,15 +2296,15 @@ onUnmounted(() => {
                                 </div>
                             </div>
 
-                            <!-- Pengaturan Ilustrasi Gambar AI (Cloudflare Workers AI Free Tier) -->
+                            <!-- Pengaturan Ilustrasi & Pencarian Gambar Otomatis -->
                             <div class="pt-4 border-t border-slate-200 space-y-4">
                                 <div class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200">
                                     <div>
                                         <p class="text-xs sm:text-sm font-extrabold text-indigo-950">
-                                            Aktifkan Ilustrasi Gambar AI (Cloudflare Workers AI Free Tier)
+                                            Aktifkan Ilustrasi Gambar Otomatis (1-Klik Modul Ajar)
                                         </p>
                                         <p class="text-[11.5px] text-indigo-800/80">
-                                            Jatah gratis Cloudflare Workers Free: <strong>10.000 Neurons/hari</strong> (~40–100+ gambar/hari, reset 07:00 WIB, otomatis berhenti bila habis tanpa tagihan).
+                                            Pilih sumber ilustrasi 1-klik: <strong>Pixabay</strong> (ilustrasi/foto bersih), <strong>Wikimedia Commons</strong> (100% gratis tanpa API key), atau <strong>Cloudflare Workers AI</strong>.
                                         </p>
                                     </div>
                                     <input
@@ -2249,36 +2315,27 @@ onUnmounted(() => {
                                 </div>
 
                                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                    <div>
+                                    <div class="md:col-span-2">
                                         <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
-                                            Model Gambar Cloudflare
+                                            Penyedia Gambar Otomatis (1-Klik)
                                         </label>
                                         <select
-                                            v-model="settingsForm.image_model"
-                                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-800"
+                                            v-model="settingsForm.image_provider"
+                                            @change="imageTestResult = null"
+                                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800"
                                         >
-                                            <option v-for="(info, key) in imageModelsCatalog" :key="key" :value="key">
+                                            <option v-for="(info, key) in imageProvidersCatalog" :key="key" :value="key">
                                                 {{ info.label }}
                                             </option>
                                         </select>
-                                        <p class="text-[11px] text-slate-500 mt-1">{{ imageModelsCatalog[settingsForm.image_model]?.note }}</p>
+                                        <p class="text-[11px] text-slate-500 mt-1">
+                                            {{ imageProvidersCatalog[settingsForm.image_provider]?.note }}
+                                        </p>
                                     </div>
 
                                     <div>
                                         <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
-                                            Cloudflare Account ID
-                                        </label>
-                                        <input
-                                            v-model="settingsForm.cf_account_id"
-                                            type="text"
-                                            placeholder="Tempel 32 karakter Account ID..."
-                                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono text-slate-800"
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
-                                            Batas Gambar AI Guru / Hari
+                                            Batas Gambar / Guru / Hari
                                         </label>
                                         <input
                                             v-model="settingsForm.image_daily_limit_per_user"
@@ -2288,39 +2345,119 @@ onUnmounted(() => {
                                             class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800"
                                         />
                                         <p class="text-[11px] text-slate-500 mt-1">
-                                            Terpakai hari ini (seluruh sekolah): <strong>{{ aiState.school_images_today }}</strong> gambar • Teks AI: <strong>{{ aiState.school_requests_today }}</strong>x.
+                                            Terpakai hari ini (sekolah): <strong>{{ aiState.school_images_today }}</strong> gambar • Teks AI: <strong>{{ aiState.school_requests_today }}</strong>x.
                                         </p>
                                     </div>
                                 </div>
 
-                                <div>
-                                    <div class="flex items-center justify-between gap-2 mb-1.5">
-                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
-                                            Cloudflare API Token (Workers AI)
+                                <!-- Konfigurasi Pixabay -->
+                                <div
+                                    v-if="settingsForm.image_provider === 'pixabay'"
+                                    class="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-3"
+                                >
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                                            Pixabay API Key
                                         </label>
-                                        <span v-if="aiState.masked_cf_api_token" class="text-[11px] font-bold text-indigo-700">
-                                            Tersimpan: {{ aiState.masked_cf_api_token }}
+                                        <span v-if="aiState.masked_pixabay_api_key" class="text-[11px] font-bold text-emerald-700">
+                                            Tersimpan: {{ aiState.masked_pixabay_api_key }}
                                         </span>
                                     </div>
                                     <div class="flex items-center gap-2">
                                         <input
-                                            v-model="settingsForm.cf_api_token"
-                                            :type="showCfToken ? 'text' : 'password'"
-                                            :placeholder="aiState.masked_cf_api_token ? 'Biarkan kosong jika tidak ingin mengganti token' : 'Tempel Cloudflare API Token di sini...'"
+                                            v-model="settingsForm.pixabay_api_key"
+                                            :type="showPixabayKey ? 'text' : 'password'"
+                                            :placeholder="aiState.masked_pixabay_api_key ? 'Biarkan kosong jika tidak ingin mengganti Pixabay API Key' : 'Tempel Pixabay API Key dari pixabay.com/api/docs/...'"
                                             class="flex-1 px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-mono text-slate-800"
                                         />
                                         <button
                                             type="button"
-                                            @click="showCfToken = !showCfToken"
-                                            class="px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+                                            @click="showPixabayKey = !showPixabayKey"
+                                            class="px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 cursor-pointer"
                                         >
-                                            {{ showCfToken ? 'Sembunyikan' : 'Lihat' }}
+                                            {{ showPixabayKey ? 'Sembunyikan' : 'Lihat' }}
                                         </button>
                                     </div>
-                                    <label v-if="aiState.masked_cf_api_token" class="inline-flex items-center gap-1.5 mt-2 text-xs text-rose-700 font-semibold cursor-pointer">
-                                        <input v-model="settingsForm.clear_cf_token" type="checkbox" class="accent-rose-600" />
-                                        <span>Hapus Cloudflare API Token tersimpan</span>
+                                    <p class="text-[11px] text-emerald-900/80 leading-relaxed">
+                                        Daftar/login gratis di <a href="https://pixabay.com/api/docs/" target="_blank" rel="noopener noreferrer" class="underline font-bold">pixabay.com/api/docs/</a>, gulir ke bagian <strong>Parameters → key</strong>, salin API Key lalu tempel di atas. Otomatis fallback ke Wikimedia Commons jika tidak ditemukan.
+                                    </p>
+                                    <label v-if="aiState.masked_pixabay_api_key" class="inline-flex items-center gap-1.5 text-xs text-rose-700 font-semibold cursor-pointer">
+                                        <input v-model="settingsForm.clear_pixabay_key" type="checkbox" class="accent-rose-600" />
+                                        <span>Hapus Pixabay API Key tersimpan</span>
                                     </label>
+                                </div>
+
+                                <!-- Info Wikimedia Commons -->
+                                <div
+                                    v-else-if="settingsForm.image_provider === 'wikimedia'"
+                                    class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-950 space-y-1"
+                                >
+                                    <p class="font-extrabold">Wikimedia Commons Siap Dipakai (Tanpa API Key)</p>
+                                    <p class="text-[11.5px] leading-relaxed">
+                                        Tidak memerlukan API Key maupun kuota berbayar. Sistem langsung mengambil diagram ilmiah, anatomi, peta, dan foto edukasi terbuka lalu menyimpannya lokal.
+                                    </p>
+                                </div>
+
+                                <!-- Konfigurasi Cloudflare Workers AI -->
+                                <div v-else class="space-y-4">
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div>
+                                            <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                                                Model Gambar Cloudflare
+                                            </label>
+                                            <select
+                                                v-model="settingsForm.image_model"
+                                                class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-800"
+                                            >
+                                                <option v-for="(info, key) in imageModelsCatalog" :key="key" :value="key">
+                                                    {{ info.label }}
+                                                </option>
+                                            </select>
+                                            <p class="text-[11px] text-slate-500 mt-1">{{ imageModelsCatalog[settingsForm.image_model]?.note }}</p>
+                                        </div>
+
+                                        <div>
+                                            <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                                                Cloudflare Account ID
+                                            </label>
+                                            <input
+                                                v-model="settingsForm.cf_account_id"
+                                                type="text"
+                                                placeholder="Tempel 32 karakter Account ID..."
+                                                class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono text-slate-800"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                                            <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                                                Cloudflare API Token (Workers AI)
+                                            </label>
+                                            <span v-if="aiState.masked_cf_api_token" class="text-[11px] font-bold text-indigo-700">
+                                                Tersimpan: {{ aiState.masked_cf_api_token }}
+                                            </span>
+                                        </div>
+                                        <div class="flex items-center gap-2">
+                                            <input
+                                                v-model="settingsForm.cf_api_token"
+                                                :type="showCfToken ? 'text' : 'password'"
+                                                :placeholder="aiState.masked_cf_api_token ? 'Biarkan kosong jika tidak ingin mengganti token' : 'Tempel Cloudflare API Token di sini...'"
+                                                class="flex-1 px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-mono text-slate-800"
+                                            />
+                                            <button
+                                                type="button"
+                                                @click="showCfToken = !showCfToken"
+                                                class="px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+                                            >
+                                                {{ showCfToken ? 'Sembunyikan' : 'Lihat' }}
+                                            </button>
+                                        </div>
+                                        <label v-if="aiState.masked_cf_api_token" class="inline-flex items-center gap-1.5 mt-2 text-xs text-rose-700 font-semibold cursor-pointer">
+                                            <input v-model="settingsForm.clear_cf_token" type="checkbox" class="accent-rose-600" />
+                                            <span>Hapus Cloudflare API Token tersimpan</span>
+                                        </label>
+                                    </div>
                                 </div>
 
                                 <div
@@ -2376,7 +2513,7 @@ onUnmounted(() => {
                                     class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-indigo-50 hover:bg-indigo-100 border border-indigo-300 text-xs font-bold text-indigo-900 cursor-pointer"
                                 >
                                     <span class="material-symbols-outlined text-[17px]">image</span>
-                                    <span>{{ isTestingImageAi ? 'Menguji Cloudflare...' : 'Tes Koneksi Gambar Cloudflare' }}</span>
+                                    <span>{{ isTestingImageAi ? 'Menguji Koneksi...' : (settingsForm.image_provider === 'pixabay' ? 'Tes Koneksi Pixabay' : (settingsForm.image_provider === 'wikimedia' ? 'Tes Koneksi Wikimedia' : 'Tes Koneksi Gambar Cloudflare')) }}</span>
                                 </button>
                             </div>
                         </div>

@@ -106,6 +106,7 @@ class RppController extends Controller
 
         $setting = $tablesReady ? RppAiSetting::query()->first() : null;
         $hasImageColumns = $tablesReady && Schema::hasColumn('rpp_ai_settings', 'image_enabled') && Schema::hasColumn('rpp_ai_usage_logs', 'image_count');
+        $hasPixabayColumn = $tablesReady && Schema::hasColumn('rpp_ai_settings', 'pixabay_api_key_encrypted');
 
         $usageRow = ($tablesReady && $user)
             ? RppAiUsageLog::where('user_id', $user->id)
@@ -119,9 +120,20 @@ class RppController extends Controller
         $dailyLimit = $setting?->daily_limit_per_user ?? 10;
         $imageDailyLimit = $hasImageColumns ? (int) ($setting?->image_daily_limit_per_user ?? 5) : 5;
         $hasPrimaryKey = $setting ? ! empty($setting->getDecryptedApiKey()) : false;
-        $hasImageKey = $hasImageColumns && $setting
+        $imageProvider = $hasImageColumns && in_array($setting?->image_provider, ['pixabay', 'wikimedia', 'cloudflare'], true)
+            ? $setting->image_provider
+            : 'cloudflare';
+        $hasCfKey = $hasImageColumns && $setting
             ? (! empty($setting->cf_account_id) && ! empty($setting->getDecryptedCfApiToken()))
             : false;
+        $hasPixabayKey = $hasPixabayColumn && $setting
+            ? ! empty($setting->getDecryptedPixabayApiKey())
+            : false;
+        $hasImageKey = match ($imageProvider) {
+            'wikimedia' => true,
+            'pixabay' => $hasPixabayKey,
+            default => $hasCfKey,
+        };
 
         $lessonPlans = [];
         if ($tablesReady) {
@@ -152,7 +164,10 @@ class RppController extends Controller
             'providers_catalog' => RppAiService::providers(),
             'image_enabled' => $hasImageColumns && $setting ? (bool) $setting->image_enabled : false,
             'has_image_key' => $hasImageKey,
-            'image_provider' => 'cloudflare',
+            'has_cf_key' => $hasCfKey,
+            'has_pixabay_key' => $hasPixabayKey,
+            'image_provider' => $imageProvider,
+            'image_providers_catalog' => ModulAjarImageService::imageProvidersCatalog(),
             'image_model' => $hasImageColumns && $setting?->image_model ? $setting->image_model : '@cf/black-forest-labs/flux-1-schnell',
             'image_daily_limit_per_user' => $imageDailyLimit,
             'used_images_today' => $todayImageUsage,
@@ -168,6 +183,7 @@ class RppController extends Controller
             $aiConfig['masked_fallback_key'] = $setting?->getMaskedFallbackApiKey();
             $aiConfig['cf_account_id'] = $hasImageColumns ? ($setting?->cf_account_id ?? '') : '';
             $aiConfig['masked_cf_api_token'] = $hasImageColumns ? $setting?->getMaskedCfApiToken() : null;
+            $aiConfig['masked_pixabay_api_key'] = $hasPixabayColumn ? $setting?->getMaskedPixabayApiKey() : null;
             $aiConfig['school_images_today'] = $hasImageColumns
                 ? (int) RppAiUsageLog::whereDate('usage_date', now()->toDateString())->sum('image_count')
                 : 0;
@@ -254,6 +270,8 @@ class RppController extends Controller
         $validated = $request->validate([
             'prompt' => ['required', 'string', 'min:4', 'max:600'],
             'caption' => ['nullable', 'string', 'max:150'],
+            'keywords' => ['nullable', 'string', 'max:120'],
+            'image_type' => ['nullable', 'in:all,photo,illustration,vector'],
         ], [
             'prompt.required' => 'Deskripsi gambar wajib diisi.',
             'prompt.min' => 'Deskripsi gambar minimal 4 karakter.',
@@ -265,11 +283,19 @@ class RppController extends Controller
 
         $setting = RppAiSetting::query()->first();
         if (! $setting || ! $setting->image_enabled) {
-            return response()->json(['message' => 'Fitur ilustrasi gambar AI sedang dinonaktifkan oleh admin.'], 403);
+            return response()->json(['message' => 'Fitur ilustrasi gambar otomatis sedang dinonaktifkan oleh admin.'], 403);
         }
 
-        if (empty($setting->cf_account_id) || empty($setting->getDecryptedCfApiToken())) {
+        $provider = in_array($setting->image_provider, ['pixabay', 'wikimedia', 'cloudflare'], true)
+            ? $setting->image_provider
+            : 'cloudflare';
+
+        if ($provider === 'cloudflare' && (empty($setting->cf_account_id) || empty($setting->getDecryptedCfApiToken()))) {
             return response()->json(['message' => 'Account ID atau API Token Cloudflare Workers AI belum diatur di Pengaturan AI.'], 422);
+        }
+
+        if ($provider === 'pixabay' && empty($setting->getDecryptedPixabayApiKey())) {
+            return response()->json(['message' => 'API Key Pixabay belum diatur di Pengaturan AI.'], 422);
         }
 
         $user = $request->user();
@@ -290,7 +316,7 @@ class RppController extends Controller
         $limit = max(1, (int) $setting->image_daily_limit_per_user);
         if ($user->role !== 'superadmin' && $usage->image_count >= $limit) {
             return response()->json([
-                'message' => "Batas kuota harian ({$limit} gambar AI per hari) telah tercapai. Anda masih bisa mengunggah gambar sendiri secara manual.",
+                'message' => "Batas kuota harian ({$limit} gambar otomatis per hari) telah tercapai. Anda masih bisa mengunggah atau mencari gambar secara manual.",
             ], 429);
         }
 
@@ -298,11 +324,13 @@ class RppController extends Controller
             $saved = $imageService->generateFromPrompt(
                 $setting,
                 $validated['prompt'],
-                $validated['caption'] ?? null
+                $validated['caption'] ?? null,
+                $validated['keywords'] ?? null,
+                $validated['image_type'] ?? null
             );
         } catch (\Throwable $e) {
             return response()->json([
-                'message' => $e->getMessage() ?: 'Gagal membuat gambar ilustrasi via Cloudflare Workers AI.',
+                'message' => $e->getMessage() ?: 'Gagal menyiapkan gambar ilustrasi materi.',
             ], 502);
         }
 
@@ -312,15 +340,86 @@ class RppController extends Controller
         $schoolImagesToday = (int) RppAiUsageLog::whereDate('usage_date', $today)->sum('image_count');
 
         return response()->json([
-            'message' => 'Gambar ilustrasi materi berhasil dibuat.',
+            'message' => 'Gambar ilustrasi materi berhasil disiapkan.',
             'url' => $saved['url'],
             'filename' => $saved['filename'],
             'caption' => trim((string) ($validated['caption'] ?? '')) ?: 'Ilustrasi Materi Pembelajaran',
             'model' => $saved['model'],
+            'source' => $saved['source'] ?? $provider,
+            'credit' => $saved['credit'] ?? null,
             'used_images_today' => (int) $usage->image_count,
             'remaining_images_today' => max(0, $limit - (int) $usage->image_count),
             'school_images_today' => $schoolImagesToday,
         ]);
+    }
+
+    public function searchImages(Request $request, ModulAjarImageService $imageService): JsonResponse
+    {
+        $validated = $request->validate([
+            'source' => ['required', 'in:wikimedia,pixabay'],
+            'query' => ['required', 'string', 'min:2', 'max:120'],
+            'image_type' => ['nullable', 'in:all,photo,illustration,vector'],
+        ], [
+            'query.required' => 'Masukkan kata kunci pencarian gambar.',
+            'query.min' => 'Kata kunci minimal 2 karakter.',
+        ]);
+
+        $setting = Schema::hasTable('rpp_ai_settings') ? RppAiSetting::query()->first() : null;
+
+        if ($validated['source'] === 'pixabay' && empty($setting?->getDecryptedPixabayApiKey())) {
+            return response()->json([
+                'message' => 'API Key Pixabay belum diatur. Silakan isi di tab Pengaturan AI atau gunakan tab Wikimedia Commons (tanpa API key).',
+            ], 422);
+        }
+
+        try {
+            $items = $imageService->searchCatalogImages(
+                $setting,
+                $validated['source'],
+                $validated['query'],
+                $validated['image_type'] ?? 'all',
+                12
+            );
+        } catch (\Throwable $e) {
+            return response()->json([
+                'message' => $e->getMessage() ?: 'Gagal mencari gambar dari penyedia eksternal.',
+            ], 502);
+        }
+
+        return response()->json([
+            'source' => $validated['source'],
+            'items' => $items,
+        ]);
+    }
+
+    public function importImage(Request $request, ModulAjarImageService $imageService): JsonResponse
+    {
+        $validated = $request->validate([
+            'url' => ['required', 'url:https', 'max:1000'],
+            'caption' => ['nullable', 'string', 'max:150'],
+        ], [
+            'url.required' => 'URL gambar tidak valid.',
+            'url.url' => 'URL gambar harus menggunakan protokol HTTPS yang valid.',
+        ]);
+
+        try {
+            $saved = $imageService->importFromRemoteUrl(
+                $validated['url'],
+                $validated['caption'] ?? null
+            );
+        } catch (\Throwable $e) {
+            return response()->json([
+                'message' => $e->getMessage() ?: 'Gagal mengimpor gambar ke penyimpanan Modul Ajar.',
+            ], 422);
+        }
+
+        return response()->json([
+            'message' => 'Gambar berhasil disimpan dan disisipkan ke Modul Ajar.',
+            'url' => $saved['url'],
+            'filename' => $saved['filename'],
+            'caption' => trim((string) ($validated['caption'] ?? '')) ?: 'Ilustrasi Materi',
+            'source' => $saved['source'] ?? 'remote',
+        ], 201);
     }
 
     public function uploadImage(Request $request, ModulAjarImageService $imageService): JsonResponse
@@ -628,10 +727,13 @@ class RppController extends Controller
             'clear_fallback_key' => ['nullable', 'boolean'],
             'daily_limit_per_user' => ['required', 'integer', 'min:1', 'max:200'],
             'image_enabled' => ['nullable', 'boolean'],
+            'image_provider' => ['nullable', 'in:pixabay,wikimedia,cloudflare'],
             'image_model' => ['nullable', 'string', 'max:120'],
             'cf_account_id' => ['nullable', 'string', 'max:120'],
             'cf_api_token' => ['nullable', 'string', 'max:500'],
             'clear_cf_token' => ['nullable', 'boolean'],
+            'pixabay_api_key' => ['nullable', 'string', 'max:300'],
+            'clear_pixabay_key' => ['nullable', 'boolean'],
             'image_daily_limit_per_user' => ['nullable', 'integer', 'min:1', 'max:200'],
         ]);
 
@@ -657,9 +759,12 @@ class RppController extends Controller
         }
 
         $hasImageColumns = Schema::hasColumn('rpp_ai_settings', 'image_enabled');
+        $hasPixabayColumn = Schema::hasColumn('rpp_ai_settings', 'pixabay_api_key_encrypted');
         if ($hasImageColumns) {
             $setting->image_enabled = (bool) ($validated['image_enabled'] ?? false);
-            $setting->image_provider = 'cloudflare';
+            $setting->image_provider = in_array($validated['image_provider'] ?? null, ['pixabay', 'wikimedia', 'cloudflare'], true)
+                ? $validated['image_provider']
+                : ($setting->image_provider ?: 'cloudflare');
             $setting->image_model = trim((string) ($validated['image_model'] ?? '')) ?: '@cf/black-forest-labs/flux-1-schnell';
             $setting->cf_account_id = trim((string) ($validated['cf_account_id'] ?? '')) ?: null;
             $setting->image_daily_limit_per_user = (int) ($validated['image_daily_limit_per_user'] ?? 5);
@@ -669,9 +774,26 @@ class RppController extends Controller
             } elseif (! empty(trim((string) ($validated['cf_api_token'] ?? '')))) {
                 $setting->setPlainCfApiToken($validated['cf_api_token']);
             }
+
+            if ($hasPixabayColumn) {
+                if (! empty($validated['clear_pixabay_key'])) {
+                    $setting->setPlainPixabayApiKey(null);
+                } elseif (! empty(trim((string) ($validated['pixabay_api_key'] ?? '')))) {
+                    $setting->setPlainPixabayApiKey($validated['pixabay_api_key']);
+                }
+            }
         }
 
         $setting->save();
+
+        $hasCfKey = $hasImageColumns && ! empty($setting->cf_account_id) && ! empty($setting->getDecryptedCfApiToken());
+        $hasPixabayKey = $hasPixabayColumn && ! empty($setting->getDecryptedPixabayApiKey());
+        $activeImageProvider = $hasImageColumns ? $setting->image_provider : 'cloudflare';
+        $hasImageKey = match ($activeImageProvider) {
+            'wikimedia' => true,
+            'pixabay' => $hasPixabayKey,
+            default => $hasCfKey,
+        };
 
         if ($request->wantsJson()) {
             return response()->json([
@@ -680,8 +802,12 @@ class RppController extends Controller
                 'masked_api_key' => $setting->getMaskedApiKey(),
                 'has_fallback_key' => ! empty($setting->getDecryptedFallbackApiKey()),
                 'masked_fallback_key' => $setting->getMaskedFallbackApiKey(),
-                'has_image_key' => $hasImageColumns && ! empty($setting->cf_account_id) && ! empty($setting->getDecryptedCfApiToken()),
+                'image_provider' => $activeImageProvider,
+                'has_image_key' => $hasImageKey,
+                'has_cf_key' => $hasCfKey,
+                'has_pixabay_key' => $hasPixabayKey,
                 'masked_cf_api_token' => $hasImageColumns ? $setting->getMaskedCfApiToken() : null,
+                'masked_pixabay_api_key' => $hasPixabayColumn ? $setting->getMaskedPixabayApiKey() : null,
             ]);
         }
 
@@ -695,12 +821,53 @@ class RppController extends Controller
         }
 
         $validated = $request->validate([
+            'image_provider' => ['nullable', 'in:pixabay,wikimedia,cloudflare'],
+            'pixabay_api_key' => ['nullable', 'string', 'max:300'],
             'cf_account_id' => ['nullable', 'string', 'max:120'],
             'cf_api_token' => ['nullable', 'string', 'max:500'],
             'image_model' => ['nullable', 'string', 'max:120'],
         ]);
 
         $setting = RppAiSetting::query()->first();
+        $provider = $validated['image_provider'] ?? ($setting?->image_provider ?: 'cloudflare');
+
+        if ($provider === 'wikimedia') {
+            try {
+                $result = $imageService->testWikimediaConnection();
+
+                return response()->json([
+                    'ok' => true,
+                    'message' => $result['message'],
+                ]);
+            } catch (\Throwable $e) {
+                return response()->json([
+                    'ok' => false,
+                    'message' => $e->getMessage() ?: 'Tes koneksi Wikimedia Commons gagal.',
+                ], 502);
+            }
+        }
+
+        if ($provider === 'pixabay') {
+            $pixabayKey = trim((string) ($validated['pixabay_api_key'] ?? '')) ?: trim((string) ($setting?->getDecryptedPixabayApiKey() ?? ''));
+            if ($pixabayKey === '') {
+                return response()->json(['message' => 'Masukkan API Key Pixabay terlebih dahulu.'], 422);
+            }
+
+            try {
+                $result = $imageService->testPixabayConnection($pixabayKey);
+
+                return response()->json([
+                    'ok' => true,
+                    'message' => $result['message'],
+                ]);
+            } catch (\Throwable $e) {
+                return response()->json([
+                    'ok' => false,
+                    'message' => $e->getMessage() ?: 'Tes koneksi Pixabay gagal.',
+                ], 502);
+            }
+        }
+
         $accountId = trim((string) ($validated['cf_account_id'] ?? '')) ?: trim((string) ($setting?->cf_account_id ?? ''));
         $apiToken = trim((string) ($validated['cf_api_token'] ?? '')) ?: trim((string) ($setting?->getDecryptedCfApiToken() ?? ''));
 

@@ -229,6 +229,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/pembelajaran/perangkat/rpp/refine', [RppController::class, 'refineAi'])->name('pembelajaran.perangkat.rpp.refine');
     Route::post('/pembelajaran/perangkat/rpp/generate-image', [RppController::class, 'generateImage'])->name('pembelajaran.perangkat.rpp.generate-image');
     Route::post('/pembelajaran/perangkat/rpp/upload-image', [RppController::class, 'uploadImage'])->name('pembelajaran.perangkat.rpp.upload-image');
+    Route::post('/pembelajaran/perangkat/rpp/search-images', [RppController::class, 'searchImages'])->name('pembelajaran.perangkat.rpp.search-images');
+    Route::post('/pembelajaran/perangkat/rpp/import-image', [RppController::class, 'importImage'])->name('pembelajaran.perangkat.rpp.import-image');
     Route::get('/pembelajaran/perangkat/rpp/images/{filename}', [RppController::class, 'serveImage'])->name('pembelajaran.perangkat.rpp.image');
     Route::post('/pembelajaran/perangkat/rpp/pdf', [RppController::class, 'downloadPdf'])->name('pembelajaran.perangkat.rpp.pdf');
     Route::post('/pembelajaran/perangkat/rpp/docx', [RppController::class, 'downloadDocx'])->name('pembelajaran.perangkat.rpp.docx');

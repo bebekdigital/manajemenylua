@@ -33,6 +33,18 @@ const props = defineProps({
         type: Boolean,
         default: false,
     },
+    hasPixabayKey: {
+        type: Boolean,
+        default: false,
+    },
+    imageProvider: {
+        type: String,
+        default: 'cloudflare',
+    },
+    defaultQuery: {
+        type: String,
+        default: '',
+    },
     requestHeaders: {
         type: Object,
         default: () => ({}),
@@ -45,6 +57,15 @@ const rawMode = ref(false);
 const showSymbolPalette = ref(false);
 const activeSymbolCat = ref(0);
 const showAiImageBox = ref(false);
+const showImageModal = ref(false);
+const activeImageTab = ref('upload');
+const stockSearchQuery = ref('');
+const pixabayImageType = ref('all');
+const stockResults = ref([]);
+const stockHasSearched = ref(false);
+const isSearchingStock = ref(false);
+const stockError = ref('');
+const importingImageId = ref('');
 const aiImagePrompt = ref('');
 const aiImageCaption = ref('');
 const isGeneratingImage = ref(false);
@@ -271,10 +292,49 @@ function serializeSingleTable(table) {
     return serializeRichBlocks([table]);
 }
 
-function triggerImagePicker(targetBlockIdx = null) {
+function openImageModal(targetBlockIdx = null, initialTab = 'upload') {
     imageActionError.value = '';
+    stockError.value = '';
     replaceTargetIdx.value = targetBlockIdx;
+    activeImageTab.value = initialTab;
+    if (!stockSearchQuery.value.trim() && props.defaultQuery) {
+        stockSearchQuery.value = props.defaultQuery;
+    }
+    showImageModal.value = true;
+}
+
+function closeImageModal() {
+    if (isUploadingImage.value || importingImageId.value || isGeneratingImage.value) return;
+    showImageModal.value = false;
+    replaceTargetIdx.value = null;
+}
+
+function switchImageModalTab(tab) {
+    if (activeImageTab.value === tab) return;
+    activeImageTab.value = tab;
+    stockError.value = '';
+    imageActionError.value = '';
+    if (tab === 'wikimedia' || tab === 'pixabay') {
+        stockResults.value = [];
+        stockHasSearched.value = false;
+    }
+}
+
+function triggerLocalFileBrowse() {
+    imageActionError.value = '';
     fileInputRef.value?.click();
+}
+
+function buildJsonHeaders() {
+    const out = {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+    };
+    if (props.requestHeaders?.['X-XSRF-TOKEN']) {
+        out['X-XSRF-TOKEN'] = props.requestHeaders['X-XSRF-TOKEN'];
+    }
+    return out;
 }
 
 function buildUploadHeaders() {
@@ -304,7 +364,72 @@ function appendOrReplaceImageBlock(url, alt) {
 
     replaceTargetIdx.value = null;
     rawMode.value = false;
+    showImageModal.value = false;
     commitBlocks();
+}
+
+async function searchCatalogImages(source) {
+    stockError.value = '';
+    const query = stockSearchQuery.value.trim();
+    if (query.length < 2) {
+        stockError.value = 'Masukkan kata kunci pencarian minimal 2 karakter.';
+        return;
+    }
+
+    isSearchingStock.value = true;
+    stockHasSearched.value = true;
+    try {
+        const response = await fetch('/pembelajaran/perangkat/rpp/search-images', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: buildJsonHeaders(),
+            body: JSON.stringify({
+                source,
+                query,
+                image_type: source === 'pixabay' ? pixabayImageType.value : 'all',
+            }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+            stockResults.value = [];
+            stockError.value = data?.message || 'Gagal mencari gambar.';
+            return;
+        }
+        stockResults.value = Array.isArray(data?.items) ? data.items : [];
+    } catch {
+        stockResults.value = [];
+        stockError.value = 'Koneksi terputus saat mencari gambar.';
+    } finally {
+        isSearchingStock.value = false;
+    }
+}
+
+async function pickAndImportStockImage(item) {
+    if (!item?.download_url || importingImageId.value) return;
+    stockError.value = '';
+    importingImageId.value = String(item.id || item.download_url);
+
+    try {
+        const response = await fetch('/pembelajaran/perangkat/rpp/import-image', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: buildJsonHeaders(),
+            body: JSON.stringify({
+                url: item.download_url,
+                caption: item.title || 'Ilustrasi Materi',
+            }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data?.url) {
+            stockError.value = data?.message || 'Gagal mengimpor gambar terpilih.';
+            return;
+        }
+        appendOrReplaceImageBlock(data.url, data.caption || item.title || 'Ilustrasi Materi');
+    } catch {
+        stockError.value = 'Koneksi terputus saat menyimpan gambar terpilih.';
+    } finally {
+        importingImageId.value = '';
+    }
 }
 
 async function handleImageFileSelected(event) {
@@ -331,14 +456,12 @@ async function handleImageFileSelected(event) {
         const data = await response.json().catch(() => ({}));
         if (!response.ok || !data?.url) {
             imageActionError.value = data?.message || 'Gagal mengunggah gambar.';
-            replaceTargetIdx.value = null;
             return;
         }
 
         appendOrReplaceImageBlock(data.url, data.caption || 'Ilustrasi Materi');
     } catch {
         imageActionError.value = 'Koneksi terputus saat mengunggah gambar.';
-        replaceTargetIdx.value = null;
     } finally {
         isUploadingImage.value = false;
     }
@@ -357,24 +480,19 @@ async function generateSectionAiImage() {
         const response = await fetch('/pembelajaran/perangkat/rpp/generate-image', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: {
-                Accept: 'application/json',
-                'Content-Type': 'application/json',
-                'X-Requested-With': 'XMLHttpRequest',
-                ...(props.requestHeaders?.['X-XSRF-TOKEN'] ? { 'X-XSRF-TOKEN': props.requestHeaders['X-XSRF-TOKEN'] } : {}),
-            },
+            headers: buildJsonHeaders(),
             body: JSON.stringify({
                 prompt,
+                keywords: prompt,
                 caption: aiImageCaption.value.trim() || 'Ilustrasi Materi',
             }),
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok || !data?.url) {
-            imageActionError.value = data?.message || 'Gagal membuat gambar via Cloudflare AI.';
+            imageActionError.value = data?.message || 'Gagal menyiapkan gambar materi.';
             return;
         }
 
-        replaceTargetIdx.value = null;
         appendOrReplaceImageBlock(data.url, data.caption || aiImageCaption.value.trim() || 'Ilustrasi Materi');
         emit('image-usage-updated', {
             used_images_today: data.used_images_today,
@@ -385,7 +503,7 @@ async function generateSectionAiImage() {
         aiImageCaption.value = '';
         showAiImageBox.value = false;
     } catch {
-        imageActionError.value = 'Koneksi terputus saat menghubungi Cloudflare Workers AI.';
+        imageActionError.value = 'Koneksi terputus saat menyiapkan gambar materi.';
     } finally {
         isGeneratingImage.value = false;
     }
@@ -417,17 +535,17 @@ async function generateSectionAiImage() {
                     @click="showAiImageBox = !showAiImageBox; imageActionError = ''"
                     class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10.5px] font-bold transition-colors"
                     :class="showAiImageBox ? 'border-indigo-500 bg-indigo-100 text-indigo-900' : 'border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800'"
-                    title="Buat gambar ilustrasi materi dengan Cloudflare AI"
+                    title="Siapkan ilustrasi otomatis sesuai deskripsi materi"
                 >
                     <span class="material-symbols-outlined text-[13px]">auto_awesome</span>
-                    Gambar AI
+                    Ilustrasi Cepat
                 </button>
                 <button
                     type="button"
                     :disabled="isUploadingImage"
-                    @click="triggerImagePicker(null)"
+                    @click="openImageModal(null, 'upload')"
                     class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-200 bg-amber-50 hover:bg-amber-100 disabled:opacity-50 text-amber-900 text-[10.5px] font-bold transition-colors"
-                    title="Unggah file gambar dari perangkat (JPG/PNG/WEBP)"
+                    title="Unggah gambar dari komputer atau cari dari Wikimedia Commons & Pixabay"
                 >
                     <span class="material-symbols-outlined text-[13px]">add_photo_alternate</span>
                     {{ isUploadingImage ? 'Mengunggah...' : '+ Gambar' }}
@@ -462,7 +580,7 @@ async function generateSectionAiImage() {
             @change="handleImageFileSelected"
         />
 
-        <!-- Panel Generator Gambar AI (Cloudflare Workers AI) -->
+        <!-- Panel Generator Gambar Cepat (Mengikuti Penyedia Aktif) -->
         <div
             v-if="showAiImageBox && canAiImage"
             class="rounded-xl border border-indigo-200 bg-indigo-50/70 p-2.5 space-y-2"
@@ -470,7 +588,7 @@ async function generateSectionAiImage() {
             <div class="flex items-center justify-between gap-2">
                 <span class="text-[11px] font-bold text-indigo-950 flex items-center gap-1">
                     <span class="material-symbols-outlined text-[14px]">image</span>
-                    Buat Ilustrasi Materi dengan Cloudflare AI
+                    Siapkan Ilustrasi Otomatis ({{ imageProvider === 'pixabay' ? 'Pixabay' : imageProvider === 'wikimedia' ? 'Wikimedia' : 'Cloudflare AI' }})
                 </span>
                 <button
                     type="button"
@@ -627,10 +745,10 @@ async function generateSectionAiImage() {
                         <div class="flex items-center gap-1.5">
                             <button
                                 type="button"
-                                @click="triggerImagePicker(bIdx)"
+                                @click="openImageModal(bIdx, 'upload')"
                                 class="px-2 py-0.5 rounded bg-white hover:bg-amber-100 border border-amber-200 text-amber-900 text-[10.5px] font-bold"
                             >
-                                Ganti File
+                                Ganti Gambar
                             </button>
                             <button
                                 type="button"
@@ -794,5 +912,280 @@ async function generateSectionAiImage() {
                 </div>
             </template>
         </div>
+
+        <!-- Modal Pemilih Gambar Multi-Sumber -->
+        <Teleport to="body">
+            <div
+                v-if="showImageModal"
+                class="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs"
+                @click.self="closeImageModal"
+                @keydown.esc="closeImageModal"
+            >
+                <div class="w-full max-w-3xl max-h-[90vh] flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+                    <!-- Modal Header -->
+                    <div class="px-4 sm:px-5 py-3.5 bg-emerald-900 text-white flex items-center justify-between gap-3 shrink-0">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="material-symbols-outlined text-[20px] text-yellow-200 shrink-0">add_photo_alternate</span>
+                            <div class="min-w-0">
+                                <h3 class="text-xs sm:text-sm font-extrabold truncate">
+                                    {{ replaceTargetIdx !== null ? 'Ganti Gambar pada Modul Ajar' : 'Sisipkan Gambar ke Modul Ajar' }}
+                                </h3>
+                                <p class="text-[11px] text-emerald-100 truncate">
+                                    Bagian: {{ label }} — otomatis tersimpan lokal agar tampil rapi di PDF &amp; Word
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            @click="closeImageModal"
+                            class="p-1.5 rounded-lg hover:bg-emerald-800 text-emerald-100 hover:text-white cursor-pointer"
+                            title="Tutup"
+                        >
+                            <span class="material-symbols-outlined text-[18px] leading-none">close</span>
+                        </button>
+                    </div>
+
+                    <!-- Source Tabs -->
+                    <div class="px-4 sm:px-5 pt-2.5 pb-0 border-b border-slate-200 bg-slate-50 flex flex-wrap gap-1.5 shrink-0">
+                        <button
+                            type="button"
+                            @click="switchImageModalTab('upload')"
+                            :class="[
+                                'inline-flex items-center gap-1.5 px-3 py-2 rounded-t-xl text-xs font-bold border border-b-0 transition-colors cursor-pointer',
+                                activeImageTab === 'upload'
+                                    ? 'bg-white text-emerald-900 border-slate-200 -mb-px'
+                                    : 'bg-transparent text-slate-600 border-transparent hover:text-slate-900',
+                            ]"
+                        >
+                            <span class="material-symbols-outlined text-[15px]">upload_file</span>
+                            <span>Upload Lokal</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            @click="switchImageModalTab('wikimedia')"
+                            :class="[
+                                'inline-flex items-center gap-1.5 px-3 py-2 rounded-t-xl text-xs font-bold border border-b-0 transition-colors cursor-pointer',
+                                activeImageTab === 'wikimedia'
+                                    ? 'bg-white text-emerald-900 border-slate-200 -mb-px'
+                                    : 'bg-transparent text-slate-600 border-transparent hover:text-slate-900',
+                            ]"
+                        >
+                            <span class="material-symbols-outlined text-[15px]">public</span>
+                            <span>Wikimedia Commons</span>
+                            <span class="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[9.5px] font-extrabold">Gratis</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            @click="switchImageModalTab('pixabay')"
+                            :class="[
+                                'inline-flex items-center gap-1.5 px-3 py-2 rounded-t-xl text-xs font-bold border border-b-0 transition-colors cursor-pointer',
+                                activeImageTab === 'pixabay'
+                                    ? 'bg-white text-emerald-900 border-slate-200 -mb-px'
+                                    : 'bg-transparent text-slate-600 border-transparent hover:text-slate-900',
+                            ]"
+                        >
+                            <span class="material-symbols-outlined text-[15px]">photo_library</span>
+                            <span>Pixabay</span>
+                        </button>
+
+                        <button
+                            v-if="canAiImage && imageProvider === 'cloudflare'"
+                            type="button"
+                            @click="switchImageModalTab('ai')"
+                            :class="[
+                                'inline-flex items-center gap-1.5 px-3 py-2 rounded-t-xl text-xs font-bold border border-b-0 transition-colors cursor-pointer',
+                                activeImageTab === 'ai'
+                                    ? 'bg-white text-indigo-900 border-slate-200 -mb-px'
+                                    : 'bg-transparent text-slate-600 border-transparent hover:text-slate-900',
+                            ]"
+                        >
+                            <span class="material-symbols-outlined text-[15px]">auto_awesome</span>
+                            <span>Cloudflare AI</span>
+                        </button>
+                    </div>
+
+                    <!-- Modal Body -->
+                    <div class="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
+                        <!-- TAB UPLOAD LOKAL -->
+                        <div v-if="activeImageTab === 'upload'" class="space-y-3">
+                            <div
+                                @click="triggerLocalFileBrowse"
+                                class="border-2 border-dashed border-emerald-300 hover:border-emerald-600 bg-emerald-50/40 hover:bg-emerald-50/70 rounded-2xl p-8 text-center cursor-pointer transition-colors space-y-2.5"
+                            >
+                                <div class="w-12 h-12 mx-auto rounded-2xl bg-emerald-100 text-emerald-800 flex items-center justify-center">
+                                    <span class="material-symbols-outlined text-[26px]">cloud_upload</span>
+                                </div>
+                                <p class="text-xs sm:text-sm font-extrabold text-slate-900">
+                                    {{ isUploadingImage ? 'Sedang mengunggah & mengompresi gambar...' : 'Klik untuk Memilih File Gambar dari Perangkat' }}
+                                </p>
+                                <p class="text-[11.5px] text-slate-500">
+                                    Mendukung format <strong>JPG, PNG, WEBP</strong> (maks. 4 MB). Otomatis dioptimalkan untuk Modul Ajar.
+                                </p>
+                                <div>
+                                    <span class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-900 text-yellow-200 text-xs font-bold">
+                                        <span class="material-symbols-outlined text-[15px]">folder_open</span>
+                                        <span>{{ isUploadingImage ? 'Memproses...' : 'Pilih Berkas Gambar' }}</span>
+                                    </span>
+                                </div>
+                            </div>
+                            <p
+                                v-if="imageActionError"
+                                class="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700"
+                            >
+                                {{ imageActionError }}
+                            </p>
+                        </div>
+
+                        <!-- TAB WIKIMEDIA / PIXABAY -->
+                        <div v-else-if="activeImageTab === 'wikimedia' || activeImageTab === 'pixabay'" class="space-y-3">
+                            <div
+                                v-if="activeImageTab === 'pixabay' && !hasPixabayKey"
+                                class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-1.5"
+                            >
+                                <p class="font-extrabold">API Key Pixabay Belum Diatur oleh Admin</p>
+                                <p class="text-[11.5px] leading-relaxed">
+                                    Superadmin perlu mengisi <strong>Pixabay API Key</strong> (gratis di <code>pixabay.com/api/docs/</code>) pada tab <strong>Pengaturan AI</strong>. Anda tetap bisa langsung mencari gambar gratis melalui tab <strong>Wikimedia Commons</strong> tanpa API key.
+                                </p>
+                                <button
+                                    type="button"
+                                    @click="switchImageModalTab('wikimedia')"
+                                    class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-800 text-white text-[11px] font-bold cursor-pointer"
+                                >
+                                    Pindah ke Wikimedia Commons (Gratis)
+                                </button>
+                            </div>
+
+                            <div class="flex flex-col sm:flex-row gap-2">
+                                <input
+                                    v-model="stockSearchQuery"
+                                    type="text"
+                                    :disabled="isSearchingStock || Boolean(importingImageId)"
+                                    @keydown.enter.prevent="searchCatalogImages(activeImageTab)"
+                                    :placeholder="activeImageTab === 'wikimedia' ? 'Contoh: photosynthesis plant, human heart, pyramid, kaaba...' : 'Contoh: photosynthesis, water cycle, laboratory, mosque...'"
+                                    class="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-emerald-600"
+                                />
+                                <select
+                                    v-if="activeImageTab === 'pixabay'"
+                                    v-model="pixabayImageType"
+                                    class="sm:w-36 px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-800"
+                                >
+                                    <option value="all">Semua Tipe</option>
+                                    <option value="illustration">Ilustrasi</option>
+                                    <option value="photo">Foto</option>
+                                    <option value="vector">Vektor</option>
+                                </select>
+                                <button
+                                    type="button"
+                                    :disabled="isSearchingStock || Boolean(importingImageId)"
+                                    @click="searchCatalogImages(activeImageTab)"
+                                    class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 disabled:opacity-60 text-xs font-bold text-yellow-200 cursor-pointer shrink-0"
+                                >
+                                    <span class="material-symbols-outlined text-[16px]" :class="isSearchingStock ? 'animate-spin' : ''">
+                                        {{ isSearchingStock ? 'sync' : 'search' }}
+                                    </span>
+                                    <span>{{ isSearchingStock ? 'Mencari...' : 'Cari Gambar' }}</span>
+                                </button>
+                            </div>
+
+                            <p class="text-[11px] text-slate-500">
+                                {{ activeImageTab === 'wikimedia' ? 'Tips: Kata kunci bahasa Inggris (misal: "water cycle diagram", "solar system") menghasilkan lebih banyak diagram ilmiah bebas hak cipta.' : 'Tips: Klik gambar untuk langsung mengimpor ke Modul Ajar agar tampil offline di Cetak, PDF, dan Word.' }}
+                            </p>
+
+                            <p
+                                v-if="stockError"
+                                class="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700"
+                            >
+                                {{ stockError }}
+                            </p>
+
+                            <div v-if="isSearchingStock" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                                <div v-for="n in 6" :key="`sk-${n}`" class="h-36 rounded-xl bg-slate-100 animate-pulse"></div>
+                            </div>
+
+                            <div v-else-if="stockResults.length > 0" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                                <button
+                                    v-for="item in stockResults"
+                                    :key="item.id"
+                                    type="button"
+                                    :disabled="Boolean(importingImageId)"
+                                    @click="pickAndImportStockImage(item)"
+                                    class="group text-left rounded-xl border border-slate-200 hover:border-emerald-600 bg-white overflow-hidden shadow-2xs hover:shadow-md transition-all cursor-pointer disabled:opacity-60 relative flex flex-col"
+                                >
+                                    <div class="relative aspect-[4/3] bg-slate-100 overflow-hidden">
+                                        <img
+                                            :src="item.thumb_url"
+                                            :alt="item.title"
+                                            loading="lazy"
+                                            class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                                        />
+                                        <div
+                                            v-if="importingImageId === String(item.id || item.download_url)"
+                                            class="absolute inset-0 bg-emerald-950/75 text-white flex flex-col items-center justify-center gap-1 text-xs font-bold"
+                                        >
+                                            <span class="material-symbols-outlined text-[20px] animate-spin">sync</span>
+                                            <span>Menyimpan...</span>
+                                        </div>
+                                    </div>
+                                    <div class="p-2 space-y-0.5 flex-1">
+                                        <p class="text-[11px] font-bold text-slate-800 line-clamp-1">{{ item.title }}</p>
+                                        <p class="text-[10px] text-slate-500 line-clamp-1">{{ item.credit }}</p>
+                                    </div>
+                                </button>
+                            </div>
+
+                            <div
+                                v-else-if="stockHasSearched"
+                                class="p-6 rounded-xl border border-slate-200 bg-slate-50 text-center text-xs text-slate-600"
+                            >
+                                Tidak ada gambar ditemukan. Coba gunakan kata kunci yang lebih singkat atau dalam bahasa Inggris.
+                            </div>
+                        </div>
+
+                        <!-- TAB CLOUDFLARE AI -->
+                        <div v-else-if="activeImageTab === 'ai'" class="space-y-3">
+                            <p class="text-xs text-slate-600">
+                                Jelaskan ilustrasi yang ingin dibuat (disarankan bahasa Inggris singkat agar detail lebih akurat).
+                            </p>
+                            <div class="space-y-2.5">
+                                <input
+                                    v-model="aiImagePrompt"
+                                    type="text"
+                                    :disabled="isGeneratingImage"
+                                    @keydown.enter.prevent="generateSectionAiImage"
+                                    placeholder="Contoh: Flat vector illustration of plant photosynthesis process, clean diagram, no text..."
+                                    class="w-full px-3.5 py-2.5 rounded-xl border border-indigo-200 bg-white text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-indigo-500"
+                                />
+                                <input
+                                    v-model="aiImageCaption"
+                                    type="text"
+                                    :disabled="isGeneratingImage"
+                                    placeholder="Keterangan / Caption gambar (opsional)"
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                                />
+                                <button
+                                    type="button"
+                                    :disabled="isGeneratingImage"
+                                    @click="generateSectionAiImage"
+                                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
+                                >
+                                    <span class="material-symbols-outlined text-[15px]" :class="isGeneratingImage ? 'animate-spin' : ''">
+                                        {{ isGeneratingImage ? 'sync' : 'auto_awesome' }}
+                                    </span>
+                                    <span>{{ isGeneratingImage ? 'Sedang Menggambar...' : 'Buat & Sisipkan Gambar AI' }}</span>
+                                </button>
+                            </div>
+                            <p
+                                v-if="imageActionError"
+                                class="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700"
+                            >
+                                {{ imageActionError }}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
     </div>
 </template>

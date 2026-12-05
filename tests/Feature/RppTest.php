@@ -121,6 +121,7 @@ class RppTest extends TestCase
             $table->string('image_model', 120)->default('@cf/black-forest-labs/flux-1-schnell');
             $table->string('cf_account_id', 120)->nullable();
             $table->text('cf_api_token_encrypted')->nullable();
+            $table->text('pixabay_api_key_encrypted')->nullable();
             $table->unsignedSmallInteger('image_daily_limit_per_user')->default(5);
             $table->foreignId('updated_by')->nullable();
             $table->timestamps();
@@ -772,5 +773,217 @@ class RppTest extends TestCase
             ->assertOk()
             ->assertJsonPath('illustration.target', 'lkpd_ringkas');
         $this->assertNotEmpty($refineImgResp->json('illustration.prompt'));
+    }
+
+    public function test_pixabay_wikimedia_one_click_search_and_ssrf_import_protection(): void
+    {
+        Storage::fake('local');
+
+        $gd = imagecreatetruecolor(300, 200);
+        $bg = imagecolorallocate($gd, 240, 249, 255);
+        $fg = imagecolorallocate($gd, 3, 105, 161);
+        imagefill($gd, 0, 0, $bg);
+        imagefilledrectangle($gd, 30, 30, 270, 170, $fg);
+        ob_start();
+        imagejpeg($gd, null, 85);
+        $fakeJpgBytes = (string) ob_get_clean();
+        imagedestroy($gd);
+
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'candidates' => [[
+                    'content' => [
+                        'parts' => [[
+                            'text' => json_encode([
+                                'capaian_pembelajaran' => 'CP Fotosintesis',
+                                'tujuan_pembelajaran' => '1. Menjelaskan proses fotosintesis',
+                                'profil_pelajar' => 'Bernalar Kritis',
+                                'sarana_prasarana' => 'Daun segar & bagan',
+                                'pemahaman_bermakna' => 'Tumbuhan menghasilkan makanan sendiri.',
+                                'pertanyaan_pemantik' => 'Bagaimana tumbuhan makan?',
+                                'kegiatan_pendahuluan' => 'Salam dan apersepsi.',
+                                'kegiatan_inti' => 'Mengamati skema fotosintesis.',
+                                'kegiatan_penutup' => 'Kesimpulan.',
+                                'asesmen' => 'Kuis formatif.',
+                                'lkpd_ringkas' => 'Lengkapi bagian daun berikut.',
+                                'refleksi_guru' => 'Refleksi berjalan baik.',
+                                'illustration_prompt' => 'Clean educational illustration of plant photosynthesis leaf sunlight water',
+                                'illustration_keywords' => 'photosynthesis plant leaf',
+                                'illustration_type' => 'illustration',
+                                'illustration_caption' => 'Skema Fotosintesis Tumbuhan',
+                                'illustration_target' => 'kegiatan_inti',
+                            ]),
+                        ]],
+                    ],
+                ]],
+            ], 200),
+            'pixabay.com/api/*' => function ($request) {
+                $q = (string) ($request->data()['q'] ?? '');
+                if (str_contains($q, 'empty_topic_fallback')) {
+                    return Http::response(['totalHits' => 0, 'hits' => []], 200);
+                }
+
+                return Http::response([
+                    'totalHits' => 1,
+                    'hits' => [[
+                        'id' => 99123,
+                        'tags' => 'plant, leaf, photosynthesis',
+                        'user' => 'EduArtist',
+                        'previewURL' => 'https://cdn.pixabay.com/photo/2020/01/01/leaf_150.jpg',
+                        'webformatURL' => 'https://pixabay.com/get/sample_leaf_640.jpg',
+                        'webformatWidth' => 640,
+                        'webformatHeight' => 420,
+                    ]],
+                ], 200);
+            },
+            'commons.wikimedia.org/w/api.php*' => Http::response([
+                'query' => [
+                    'pages' => [
+                        '4455' => [
+                            'pageid' => 4455,
+                            'index' => 1,
+                            'title' => 'File:Lung_alveoli_diagram.png',
+                            'imageinfo' => [[
+                                'thumburl' => 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Lung_alveoli_diagram.png/800px-Lung_alveoli_diagram.png',
+                                'url' => 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Lung_alveoli_diagram.png',
+                                'mime' => 'image/png',
+                                'thumbwidth' => 800,
+                                'thumbheight' => 540,
+                                'extmetadata' => [
+                                    'Artist' => ['value' => 'Wikimedia Author'],
+                                    'LicenseShortName' => ['value' => 'CC BY-SA 4.0'],
+                                ],
+                            ]],
+                        ],
+                    ],
+                ],
+            ], 200),
+            'pixabay.com/get/*' => Http::response($fakeJpgBytes, 200, ['Content-Type' => 'image/jpeg']),
+            'upload.wikimedia.org/*' => Http::response($fakeJpgBytes, 200, ['Content-Type' => 'image/png']),
+        ]);
+
+        // Superadmin switches 1-click image provider to Pixabay and saves encrypted API key
+        $this->actingAs($this->superadmin)
+            ->postJson('/pembelajaran/perangkat/rpp/settings', [
+                'is_enabled' => true,
+                'provider' => 'gemini',
+                'model' => 'gemini-3.5-flash-lite',
+                'api_key' => 'AIzaTestPrimaryKey',
+                'daily_limit_per_user' => 10,
+                'image_enabled' => true,
+                'image_provider' => 'pixabay',
+                'pixabay_api_key' => 'px_secret_test_key_999',
+                'image_daily_limit_per_user' => 5,
+            ])
+            ->assertOk()
+            ->assertJsonPath('image_provider', 'pixabay')
+            ->assertJsonPath('has_pixabay_key', true)
+            ->assertJsonPath('has_image_key', true);
+
+        $setting = RppAiSetting::firstOrFail();
+        $this->assertSame('pixabay', $setting->image_provider);
+        $this->assertSame('px_secret_test_key_999', $setting->getDecryptedPixabayApiKey());
+
+        // Superadmin can test both Pixabay and Wikimedia connections
+        $this->actingAs($this->superadmin)
+            ->postJson('/pembelajaran/perangkat/rpp/test-image-ai', [
+                'image_provider' => 'pixabay',
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+
+        $this->actingAs($this->superadmin)
+            ->postJson('/pembelajaran/perangkat/rpp/test-image-ai', [
+                'image_provider' => 'wikimedia',
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+
+        // 1-click generate returns keywords + image_type, and generate-image pulls from Pixabay
+        $genText = $this->actingAs($this->teacher)
+            ->postJson('/pembelajaran/perangkat/rpp/generate', [
+                'unit' => 'SMPIT',
+                'kelas' => '7A',
+                'mapel' => 'IPA',
+                'topik_materi' => 'Fotosintesis',
+                'alokasi_waktu' => '2 JP',
+                'include_illustration' => true,
+            ])
+            ->assertOk()
+            ->assertJsonPath('illustration.keywords', 'photosynthesis plant leaf')
+            ->assertJsonPath('illustration.image_type', 'illustration');
+
+        $genImg = $this->actingAs($this->teacher)
+            ->postJson('/pembelajaran/perangkat/rpp/generate-image', [
+                'prompt' => $genText->json('illustration.prompt'),
+                'keywords' => $genText->json('illustration.keywords'),
+                'image_type' => $genText->json('illustration.image_type'),
+                'caption' => $genText->json('illustration.caption'),
+            ])
+            ->assertOk()
+            ->assertJsonPath('source', 'pixabay');
+
+        $pixImgUrl = (string) $genImg->json('url');
+        $this->assertStringStartsWith('/pembelajaran/perangkat/rpp/images/img_', $pixImgUrl);
+        $this->actingAs($this->teacher)->get($pixImgUrl)->assertOk();
+
+        // Automatic fallback to Wikimedia Commons when Pixabay returns 0 hits
+        $fallbackImg = $this->actingAs($this->teacher)
+            ->postJson('/pembelajaran/perangkat/rpp/generate-image', [
+                'prompt' => 'empty_topic_fallback',
+                'keywords' => 'empty_topic_fallback',
+                'caption' => 'Diagram Alveolus',
+            ])
+            ->assertOk()
+            ->assertJsonPath('source', 'wikimedia');
+        $this->assertStringStartsWith('/pembelajaran/perangkat/rpp/images/img_', (string) $fallbackImg->json('url'));
+
+        // Interactive search works for both Wikimedia Commons & Pixabay
+        $this->actingAs($this->teacher)
+            ->postJson('/pembelajaran/perangkat/rpp/search-images', [
+                'source' => 'wikimedia',
+                'query' => 'lung alveoli diagram',
+            ])
+            ->assertOk()
+            ->assertJsonPath('source', 'wikimedia')
+            ->assertJsonPath('items.0.id', '4455');
+
+        $this->actingAs($this->teacher)
+            ->postJson('/pembelajaran/perangkat/rpp/search-images', [
+                'source' => 'pixabay',
+                'query' => 'photosynthesis leaf',
+                'image_type' => 'illustration',
+            ])
+            ->assertOk()
+            ->assertJsonPath('source', 'pixabay')
+            ->assertJsonPath('items.0.id', '99123');
+
+        // SSRF protection blocks untrusted HTTPS domains
+        $this->actingAs($this->teacher)
+            ->postJson('/pembelajaran/perangkat/rpp/import-image', [
+                'url' => 'https://169.254.169.254/latest/meta-data/',
+                'caption' => 'Malicious SSRF',
+            ])
+            ->assertStatus(422);
+
+        $this->actingAs($this->teacher)
+            ->postJson('/pembelajaran/perangkat/rpp/import-image', [
+                'url' => 'https://evil.example.com/payload.jpg',
+                'caption' => 'Untrusted Host',
+            ])
+            ->assertStatus(422);
+
+        // Trusted Wikimedia Commons URL imports cleanly into local storage
+        $importOk = $this->actingAs($this->teacher)
+            ->postJson('/pembelajaran/perangkat/rpp/import-image', [
+                'url' => 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Lung_alveoli_diagram.png/800px-Lung_alveoli_diagram.png',
+                'caption' => 'Diagram Alveolus Paru',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('source', 'wikimedia');
+
+        $importedUrl = (string) $importOk->json('url');
+        $this->assertStringStartsWith('/pembelajaran/perangkat/rpp/images/img_', $importedUrl);
+        $this->actingAs($this->teacher)->get($importedUrl)->assertOk();
     }
 }

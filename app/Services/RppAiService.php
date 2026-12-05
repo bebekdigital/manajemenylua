@@ -149,12 +149,13 @@ class RppAiService
 
     /**
      * @param  array<string, mixed>  $raw
-     * @return ?array{prompt: string, caption: string, target: string}
+     * @return ?array{prompt: string, keywords: string, image_type: string, caption: string, target: string}
      */
     private function extractIllustrationMeta(array $raw): ?array
     {
         $prompt = trim((string) ($raw['illustration_prompt'] ?? ''));
-        if ($prompt === '') {
+        $keywords = trim((string) ($raw['illustration_keywords'] ?? ''));
+        if ($prompt === '' && $keywords === '') {
             return null;
         }
 
@@ -164,8 +165,17 @@ class RppAiService
             $target = 'lkpd_ringkas';
         }
 
+        $imageType = strtolower(trim((string) ($raw['illustration_type'] ?? 'illustration')));
+        if (! in_array($imageType, ['illustration', 'photo', 'vector'], true)) {
+            $imageType = 'illustration';
+        }
+
+        $resolvedPrompt = $prompt !== '' ? $prompt : ($keywords !== '' ? $keywords : $caption);
+
         return [
-            'prompt' => mb_substr($prompt, 0, 500),
+            'prompt' => mb_substr($resolvedPrompt, 0, 500),
+            'keywords' => mb_substr($keywords !== '' ? $keywords : $resolvedPrompt, 0, 100),
+            'image_type' => $imageType,
             'caption' => mb_substr($caption !== '' ? $caption : 'Ilustrasi Materi Pembelajaran', 0, 140),
             'target' => $target,
         ];
@@ -334,7 +344,7 @@ class RppAiService
         $includeIllustration = ! empty($params['include_illustration']);
 
         $illustrationJsonKeys = $includeIllustration
-            ? ",\n  \"illustration_prompt\": \"Prompt singkat bahasa Inggris (15-28 kata) untuk membuat 1 gambar ilustrasi edukasi tematik yang bersih sesuai materi (gaya flat vector textbook illustration, no text labels, no letters, no watermark), atau string kosong jika topik murni hitungan tanpa ilustrasi\",\n  \"illustration_caption\": \"Judul singkat ilustrasi berbahasa Indonesia (maks 60 karakter)\",\n  \"illustration_target\": \"lkpd_ringkas atau kegiatan_inti\""
+            ? ",\n  \"illustration_prompt\": \"Prompt singkat bahasa Inggris (15-28 kata) untuk 1 gambar ilustrasi edukasi tematik yang bersih sesuai materi (gaya flat vector textbook illustration, no text labels, no letters, no watermark), atau string kosong jika topik murni hitungan tanpa ilustrasi\",\n  \"illustration_keywords\": \"2 sampai 4 kata kunci pencarian bahasa Inggris yang paling tepat untuk stok foto/diagram (contoh: human heart anatomy, photosynthesis plant diagram, geometric cube)\",\n  \"illustration_type\": \"illustration (untuk diagram/skema/vektor) atau photo (untuk objek alam/sejarah/benda nyata)\",\n  \"illustration_caption\": \"Judul singkat ilustrasi berbahasa Indonesia (maks 60 karakter)\",\n  \"illustration_target\": \"lkpd_ringkas atau kegiatan_inti\""
             : '';
 
         return <<<PROMPT
@@ -409,7 +419,7 @@ PROMPT;
             : 'Perbaiki atau tingkatkan bagian yang diminta sambil menjaga keutuhan seluruh Modul Ajar.';
 
         $illustrationInstruction = $includeIllustration
-            ? "\n- JIKA perintah guru meminta MEMBUAT, MENAMBAHKAN, MENGGANTI, atau MEMPERBAIKI GAMBAR / ILUSTRASI: JANGAN menulis placeholder teks kurung siku seperti `[Ilustrasi: ...]` atau pesan gagal memuat gambar! Sebagai gantinya, sertakan 3 key opsional berikut di dalam JSON: `illustration_prompt` (prompt bahasa Inggris 15-28 kata gaya flat vector educational textbook illustration, detail visual sesuai perintah guru, no text labels, no letters, no watermark), `illustration_caption` (keterangan gambar singkat bahasa Indonesia maks 70 karakter), dan `illustration_target` (`kegiatan_inti`, `lkpd_ringkas`, atau `pemahaman_bermakna` — sesuaikan dengan {$targetSection}). Sistem akan otomatis memanggil Cloudflare AI untuk membuat file gambarnya. Jika perintah guru TIDAK meminta gambar, isi `illustration_prompt` dengan string kosong `\"\"`."
+            ? "\n- JIKA perintah guru meminta MEMBUAT, MENAMBAHKAN, MENGGANTI, atau MEMPERBAIKI GAMBAR / ILUSTRASI: JANGAN menulis placeholder teks kurung siku seperti `[Ilustrasi: ...]` atau pesan gagal memuat gambar! Sebagai gantinya, sertakan 5 key opsional berikut di dalam JSON: `illustration_prompt` (prompt bahasa Inggris 15-28 kata gaya flat vector educational textbook illustration, detail visual sesuai perintah guru, no text labels, no letters, no watermark), `illustration_keywords` (2-4 kata kunci pencarian bahasa Inggris untuk mencari di Pixabay/Wikimedia, contoh: `lung alveoli anatomy`), `illustration_type` (`illustration` atau `photo`), `illustration_caption` (keterangan gambar singkat bahasa Indonesia maks 70 karakter), dan `illustration_target` (`kegiatan_inti`, `lkpd_ringkas`, atau `pemahaman_bermakna` — sesuaikan dengan {$targetSection}). Sistem akan otomatis memanggil penyedia gambar aktif untuk menyiapkan file gambarnya. Jika perintah guru TIDAK meminta gambar, isi `illustration_prompt` dan `illustration_keywords` dengan string kosong `\"\"`."
             : '';
 
         return <<<PROMPT

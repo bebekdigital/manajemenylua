@@ -22,6 +22,7 @@ class RppAiSetting extends Model
         'image_model',
         'cf_account_id',
         'cf_api_token_encrypted',
+        'pixabay_api_key_encrypted',
         'image_daily_limit_per_user',
         'updated_by',
     ];
@@ -56,6 +57,11 @@ class RppAiSetting extends Model
         return $this->decryptSecret($this->cf_api_token_encrypted);
     }
 
+    public function getDecryptedPixabayApiKey(): ?string
+    {
+        return $this->decryptSecret($this->pixabay_api_key_encrypted);
+    }
+
     public function setPlainApiKey(?string $plainKey): void
     {
         $this->setEncryptedColumn('api_key_encrypted', $plainKey);
@@ -71,6 +77,11 @@ class RppAiSetting extends Model
         $this->setEncryptedColumn('cf_api_token_encrypted', $plainToken);
     }
 
+    public function setPlainPixabayApiKey(?string $plainKey): void
+    {
+        $this->setEncryptedColumn('pixabay_api_key_encrypted', $plainKey);
+    }
+
     public function getMaskedApiKey(): ?string
     {
         return $this->maskSecret($this->getDecryptedApiKey());
@@ -84,6 +95,11 @@ class RppAiSetting extends Model
     public function getMaskedCfApiToken(): ?string
     {
         return $this->maskSecret($this->getDecryptedCfApiToken());
+    }
+
+    public function getMaskedPixabayApiKey(): ?string
+    {
+        return $this->maskSecret($this->getDecryptedPixabayApiKey());
     }
 
     private function setEncryptedColumn(string $column, ?string $plain): void
