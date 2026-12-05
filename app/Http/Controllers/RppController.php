@@ -386,6 +386,7 @@ class RppController extends Controller
             'asesmen' => ['nullable', 'string'],
             'lkpd_ringkas' => ['nullable', 'string'],
             'refleksi_guru' => ['nullable', 'string'],
+            'include_illustration' => ['nullable', 'boolean'],
         ], [
             'instruction.required' => 'Tuliskan perintah lanjutan untuk AI terlebih dahulu.',
             'instruction.min' => 'Perintah lanjutan minimal 3 karakter.',
@@ -396,12 +397,19 @@ class RppController extends Controller
             return $errorResponse;
         }
 
+        $canIncludeIllustration = (bool) ($validated['include_illustration'] ?? false)
+            && Schema::hasColumn('rpp_ai_settings', 'image_enabled')
+            && $setting->image_enabled
+            && ! empty($setting->cf_account_id)
+            && ! empty($setting->getDecryptedCfApiToken());
+
         try {
             $result = $this->aiService->refine(
                 $setting,
                 $validated,
                 $validated['instruction'],
-                (string) ($validated['target_section'] ?? 'all')
+                (string) ($validated['target_section'] ?? 'all'),
+                $canIncludeIllustration
             );
         } catch (\Throwable $e) {
             return response()->json([
@@ -416,6 +424,7 @@ class RppController extends Controller
         return response()->json([
             'message' => 'Modul Ajar berhasil disempurnakan oleh AI sesuai perintah Anda.',
             'draft' => $result['data'],
+            'illustration' => $result['illustration'] ?? null,
             'ai_provider' => $result['provider'],
             'ai_model' => $result['model'],
             'used_today' => (int) $usage->count,

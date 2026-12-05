@@ -512,13 +512,20 @@ const refineTargetOptions = [
     { value: 'kegiatan_penutup', label: 'Kegiatan Penutup' },
 ];
 
-const refinePresets = [
-    'Pertajam langkah Kegiatan Inti agar lebih interaktif untuk siswa',
-    'Tambahkan rubrik penilaian detail pada bagian Asesmen',
-    'Perkaya LKPD dengan 5 soal latihan HOTS beserta petunjuknya',
-    'Tambahkan penguatan adab Islami dan kutipan ayat/hadits yang relevan',
-    'Sederhanakan bahasa agar lebih ringkas dan mudah diikuti',
-];
+const refinePresets = computed(() => {
+    const list = [
+        'Pertajam langkah Kegiatan Inti agar lebih interaktif untuk siswa',
+        'Tambahkan rubrik penilaian detail pada bagian Asesmen',
+        'Perkaya LKPD dengan 5 soal latihan HOTS beserta petunjuknya',
+        'Tambahkan penguatan adab Islami dan kutipan ayat/hadits yang relevan',
+        'Sederhanakan bahasa agar lebih ringkas dan mudah diikuti',
+    ];
+    if (canUseAiImage.value) {
+        list.push('Buatkan gambar ilustrasi materi yang relevan');
+    }
+    return list;
+});
+const refineStatusText = ref('');
 
 async function submitRefineInstruction() {
     refineError.value = '';
@@ -528,6 +535,8 @@ async function submitRefineInstruction() {
         return;
     }
 
+    const wantIllustration = canUseAiImage.value && aiState.remaining_images_today > 0;
+    refineStatusText.value = 'AI sedang menyempurnakan draf Modul Ajar...';
     isRefining.value = true;
     try {
         const response = await fetch('/pembelajaran/perangkat/rpp/refine', {
@@ -537,6 +546,7 @@ async function submitRefineInstruction() {
             body: JSON.stringify({
                 instruction: prompt,
                 target_section: refineTargetSection.value,
+                include_illustration: wantIllustration,
                 unit: modulForm.unit,
                 kelas: modulForm.kelas,
                 fase: modulForm.fase,
@@ -575,11 +585,64 @@ async function submitRefineInstruction() {
             aiState.remaining_today = data.remaining_today ?? Math.max(0, aiState.daily_limit_per_user - data.used_today);
         }
 
+        let imageWarning = '';
+        const illustrationMeta = data?.illustration;
+
+        if (wantIllustration && illustrationMeta?.prompt) {
+            refineStatusText.value = 'Menggambar ilustrasi materi dengan Cloudflare Workers AI...';
+            try {
+                const imgResp = await fetch('/pembelajaran/perangkat/rpp/generate-image', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: getRequestHeaders(),
+                    body: JSON.stringify({
+                        prompt: illustrationMeta.prompt,
+                        caption: illustrationMeta.caption || `Ilustrasi ${modulForm.topik_materi}`,
+                    }),
+                });
+                const imgData = await imgResp.json().catch(() => ({}));
+                if (imgResp.ok && imgData?.url) {
+                    const allowedFields = ['kegiatan_inti', 'lkpd_ringkas', 'pemahaman_bermakna', 'kegiatan_pendahuluan', 'asesmen'];
+                    const preferred = refineTargetSection.value !== 'all' && allowedFields.includes(refineTargetSection.value)
+                        ? refineTargetSection.value
+                        : (allowedFields.includes(illustrationMeta.target) ? illustrationMeta.target : 'lkpd_ringkas');
+                    const caption = imgData.caption || illustrationMeta.caption || 'Ilustrasi Materi';
+                    const markdownImg = `![${caption}](${imgData.url})`;
+
+                    // Bersihkan placeholder teks [Ilustrasi ...] bila AI sempat menuliskannya
+                    let sectionText = String(modulForm[preferred] || '')
+                        .replace(/\[(?:Ilustrasi|Gambar)[^\]]*\]/gi, '')
+                        .trim();
+
+                    const isReplaceRequest = /\b(ganti|ubah|perbaiki|buat ulang)\b/i.test(prompt);
+                    if (isReplaceRequest && /!\[[^\]]*\]\([^)]+\)/.test(sectionText)) {
+                        sectionText = sectionText.replace(/!\[[^\]]*\]\([^)]+\)(?![\s\S]*!\[[^\]]*\]\([^)]+\))/, markdownImg);
+                    } else {
+                        sectionText = sectionText ? `${sectionText}\n\n${markdownImg}` : markdownImg;
+                    }
+
+                    modulForm[preferred] = sectionText;
+                    handleImageUsageUpdated(imgData);
+                } else {
+                    imageWarning = extractError(imgData, 'Gambar ilustrasi belum dapat dibuat.');
+                }
+            } catch {
+                imageWarning = 'Koneksi ke Cloudflare AI terputus saat membuat gambar.';
+            }
+        }
+
         refineInstruction.value = '';
-        showToast('success', data?.message || 'Modul Ajar berhasil disempurnakan sesuai perintah Anda.');
+        if (imageWarning) {
+            showToast('error', `Teks diperbarui, tetapi gambar gagal: ${imageWarning}`);
+        } else if (wantIllustration && illustrationMeta?.prompt) {
+            showToast('success', 'Modul Ajar & gambar ilustrasi berhasil diperbarui oleh AI.');
+        } else {
+            showToast('success', data?.message || 'Modul Ajar berhasil disempurnakan sesuai perintah Anda.');
+        }
     } catch {
         refineError.value = 'Koneksi terputus saat menghubungi layanan AI.';
     } finally {
+        refineStatusText.value = '';
         isRefining.value = false;
     }
 }
@@ -1435,7 +1498,7 @@ onUnmounted(() => {
                                     </h3>
                                 </div>
                                 <span class="text-[11px] font-semibold text-emerald-800">
-                                    {{ isRefining ? 'AI sedang memperbarui...' : 'Opsional jika masih ada bagian yang perlu ditingkatkan' }}
+                                    {{ isRefining ? (refineStatusText || 'AI sedang memperbarui...') : 'Opsional jika masih ada bagian yang perlu ditingkatkan' }}
                                 </span>
                             </div>
 

@@ -52,9 +52,9 @@ class RppAiService
      * @param  array<string, mixed>  $currentPlan
      * @return array{data: array<string, string>, illustration: ?array{prompt: string, caption: string, target: string}, provider: string, model: string}
      */
-    public function refine(RppAiSetting $setting, array $currentPlan, string $instruction, string $targetSection = 'all'): array
+    public function refine(RppAiSetting $setting, array $currentPlan, string $instruction, string $targetSection = 'all', bool $includeIllustration = false): array
     {
-        return $this->executeWithFallback($setting, $this->buildRefinePrompt($currentPlan, $instruction, $targetSection));
+        return $this->executeWithFallback($setting, $this->buildRefinePrompt($currentPlan, $instruction, $targetSection, $includeIllustration));
     }
 
     /**
@@ -370,7 +370,7 @@ PROMPT;
     /**
      * @param  array<string, mixed>  $currentPlan
      */
-    private function buildRefinePrompt(array $currentPlan, string $instruction, string $targetSection = 'all'): string
+    private function buildRefinePrompt(array $currentPlan, string $instruction, string $targetSection = 'all', bool $includeIllustration = false): string
     {
         $meta = [
             'unit' => (string) ($currentPlan['unit'] ?? ''),
@@ -408,6 +408,10 @@ PROMPT;
             ? "Fokus utama penyempurnaan pada bagian: {$targetSection} (bagian lain tetap pertahankan kualitas dan selaraskan jika perlu)."
             : 'Perbaiki atau tingkatkan bagian yang diminta sambil menjaga keutuhan seluruh Modul Ajar.';
 
+        $illustrationInstruction = $includeIllustration
+            ? "\n- JIKA perintah guru meminta MEMBUAT, MENAMBAHKAN, MENGGANTI, atau MEMPERBAIKI GAMBAR / ILUSTRASI: JANGAN menulis placeholder teks kurung siku seperti `[Ilustrasi: ...]` atau pesan gagal memuat gambar! Sebagai gantinya, sertakan 3 key opsional berikut di dalam JSON: `illustration_prompt` (prompt bahasa Inggris 15-28 kata gaya flat vector educational textbook illustration, detail visual sesuai perintah guru, no text labels, no letters, no watermark), `illustration_caption` (keterangan gambar singkat bahasa Indonesia maks 70 karakter), dan `illustration_target` (`kegiatan_inti`, `lkpd_ringkas`, atau `pemahaman_bermakna` — sesuaikan dengan {$targetSection}). Sistem akan otomatis memanggil Cloudflare AI untuk membuat file gambarnya. Jika perintah guru TIDAK meminta gambar, isi `illustration_prompt` dengan string kosong `\"\"`."
+            : '';
+
         return <<<PROMPT
 Berikut adalah draft Modul Ajar Sekolah Islam Terpadu yang sudah disusun sebelumnya:
 Identitas: {$metaJson}
@@ -418,7 +422,10 @@ PERINTAH LANJUTAN DARI GURU:
 
 {$focusLine}
 
-Kembalikan HANYA JSON valid (tanpa markdown fence, tanpa teks lain) dengan KE-12 key yang sama persis (`capaian_pembelajaran`, `tujuan_pembelajaran`, `profil_pelajar`, `sarana_prasarana`, `pemahaman_bermakna`, `pertanyaan_pemantik`, `kegiatan_pendahuluan`, `kegiatan_inti`, `kegiatan_penutup`, `asesmen`, `lkpd_ringkas`, `refleksi_guru`). Pertahankan isi bagian yang tidak diminta diubah agar tidak hilang, dan tingkatkan bagian yang diminta secara detail, operasional, serta siap ajar. Jika menyajikan tabel gunakan tabel Markdown (`| ... |` dengan baris pemisah `| --- |`), dan jika ada rumus matematika/IPA gunakan notasi LaTeX `$...$` atau `$$...$$`.
+ATURAN PENTING:
+- Kembalikan HANYA JSON valid (tanpa markdown fence, tanpa teks lain) dengan KE-12 key yang sama persis (`capaian_pembelajaran`, `tujuan_pembelajaran`, `profil_pelajar`, `sarana_prasarana`, `pemahaman_bermakna`, `pertanyaan_pemantik`, `kegiatan_pendahuluan`, `kegiatan_inti`, `kegiatan_penutup`, `asesmen`, `lkpd_ringkas`, `refleksi_guru`).
+- Pertahankan isi bagian yang tidak diminta diubah agar tidak hilang, dan pertahankan link gambar Markdown `![...](/pembelajaran/perangkat/rpp/images/...)` yang sudah ada kecuali diminta menghapus/menggantinya.
+- Jika menyajikan tabel gunakan tabel Markdown (`| ... |` dengan baris pemisah `| --- |`), dan jika ada rumus matematika/IPA gunakan notasi LaTeX `$...$` atau `$$...$$`.{$illustrationInstruction}
 PROMPT;
     }
 

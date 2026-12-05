@@ -758,5 +758,19 @@ class RppTest extends TestCase
         $this->assertTrue($dom->loadXML($docXml));
         $this->assertStringContainsString('<w:drawing>', $docXml);
         $this->assertStringContainsString('Ilustrasi Siklus Air', $docXml);
+
+        // Follow-up refine command asking for an image returns illustration metadata instead of fake placeholder
+        $refineImgResp = $this->actingAs($this->teacher)
+            ->postJson('/pembelajaran/perangkat/rpp/refine', [
+                'instruction' => 'Tambahkan gambar anatomi alveolus manusia pada LKPD.',
+                'target_section' => 'lkpd_ringkas',
+                'include_illustration' => true,
+                'mapel' => 'IPA',
+                'topik_materi' => 'Sistem Pernapasan',
+                'lkpd_ringkas' => 'Amati bagian alveolus.',
+            ])
+            ->assertOk()
+            ->assertJsonPath('illustration.target', 'lkpd_ringkas');
+        $this->assertNotEmpty($refineImgResp->json('illustration.prompt'));
     }
 }
