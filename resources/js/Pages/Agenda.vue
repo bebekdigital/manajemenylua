@@ -16,6 +16,8 @@ const activeYear = ref(now.getFullYear());
 const activeMonth = ref(now.getMonth()); // 0-indexed (11 = Des)
 const showAllDates = ref(false);
 const selectedCalendarDate = ref('');
+const showMonthPicker = ref(false);
+const pickerYear = ref(now.getFullYear());
 
 const MONTH_NAMES_FULL = [
     'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -29,17 +31,35 @@ const activeYearMonthKey = computed(() => `${activeYear.value}-${String(activeMo
 
 function shiftMonth(delta) {
     showAllDates.value = false;
+    showMonthPicker.value = false;
     const next = new Date(activeYear.value, activeMonth.value + delta, 1);
     activeYear.value = next.getFullYear();
     activeMonth.value = next.getMonth();
     selectedCalendarDate.value = '';
 }
 
+function toggleMonthPicker() {
+    if (!showMonthPicker.value) {
+        pickerYear.value = activeYear.value;
+    }
+    showMonthPicker.value = !showMonthPicker.value;
+}
+
+function selectPickerMonth(monthIdx) {
+    activeYear.value = pickerYear.value;
+    activeMonth.value = monthIdx;
+    showAllDates.value = false;
+    selectedCalendarDate.value = '';
+    showMonthPicker.value = false;
+}
+
 function goToTodayMonth() {
     const today = new Date();
     activeYear.value = today.getFullYear();
     activeMonth.value = today.getMonth();
+    pickerYear.value = today.getFullYear();
     showAllDates.value = false;
+    showMonthPicker.value = false;
     selectedCalendarDate.value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 }
 
@@ -246,6 +266,8 @@ const CATEGORY_BADGE_MAP = {
 let agendaRowUid = 1;
 const showAddModal = ref(false);
 const modalError = ref('');
+const editingAgendaId = ref(null);
+const deletingAgenda = ref(null);
 
 function createBlankAgendaRow(dateStr = '') {
     return {
@@ -264,11 +286,57 @@ function createBlankAgendaRow(dateStr = '') {
 
 const newAgendaRows = ref([createBlankAgendaRow()]);
 
+function parseTimeRangeFromLabel(timeStr) {
+    const raw = String(timeStr || '').trim();
+    if (!raw || /1 hari penuh|sepanjang hari/i.test(raw)) {
+        return { is_full_day: true, time_start: '', time_end: '' };
+    }
+    const match = raw.match(/(\d{2}:\d{2})(?:\s*-\s*(\d{2}:\d{2}))?/);
+    if (match) {
+        return {
+            is_full_day: false,
+            time_start: match[1] || '',
+            time_end: match[2] || '',
+        };
+    }
+    return { is_full_day: false, time_start: '', time_end: '' };
+}
+
 function openAddModalWithDate(dateStr = '') {
     const defaultDate = dateStr || `${activeYearMonthKey.value}-01`;
+    editingAgendaId.value = null;
     modalError.value = '';
     newAgendaRows.value = [createBlankAgendaRow(defaultDate)];
     showAddModal.value = true;
+}
+
+function openEditAgendaModal(item) {
+    editingAgendaId.value = item.id;
+    modalError.value = '';
+    const parsedTime = parseTimeRangeFromLabel(item.time);
+    newAgendaRows.value = [{
+        _key: `edit-${item.id}`,
+        title: item.title || '',
+        category: item.category || 'Rapat',
+        date: item.date || '',
+        end_date: item.end_date && item.end_date !== item.date ? item.end_date : '',
+        is_full_day: parsedTime.is_full_day,
+        time_start: parsedTime.time_start,
+        time_end: parsedTime.time_end,
+        location: item.location || '',
+        description: item.description && item.description !== '-' ? item.description : '',
+    }];
+    showAddModal.value = true;
+}
+
+function confirmDeleteAgenda(item) {
+    deletingAgenda.value = item;
+}
+
+function executeDeleteAgenda() {
+    if (!deletingAgenda.value) return;
+    agendas.value = agendas.value.filter((a) => a.id !== deletingAgenda.value.id);
+    deletingAgenda.value = null;
 }
 
 function addAgendaDraftRow() {
@@ -314,7 +382,7 @@ function handleSaveAgenda() {
         const d = new Date(row.date);
         const endDate = row.end_date && row.end_date !== row.date ? row.end_date : row.date;
         return {
-            id: Date.now() + idx,
+            id: editingAgendaId.value ?? Date.now() + idx,
             title: row.title.trim(),
             category: row.category,
             date: row.date,
@@ -331,7 +399,17 @@ function handleSaveAgenda() {
         };
     });
 
-    agendas.value.unshift(...createdItems);
+    if (editingAgendaId.value !== null) {
+        const targetIdx = agendas.value.findIndex((a) => a.id === editingAgendaId.value);
+        if (targetIdx !== -1) {
+            agendas.value[targetIdx] = {
+                ...agendas.value[targetIdx],
+                ...createdItems[0],
+            };
+        }
+    } else {
+        agendas.value.unshift(...createdItems);
+    }
 
     const firstDate = new Date(createdItems[0].date);
     activeYear.value = firstDate.getFullYear();
@@ -339,6 +417,7 @@ function handleSaveAgenda() {
     showAllDates.value = false;
     selectedCalendarDate.value = createdItems.length === 1 ? createdItems[0].date : '';
 
+    editingAgendaId.value = null;
     showAddModal.value = false;
     newAgendaRows.value = [createBlankAgendaRow()];
 }
@@ -419,34 +498,104 @@ function handleSaveAgenda() {
 
                 <!-- Controls Row: Date Arrow Navigator + Category Dropdown + View Mode Icon Toggle -->
                 <div class="flex flex-wrap items-center gap-2 sm:gap-2.5">
-                    <!-- Date Arrow Navigator (< Bulan Tahun >) -->
-                    <div class="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1 gap-1">
-                        <button
-                            type="button"
-                            @click="shiftMonth(-1)"
-                            class="w-8 h-8 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 text-slate-700 hover:text-emerald-900 flex items-center justify-center cursor-pointer transition-colors"
-                            title="Bulan Sebelumnya"
-                            aria-label="Bulan Sebelumnya"
+                    <!-- Date Arrow Navigator (< Bulan Tahun >) + Month Picker Popover -->
+                    <div class="relative">
+                        <div class="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1 gap-1">
+                            <button
+                                type="button"
+                                @click="shiftMonth(-1)"
+                                class="w-8 h-8 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 text-slate-700 hover:text-emerald-900 flex items-center justify-center cursor-pointer transition-colors"
+                                title="Bulan Sebelumnya"
+                                aria-label="Bulan Sebelumnya"
+                            >
+                                <span class="material-symbols-outlined text-[18px]">chevron_left</span>
+                            </button>
+                            <button
+                                type="button"
+                                @click="toggleMonthPicker"
+                                class="px-2.5 h-8 rounded-lg text-xs font-extrabold text-slate-800 hover:bg-white transition-colors cursor-pointer whitespace-nowrap min-w-[120px] inline-flex items-center justify-center gap-1"
+                                title="Klik untuk memilih bulan tertentu"
+                            >
+                                <span>{{ showAllDates ? 'Semua Tanggal' : activeMonthLabel }}</span>
+                                <span class="material-symbols-outlined text-[15px] text-slate-500">expand_more</span>
+                            </button>
+                            <button
+                                type="button"
+                                @click="shiftMonth(1)"
+                                class="w-8 h-8 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 text-slate-700 hover:text-emerald-900 flex items-center justify-center cursor-pointer transition-colors"
+                                title="Bulan Berikutnya"
+                                aria-label="Bulan Berikutnya"
+                            >
+                                <span class="material-symbols-outlined text-[18px]">chevron_right</span>
+                            </button>
+                        </div>
+
+                        <!-- Backdrop for Month Picker -->
+                        <div
+                            v-if="showMonthPicker"
+                            class="fixed inset-0 z-30"
+                            @click="showMonthPicker = false"
+                        ></div>
+
+                        <!-- Month Picker Popover -->
+                        <div
+                            v-if="showMonthPicker"
+                            class="absolute left-0 top-full mt-2 z-40 w-64 rounded-2xl bg-white border border-slate-200 shadow-xl p-3 space-y-2.5"
                         >
-                            <span class="material-symbols-outlined text-[18px]">chevron_left</span>
-                        </button>
-                        <button
-                            type="button"
-                            @click="goToTodayMonth"
-                            class="px-2.5 h-8 rounded-lg text-xs font-extrabold text-slate-800 hover:bg-white transition-colors cursor-pointer whitespace-nowrap min-w-[116px] text-center"
-                            title="Klik untuk kembali ke bulan ini"
-                        >
-                            {{ showAllDates ? 'Semua Tanggal' : activeMonthLabel }}
-                        </button>
-                        <button
-                            type="button"
-                            @click="shiftMonth(1)"
-                            class="w-8 h-8 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 text-slate-700 hover:text-emerald-900 flex items-center justify-center cursor-pointer transition-colors"
-                            title="Bulan Berikutnya"
-                            aria-label="Bulan Berikutnya"
-                        >
-                            <span class="material-symbols-outlined text-[18px]">chevron_right</span>
-                        </button>
+                            <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                                <button
+                                    type="button"
+                                    @click="pickerYear -= 1"
+                                    class="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer"
+                                    title="Tahun Sebelumnya"
+                                >
+                                    <span class="material-symbols-outlined text-[18px]">chevron_left</span>
+                                </button>
+                                <span class="text-xs font-extrabold text-slate-900">{{ pickerYear }}</span>
+                                <button
+                                    type="button"
+                                    @click="pickerYear += 1"
+                                    class="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer"
+                                    title="Tahun Berikutnya"
+                                >
+                                    <span class="material-symbols-outlined text-[18px]">chevron_right</span>
+                                </button>
+                            </div>
+
+                            <div class="grid grid-cols-3 gap-1.5">
+                                <button
+                                    v-for="(mName, mIdx) in MONTH_NAMES_SHORT"
+                                    :key="mName"
+                                    type="button"
+                                    @click="selectPickerMonth(mIdx)"
+                                    :class="[
+                                        'py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer',
+                                        !showAllDates && activeYear === pickerYear && activeMonth === mIdx
+                                            ? 'bg-emerald-900 text-yellow-200 shadow-2xs'
+                                            : 'bg-slate-50 hover:bg-emerald-50 text-slate-700 hover:text-emerald-900',
+                                    ]"
+                                >
+                                    {{ mName }}
+                                </button>
+                            </div>
+
+                            <div class="pt-1 border-t border-slate-100 flex items-center justify-between">
+                                <button
+                                    type="button"
+                                    @click="goToTodayMonth"
+                                    class="text-[11px] font-bold text-emerald-800 hover:underline cursor-pointer"
+                                >
+                                    Bulan Ini
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="showMonthPicker = false"
+                                    class="text-[11px] font-semibold text-slate-500 hover:text-slate-700 cursor-pointer"
+                                >
+                                    Tutup
+                                </button>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Quick Toggle Semua Bulan (List mode) -->
@@ -623,11 +772,31 @@ function handleSaveAgenda() {
                             <span class="text-xl font-black text-slate-900 leading-none">{{ item.day }}</span>
                         </div>
                         <div class="min-w-0 flex-1 space-y-1">
-                            <div class="flex items-center gap-2 flex-wrap">
-                                <span :class="['px-2 py-0.5 rounded-lg text-[10.5px] font-bold border', item.badgeClass]">
-                                    {{ item.category }}
-                                </span>
-                                <h3 class="text-sm font-bold text-slate-900">{{ item.title }}</h3>
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="flex items-center gap-2 flex-wrap min-w-0">
+                                    <span :class="['px-2 py-0.5 rounded-lg text-[10.5px] font-bold border', item.badgeClass]">
+                                        {{ item.category }}
+                                    </span>
+                                    <h3 class="text-sm font-bold text-slate-900">{{ item.title }}</h3>
+                                </div>
+                                <div class="flex items-center gap-1 shrink-0">
+                                    <button
+                                        type="button"
+                                        @click="openEditAgendaModal(item)"
+                                        class="w-7 h-7 rounded-lg border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50 text-slate-500 hover:text-emerald-800 inline-flex items-center justify-center cursor-pointer"
+                                        title="Edit Agenda"
+                                    >
+                                        <span class="material-symbols-outlined text-[15px]">edit</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="confirmDeleteAgenda(item)"
+                                        class="w-7 h-7 rounded-lg border border-slate-200 hover:border-rose-300 hover:bg-rose-50 text-slate-500 hover:text-rose-700 inline-flex items-center justify-center cursor-pointer"
+                                        title="Hapus Agenda"
+                                    >
+                                        <span class="material-symbols-outlined text-[15px]">delete</span>
+                                    </button>
+                                </div>
                             </div>
                             <p class="text-xs text-slate-500">
                                 <span v-if="formatDateRangeLabel(item)" class="font-semibold text-emerald-800">{{ formatDateRangeLabel(item) }} • </span>
@@ -658,13 +827,35 @@ function handleSaveAgenda() {
 
                 <!-- Content -->
                 <div class="space-y-2 flex-1 min-w-0">
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <span :class="['px-2.5 py-0.5 rounded-lg text-xs font-bold border', item.badgeClass]">
-                            {{ item.category }}
-                        </span>
-                        <h3 class="text-base font-bold text-slate-900 group-hover:text-emerald-950 transition-colors">
-                            {{ item.title }}
-                        </h3>
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="flex items-center gap-2 flex-wrap min-w-0">
+                            <span :class="['px-2.5 py-0.5 rounded-lg text-xs font-bold border', item.badgeClass]">
+                                {{ item.category }}
+                            </span>
+                            <h3 class="text-base font-bold text-slate-900 group-hover:text-emerald-950 transition-colors">
+                                {{ item.title }}
+                            </h3>
+                        </div>
+
+                        <!-- Edit & Delete Actions -->
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button
+                                type="button"
+                                @click="openEditAgendaModal(item)"
+                                class="w-8 h-8 rounded-xl border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50 text-slate-500 hover:text-emerald-800 inline-flex items-center justify-center cursor-pointer transition-colors"
+                                title="Edit Agenda"
+                            >
+                                <span class="material-symbols-outlined text-[16px]">edit</span>
+                            </button>
+                            <button
+                                type="button"
+                                @click="confirmDeleteAgenda(item)"
+                                class="w-8 h-8 rounded-xl border border-slate-200 hover:border-rose-300 hover:bg-rose-50 text-slate-500 hover:text-rose-700 inline-flex items-center justify-center cursor-pointer transition-colors"
+                                title="Hapus Agenda"
+                            >
+                                <span class="material-symbols-outlined text-[16px]">delete</span>
+                            </button>
+                        </div>
                     </div>
 
                     <!-- Meta: Date Range (if any), Time, Location, Organizer -->
@@ -731,8 +922,12 @@ function handleSaveAgenda() {
                         <div class="flex items-center gap-2">
                             <span class="material-symbols-outlined text-emerald-700 text-xl">event_upcoming</span>
                             <div>
-                                <h3 class="text-sm font-extrabold text-slate-900">Tambah Agenda Baru</h3>
-                                <p class="text-[11px] text-slate-500">Bisa menambahkan lebih dari 1 agenda sekaligus sebelum disimpan.</p>
+                                <h3 class="text-sm font-extrabold text-slate-900">
+                                    {{ editingAgendaId !== null ? 'Edit Agenda' : 'Tambah Agenda Baru' }}
+                                </h3>
+                                <p class="text-[11px] text-slate-500">
+                                    {{ editingAgendaId !== null ? 'Perbarui detail jadwal agenda terpilih.' : 'Bisa menambahkan lebih dari 1 agenda sekaligus sebelum disimpan.' }}
+                                </p>
                             </div>
                         </div>
                         <button
@@ -870,6 +1065,7 @@ function handleSaveAgenda() {
                         </div>
 
                         <button
+                            v-if="editingAgendaId === null"
                             type="button"
                             @click="addAgendaDraftRow"
                             class="w-full py-2.5 rounded-xl border-2 border-dashed border-emerald-300 hover:border-emerald-500 bg-emerald-50/40 hover:bg-emerald-50 text-emerald-900 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
@@ -882,7 +1078,7 @@ function handleSaveAgenda() {
                     <!-- Modal Footer -->
                     <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-2.5 shrink-0">
                         <span class="text-[11px] font-bold text-slate-500">
-                            Total: {{ newAgendaRows.length }} agenda
+                            {{ editingAgendaId !== null ? 'Mode Sunting' : `Total: ${newAgendaRows.length} agenda` }}
                         </span>
                         <div class="flex items-center gap-2">
                             <button
@@ -897,9 +1093,55 @@ function handleSaveAgenda() {
                                 @click="handleSaveAgenda"
                                 class="px-4 py-2 rounded-xl text-xs font-bold text-yellow-200 bg-emerald-900 hover:bg-emerald-800 transition-colors shadow-2xs cursor-pointer"
                             >
-                                {{ newAgendaRows.length > 1 ? `Simpan ${newAgendaRows.length} Agenda` : 'Simpan Agenda' }}
+                                {{ editingAgendaId !== null ? 'Simpan Perubahan' : (newAgendaRows.length > 1 ? `Simpan ${newAgendaRows.length} Agenda` : 'Simpan Agenda') }}
                             </button>
                         </div>
+                    </div>
+                </div>
+            </div>
+        </Transition>
+
+        <!-- Modal Konfirmasi Hapus Agenda -->
+        <Transition
+            enter-active-class="transition duration-200 ease-out"
+            enter-from-class="opacity-0 scale-95"
+            enter-to-class="opacity-100 scale-100"
+            leave-active-class="transition duration-150 ease-in"
+            leave-from-class="opacity-100 scale-100"
+            leave-to-class="opacity-0 scale-95"
+        >
+            <div
+                v-if="deletingAgenda"
+                class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+                @click.self="deletingAgenda = null"
+            >
+                <div class="bg-white rounded-3xl max-w-sm w-full p-5 space-y-4 shadow-2xl border border-slate-200">
+                    <div class="flex items-start gap-3">
+                        <div class="w-10 h-10 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
+                            <span class="material-symbols-outlined text-[20px]">delete_forever</span>
+                        </div>
+                        <div class="min-w-0">
+                            <h3 class="text-sm font-extrabold text-slate-900">Hapus Agenda?</h3>
+                            <p class="text-xs text-slate-500 mt-1">
+                                Agenda <strong class="text-slate-800">{{ deletingAgenda.title }}</strong> akan dihapus dari daftar.
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-end gap-2 pt-1">
+                        <button
+                            type="button"
+                            @click="deletingAgenda = null"
+                            class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="button"
+                            @click="executeDeleteAgenda"
+                            class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 cursor-pointer"
+                        >
+                            Ya, Hapus
+                        </button>
                     </div>
                 </div>
             </div>
