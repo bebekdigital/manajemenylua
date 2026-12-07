@@ -24,7 +24,7 @@ const props = defineProps({
 const emit = defineEmits(['notify']);
 
 // ============================================================
-// Filter State: Chip Unit, TA, Semester ("Semua"), & Chip Rombel
+// Filter State: Chip Unit, TA & Semester Dropdowns, & Rombel Strip
 // ============================================================
 const unitList = computed(() => props.pembagianJpData?.units || []);
 const academicYears = computed(() => props.pembagianJpData?.academicYears || []);
@@ -44,8 +44,8 @@ const selectedUnit = ref(unitList.value[0]?.name || '');
 const selectedYearName = ref(activeYearRecord.value?.name || 'Semua');
 const selectedSemester = ref(activeYearRecord.value?.semester || 'Semua');
 const selectedClassroomId = ref('all');
-const searchEmployee = ref('');
-const onlyAssignedFilter = ref(false);
+const searchKeyword = ref('');
+const statusFilter = ref('all'); // 'all' | 'remaining' | 'assigned'
 const showBulkSkPanel = ref(false);
 const isSaving = ref(false);
 const validationBanner = ref('');
@@ -60,7 +60,6 @@ const yearNameOptions = computed(() => {
 
 const semesterOptions = ['Semua', 'Ganjil', 'Genap'];
 
-// Matching AcademicYear records for current TA + Semester filter
 const matchingAcademicYears = computed(() => {
     return academicYears.value.filter((y) => {
         if (selectedYearName.value !== 'Semua' && y.name !== selectedYearName.value) {
@@ -75,7 +74,6 @@ const matchingAcademicYears = computed(() => {
 
 const matchingAcademicYearIds = computed(() => new Set(matchingAcademicYears.value.map((y) => Number(y.id))));
 
-// Specific single AcademicYear (when both TA & Semester are NOT "Semua")
 const activeSpecificYear = computed(() => {
     if (selectedYearName.value === 'Semua' || selectedSemester.value === 'Semua') {
         return null;
@@ -110,7 +108,6 @@ function formatIndoDate(dateStr) {
     return `${parseInt(parts[2], 10)} ${m} ${parts[0]}`;
 }
 
-// Classrooms matching selectedUnit + TA-Semester filter
 const classroomsForFilter = computed(() => {
     return allClassrooms.value.filter((c) => {
         if (c.unit !== selectedUnit.value) return false;
@@ -119,7 +116,6 @@ const classroomsForFilter = computed(() => {
     });
 });
 
-// Keep selectedClassroomId synchronized when Unit / TA / Semester changes
 watch(
     [selectedUnit, selectedYearName, selectedSemester, classroomsForFilter],
     () => {
@@ -139,17 +135,10 @@ watch(
         ) {
             return;
         }
-        if (selectedClassroomId.value !== 'all') {
-            selectedClassroomId.value = list[0].id;
-        }
+        selectedClassroomId.value = list[0].id;
     },
     { immediate: true }
 );
-
-// Default initial classroom selection to first classroom if specific TA-Semester has classrooms
-if (activeSpecificYear.value && classroomsForFilter.value.length > 0) {
-    selectedClassroomId.value = classroomsForFilter.value[0].id;
-}
 
 const activeClassroom = computed(() => {
     if (!activeSpecificYear.value || selectedClassroomId.value === 'all') return null;
@@ -159,7 +148,7 @@ const activeClassroom = computed(() => {
 const isEditableClassroomMode = computed(() => Boolean(activeSpecificYear.value && activeClassroom.value));
 
 // ============================================================
-// Unit Subjects & Employees
+// Unit Subjects & Employees Catalog
 // ============================================================
 const unitSubjects = computed(() => {
     const list = props.subjectsByUnit?.[selectedUnit.value];
@@ -180,7 +169,7 @@ const unitEmployees = computed(() => {
 });
 
 // ============================================================
-// Draft Rows State for Active Classroom
+// Draft Rows State (Structured by Mapel)
 // ============================================================
 const draftRows = ref([]);
 const isDirty = ref(false);
@@ -202,6 +191,37 @@ watch(
     { immediate: true }
 );
 
+const employeeCatalog = computed(() => {
+    const map = new Map();
+    for (const emp of unitEmployees.value) {
+        map.set(Number(emp.id), {
+            id: Number(emp.id),
+            name: emp.name,
+            nipy: emp.nipy || '',
+            jabatan: emp.jabatan || '',
+        });
+    }
+
+    if (isEditableClassroomMode.value) {
+        const ayId = Number(activeSpecificYear.value.id);
+        const clsId = Number(activeClassroom.value.id);
+        for (const item of allAssignments.value) {
+            if (Number(item.academic_year_id) !== ayId || Number(item.classroom_id) !== clsId) continue;
+            const empId = Number(item.employee_id);
+            if (!map.has(empId)) {
+                map.set(empId, {
+                    id: empId,
+                    name: item.employee_name || `Pegawai #${empId}`,
+                    nipy: item.employee_nipy || '',
+                    jabatan: 'Riwayat Tersimpan',
+                });
+            }
+        }
+    }
+
+    return Array.from(map.values());
+});
+
 function buildClassroomDraftRows() {
     validationBanner.value = '';
     isDirty.value = false;
@@ -220,59 +240,36 @@ function buildClassroomDraftRows() {
         (a) => Number(a.academic_year_id) === ayId && Number(a.classroom_id) === clsId
     );
 
-    const savedByEmp = new Map();
+    const savedBySubjectId = new Map();
     for (const item of savedInClass) {
-        const empId = Number(item.employee_id);
-        if (!savedByEmp.has(empId)) savedByEmp.set(empId, []);
-        savedByEmp.get(empId).push(item);
-    }
-
-    // Merge active unit employees + any historical employee saved in this class
-    const employeeCatalog = new Map();
-    for (const emp of unitEmployees.value) {
-        employeeCatalog.set(Number(emp.id), {
-            id: Number(emp.id),
-            name: emp.name,
-            nipy: emp.nipy || '',
-            jabatan: emp.jabatan || '',
-        });
-    }
-    for (const item of savedInClass) {
-        const empId = Number(item.employee_id);
-        if (!employeeCatalog.has(empId)) {
-            employeeCatalog.set(empId, {
-                id: empId,
-                name: item.employee_name || `Pegawai #${empId}`,
-                nipy: item.employee_nipy || '',
-                jabatan: 'Riwayat Tersimpan',
-            });
+        let sid = item.subject_id ? Number(item.subject_id) : null;
+        if (!sid && item.subject_name) {
+            const byName = unitSubjects.value.find(
+                (s) => s.name.toLowerCase() === String(item.subject_name).toLowerCase()
+            );
+            if (byName) sid = Number(byName.id);
         }
+        if (!sid) continue;
+        if (!savedBySubjectId.has(sid)) savedBySubjectId.set(sid, []);
+        savedBySubjectId.get(sid).push(item);
     }
 
     const rows = [];
-    for (const emp of employeeCatalog.values()) {
-        const empSaved = savedByEmp.get(emp.id) || [];
-        if (empSaved.length > 0) {
-            empSaved.forEach((saved, idx) => {
-                // Match subject_id or fallback by name
-                let resolvedSubjectId = saved.subject_id ? Number(saved.subject_id) : '';
-                if (!resolvedSubjectId && saved.subject_name) {
-                    const byName = unitSubjects.value.find(
-                        (s) => s.name.toLowerCase() === String(saved.subject_name).toLowerCase()
-                    );
-                    if (byName) resolvedSubjectId = Number(byName.id);
-                }
+    for (const sub of unitSubjects.value) {
+        const sid = Number(sub.id);
+        const subSaved = savedBySubjectId.get(sid) || [];
 
+        if (subSaved.length > 0) {
+            subSaved.forEach((saved, idx) => {
                 rows.push({
                     _key: `row-${saved.id || localRowCounter++}`,
                     id: saved.id || null,
-                    employee_id: emp.id,
-                    employee_name: emp.name,
-                    employee_nipy: emp.nipy,
-                    employee_jabatan: emp.jabatan,
+                    subject_id: sid,
+                    subject_name: sub.name,
+                    subject_category: sub.category || 'Wajib',
+                    subject_quota_jp: Number(sub.jp_per_week) || 0,
                     is_primary_row: idx === 0,
-                    subject_id: resolvedSubjectId,
-                    subject_name_fallback: saved.subject_name || '',
+                    employee_id: saved.employee_id ? Number(saved.employee_id) : '',
                     jp: saved.jp ?? '',
                     no_sk: saved.no_sk || '',
                     tanggal_sk: saved.tanggal_sk || '',
@@ -282,15 +279,14 @@ function buildClassroomDraftRows() {
             });
         } else {
             rows.push({
-                _key: `draft-${emp.id}-${localRowCounter++}`,
+                _key: `draft-sub-${sid}-${localRowCounter++}`,
                 id: null,
-                employee_id: emp.id,
-                employee_name: emp.name,
-                employee_nipy: emp.nipy,
-                employee_jabatan: emp.jabatan,
+                subject_id: sid,
+                subject_name: sub.name,
+                subject_category: sub.category || 'Wajib',
+                subject_quota_jp: Number(sub.jp_per_week) || 0,
                 is_primary_row: true,
-                subject_id: '',
-                subject_name_fallback: '',
+                employee_id: '',
                 jp: '',
                 no_sk: '',
                 tanggal_sk: '',
@@ -304,7 +300,7 @@ function buildClassroomDraftRows() {
 }
 
 watch(
-    [isEditableClassroomMode, activeSpecificYear, activeClassroom, () => props.pembagianJpData?.assignments, unitEmployees],
+    [isEditableClassroomMode, activeSpecificYear, activeClassroom, () => props.pembagianJpData?.assignments, unitSubjects],
     () => {
         buildClassroomDraftRows();
     },
@@ -316,29 +312,28 @@ function markDirty() {
     validationBanner.value = '';
 }
 
-function countRowsForEmployee(employeeId) {
-    return draftRows.value.filter((r) => Number(r.employee_id) === Number(employeeId)).length;
+function countRowsForSubject(subjectId) {
+    return draftRows.value.filter((r) => Number(r.subject_id) === Number(subjectId)).length;
 }
 
-function addExtraSubjectRow(sourceRow) {
-    const empRowsIndices = [];
+function addExtraTeacherRow(sourceRow) {
+    const indices = [];
     draftRows.value.forEach((r, idx) => {
-        if (Number(r.employee_id) === Number(sourceRow.employee_id)) {
-            empRowsIndices.push(idx);
+        if (Number(r.subject_id) === Number(sourceRow.subject_id)) {
+            indices.push(idx);
         }
     });
-    const insertAfterIdx = empRowsIndices.length > 0 ? empRowsIndices[empRowsIndices.length - 1] : draftRows.value.length - 1;
+    const insertAfterIdx = indices.length > 0 ? indices[indices.length - 1] : draftRows.value.length - 1;
 
     const newRow = {
-        _key: `extra-${sourceRow.employee_id}-${localRowCounter++}`,
+        _key: `extra-sub-${sourceRow.subject_id}-${localRowCounter++}`,
         id: null,
-        employee_id: sourceRow.employee_id,
-        employee_name: sourceRow.employee_name,
-        employee_nipy: sourceRow.employee_nipy,
-        employee_jabatan: sourceRow.employee_jabatan,
+        subject_id: sourceRow.subject_id,
+        subject_name: sourceRow.subject_name,
+        subject_category: sourceRow.subject_category,
+        subject_quota_jp: sourceRow.subject_quota_jp,
         is_primary_row: false,
-        subject_id: '',
-        subject_name_fallback: '',
+        employee_id: '',
         jp: '',
         no_sk: sourceRow.no_sk || bulkMeta.no_sk || '',
         tanggal_sk: sourceRow.tanggal_sk || bulkMeta.tanggal_sk || '',
@@ -351,20 +346,19 @@ function addExtraSubjectRow(sourceRow) {
 }
 
 function clearOrRemoveRow(row) {
-    const empRowCount = countRowsForEmployee(row.employee_id);
-    if (empRowCount > 1) {
+    const rowCount = countRowsForSubject(row.subject_id);
+    if (rowCount > 1) {
         const idx = draftRows.value.findIndex((r) => r._key === row._key);
         if (idx !== -1) {
             draftRows.value.splice(idx, 1);
-            // Ensure first remaining row of employee has is_primary_row = true
-            const firstRemaining = draftRows.value.find((r) => Number(r.employee_id) === Number(row.employee_id));
+            const firstRemaining = draftRows.value.find((r) => Number(r.subject_id) === Number(row.subject_id));
             if (firstRemaining) firstRemaining.is_primary_row = true;
             markDirty();
         }
         return;
     }
 
-    row.subject_id = '';
+    row.employee_id = '';
     row.jp = '';
     row.no_sk = '';
     row.tanggal_sk = '';
@@ -374,12 +368,12 @@ function clearOrRemoveRow(row) {
 }
 
 // ============================================================
-// Real-time Quota & Remaining JP Calculation per Subject
+// Real-time Quota & Remaining JP Calculation Inside Mapel Column
 // ============================================================
 const usedJpBySubjectInDraft = computed(() => {
     const totals = new Map();
     for (const row of draftRows.value) {
-        if (!row.subject_id) continue;
+        if (!row.employee_id) continue;
         const sid = Number(row.subject_id);
         const jpVal = Math.max(0, Number(row.jp) || 0);
         totals.set(sid, (totals.get(sid) || 0) + jpVal);
@@ -387,73 +381,19 @@ const usedJpBySubjectInDraft = computed(() => {
     return totals;
 });
 
-// Used JP in Recap mode (across filtered classrooms)
-const recapAssignments = computed(() => {
-    return allAssignments.value.filter((a) => {
-        if (a.unit !== selectedUnit.value) return false;
-        if (!matchingAcademicYearIds.value.has(Number(a.academic_year_id))) return false;
-        if (selectedClassroomId.value !== 'all' && Number(a.classroom_id) !== Number(selectedClassroomId.value)) {
-            return false;
-        }
-        return true;
-    });
-});
+function getSubjectQuotaMeta(subjectId) {
+    const sub = unitSubjectsById.value.get(Number(subjectId));
+    const quota = Number(sub?.jp_per_week ?? 0);
+    const used = usedJpBySubjectInDraft.value.get(Number(subjectId)) || 0;
+    const remaining = quota - used;
 
-const subjectQuotaList = computed(() => {
-    const multiplier = isEditableClassroomMode.value
-        ? 1
-        : Math.max(1, classroomsForFilter.value.length);
+    let status = 'empty';
+    if (used > quota) status = 'over';
+    else if (used === quota && quota > 0) status = 'full';
+    else if (used > 0) status = 'partial';
 
-    const recapMap = new Map();
-    if (!isEditableClassroomMode.value) {
-        for (const a of recapAssignments.value) {
-            const key = a.subject_id ? Number(a.subject_id) : a.subject_name;
-            recapMap.set(key, (recapMap.get(key) || 0) + (Number(a.jp) || 0));
-        }
-    }
-
-    return unitSubjects.value.map((sub) => {
-        const sid = Number(sub.id);
-        const quota = (Number(sub.jp_per_week) || 0) * multiplier;
-        const used = isEditableClassroomMode.value
-            ? (usedJpBySubjectInDraft.value.get(sid) || 0)
-            : (recapMap.get(sid) ?? recapMap.get(sub.name) ?? 0);
-        const remaining = quota - used;
-        let status = 'empty';
-        if (used > quota) status = 'over';
-        else if (used === quota && quota > 0) status = 'full';
-        else if (used > 0) status = 'partial';
-
-        return {
-            id: sid,
-            name: sub.name,
-            category: sub.category,
-            base_jp: Number(sub.jp_per_week) || 0,
-            quota,
-            used,
-            remaining,
-            status,
-        };
-    });
-});
-
-const quotaOverview = computed(() => {
-    const list = subjectQuotaList.value;
-    const totalQuota = list.reduce((s, i) => s + i.quota, 0);
-    const totalUsed = list.reduce((s, i) => s + i.used, 0);
-    const fullCount = list.filter((i) => i.status === 'full').length;
-    const overCount = list.filter((i) => i.status === 'over').length;
-    const remainingTotal = Math.max(0, totalQuota - totalUsed);
-
-    return {
-        totalQuota,
-        totalUsed,
-        remainingTotal,
-        fullCount,
-        overCount,
-        subjectCount: list.length,
-    };
-});
+    return { quota, used, remaining, status };
+}
 
 function getSubjectRemainingExcludingRow(subjectId, currentRow) {
     const sub = unitSubjectsById.value.get(Number(subjectId));
@@ -461,7 +401,7 @@ function getSubjectRemainingExcludingRow(subjectId, currentRow) {
     const quota = Number(sub.jp_per_week) || 0;
     let usedOthers = 0;
     for (const r of draftRows.value) {
-        if (r._key === currentRow._key) continue;
+        if (r._key === currentRow._key || !r.employee_id) continue;
         if (Number(r.subject_id) === Number(subjectId)) {
             usedOthers += Math.max(0, Number(r.jp) || 0);
         }
@@ -469,50 +409,17 @@ function getSubjectRemainingExcludingRow(subjectId, currentRow) {
     return quota - usedOthers;
 }
 
-function getSubjectOptionLabel(sub, currentRow) {
-    const rem = getSubjectRemainingExcludingRow(sub.id, currentRow);
-    const quota = Number(sub.jp_per_week) || 0;
-    if (rem <= 0) {
-        return `${sub.name} — Penuh (${quota}/${quota} JP)`;
-    }
-    if (rem === quota) {
-        return `${sub.name} (${quota} JP)`;
-    }
-    return `${sub.name} — Sisa ${rem} dari ${quota} JP`;
-}
-
-function isSubjectOptionDisabled(sub, currentRow) {
-    if (Number(currentRow.subject_id) === Number(sub.id)) return false;
-    // Prevent selecting same subject twice on same employee
-    const sameEmpHasSub = draftRows.value.some(
+function isEmployeeOptionDisabled(employeeId, currentRow) {
+    if (Number(currentRow.employee_id) === Number(employeeId)) return false;
+    return draftRows.value.some(
         (r) =>
             r._key !== currentRow._key &&
-            Number(r.employee_id) === Number(currentRow.employee_id) &&
-            Number(r.subject_id) === Number(sub.id)
+            Number(r.subject_id) === Number(currentRow.subject_id) &&
+            Number(r.employee_id) === Number(employeeId)
     );
-    if (sameEmpHasSub) return true;
-
-    return getSubjectRemainingExcludingRow(sub.id, currentRow) <= 0;
 }
 
-function onRowSubjectChange(row) {
-    markDirty();
-    if (!row.subject_id) {
-        row.jp = '';
-        return;
-    }
-    const rem = getSubjectRemainingExcludingRow(row.subject_id, row);
-    if (rem > 0) {
-        const currentJp = Number(row.jp) || 0;
-        if (currentJp <= 0 || currentJp > rem) {
-            row.jp = rem;
-        }
-    }
-    if (!row.tmt && periodBounds.value.start) row.tmt = periodBounds.value.start;
-    if (!row.tst && periodBounds.value.end) row.tst = periodBounds.value.end;
-}
-
-// Teacher cumulative JP across ALL classrooms in current TA-Semester
+// Cumulative JP per employee across ALL classrooms in current TA-Semester
 const teacherSemesterTotalJp = computed(() => {
     const map = new Map();
     if (!activeSpecificYear.value) return map;
@@ -527,7 +434,7 @@ const teacherSemesterTotalJp = computed(() => {
     }
 
     for (const r of draftRows.value) {
-        if (!r.subject_id) continue;
+        if (!r.employee_id) continue;
         const empId = Number(r.employee_id);
         map.set(empId, (map.get(empId) || 0) + (Number(r.jp) || 0));
     }
@@ -535,13 +442,40 @@ const teacherSemesterTotalJp = computed(() => {
     return map;
 });
 
+function getEmployeeOptionLabel(emp) {
+    const semJp = teacherSemesterTotalJp.value.get(Number(emp.id)) || 0;
+    if (semJp > 0) {
+        return `${emp.name} (${semJp} JP sem.)`;
+    }
+    return emp.name;
+}
+
+function onRowEmployeeChange(row) {
+    markDirty();
+    if (!row.employee_id) {
+        row.jp = '';
+        return;
+    }
+    const rem = getSubjectRemainingExcludingRow(row.subject_id, row);
+    if (rem > 0) {
+        const currentJp = Number(row.jp) || 0;
+        if (currentJp <= 0 || currentJp > rem) {
+            row.jp = rem;
+        }
+    } else if (!row.jp) {
+        row.jp = 1;
+    }
+    if (!row.tmt && periodBounds.value.start) row.tmt = periodBounds.value.start;
+    if (!row.tst && periodBounds.value.end) row.tst = periodBounds.value.end;
+}
+
 function isRowDateOutOfRange(dateVal) {
     if (!dateVal || !periodBounds.value.start || !periodBounds.value.end) return false;
     return dateVal < periodBounds.value.start || dateVal > periodBounds.value.end;
 }
 
 function getRowValidationError(row) {
-    if (!row.subject_id) return '';
+    if (!row.employee_id) return '';
     const sub = unitSubjectsById.value.get(Number(row.subject_id));
     if (!sub) return 'Mapel tidak valid';
     const jp = Number(row.jp) || 0;
@@ -555,19 +489,38 @@ function getRowValidationError(row) {
     return '';
 }
 
+const classroomOverview = computed(() => {
+    let totalQuota = 0;
+    let totalUsed = 0;
+    for (const sub of unitSubjects.value) {
+        const meta = getSubjectQuotaMeta(sub.id);
+        totalQuota += meta.quota;
+        totalUsed += meta.used;
+    }
+    return {
+        totalQuota,
+        totalUsed,
+        remaining: Math.max(0, totalQuota - totalUsed),
+    };
+});
+
 const visibleDraftRows = computed(() => {
-    const q = searchEmployee.value.trim().toLowerCase();
+    const q = searchKeyword.value.trim().toLowerCase();
     return draftRows.value.filter((row) => {
-        if (onlyAssignedFilter.value && !row.subject_id) {
+        if (statusFilter.value === 'assigned' && !row.employee_id) {
             return false;
         }
+        if (statusFilter.value === 'remaining') {
+            const meta = getSubjectQuotaMeta(row.subject_id);
+            if (meta.remaining <= 0) return false;
+        }
         if (!q) return true;
-        const subjectObj = row.subject_id ? unitSubjectsById.value.get(Number(row.subject_id)) : null;
+        const emp = row.employee_id ? employeeCatalog.value.find((e) => Number(e.id) === Number(row.employee_id)) : null;
         return (
-            String(row.employee_name || '').toLowerCase().includes(q) ||
-            String(row.employee_nipy || '').toLowerCase().includes(q) ||
-            String(row.no_sk || '').toLowerCase().includes(q) ||
-            String(subjectObj?.name || '').toLowerCase().includes(q)
+            String(row.subject_name || '').toLowerCase().includes(q) ||
+            String(row.subject_category || '').toLowerCase().includes(q) ||
+            String(emp?.name || '').toLowerCase().includes(q) ||
+            String(row.no_sk || '').toLowerCase().includes(q)
         );
     });
 });
@@ -591,7 +544,7 @@ function applyBulkSkMeta(targetMode = 'assigned') {
 
     let applied = 0;
     for (const row of draftRows.value) {
-        if (targetMode === 'assigned' && !row.subject_id) continue;
+        if (targetMode === 'assigned' && !row.employee_id) continue;
         if (bulkMeta.no_sk.trim() !== '') row.no_sk = bulkMeta.no_sk.trim();
         if (bulkMeta.tanggal_sk) row.tanggal_sk = bulkMeta.tanggal_sk;
         if (bulkMeta.tmt) row.tmt = bulkMeta.tmt;
@@ -603,7 +556,7 @@ function applyBulkSkMeta(targetMode = 'assigned') {
         markDirty();
         emit('notify', 'success', `SK & rentang TMT/TST diterapkan ke ${applied} baris.`);
     } else {
-        emit('notify', 'error', 'Pilih minimal satu Mapel terlebih dahulu atau gunakan tombol "Semua Baris".');
+        emit('notify', 'error', 'Pilih minimal satu Pegawai terlebih dahulu atau gunakan tombol "Semua Baris".');
     }
 }
 
@@ -611,12 +564,12 @@ function saveClassroomAssignments() {
     if (!isEditableClassroomMode.value || isSaving.value) return;
 
     validationBanner.value = '';
-    const filledRows = draftRows.value.filter((r) => Boolean(r.subject_id));
+    const filledRows = draftRows.value.filter((r) => Boolean(r.employee_id));
 
     for (const row of filledRows) {
         const err = getRowValidationError(row);
         if (err) {
-            validationBanner.value = `${row.employee_name}: ${err}.`;
+            validationBanner.value = `${row.subject_name}: ${err}.`;
             emit('notify', 'error', validationBanner.value);
             return;
         }
@@ -659,6 +612,40 @@ function saveClassroomAssignments() {
     );
 }
 
+// ============================================================
+// Recap Helpers (Semua TA / Semua Semester / Semua Kelas)
+// ============================================================
+const recapAssignments = computed(() => {
+    return allAssignments.value.filter((a) => {
+        if (a.unit !== selectedUnit.value) return false;
+        if (!matchingAcademicYearIds.value.has(Number(a.academic_year_id))) return false;
+        if (selectedClassroomId.value !== 'all' && Number(a.classroom_id) !== Number(selectedClassroomId.value)) {
+            return false;
+        }
+        return true;
+    });
+});
+
+const recapUsedBySubjectInClassroom = computed(() => {
+    const map = new Map();
+    for (const a of recapAssignments.value) {
+        const key = `${a.classroom_id}:${a.subject_id || a.subject_name}`;
+        map.set(key, (map.get(key) || 0) + (Number(a.jp) || 0));
+    }
+    return map;
+});
+
+function getRecapSubjectStatus(item) {
+    const sub = item.subject_id ? unitSubjectsById.value.get(Number(item.subject_id)) : null;
+    if (!sub) return null;
+    const quota = Number(sub.jp_per_week) || 0;
+    const key = `${item.classroom_id}:${item.subject_id || item.subject_name}`;
+    const used = recapUsedBySubjectInClassroom.value.get(key) || Number(item.jp) || 0;
+    const rem = quota - used;
+    if (rem <= 0) return { label: `Penuh (${used}/${quota} JP)`, full: true };
+    return { label: `Sisa ${rem} dari ${quota} JP`, full: false };
+}
+
 function jumpToSpecificClassroom(classroom) {
     const ay = academicYears.value.find((y) => Number(y.id) === Number(classroom.academic_year_id));
     if (ay) {
@@ -676,12 +663,12 @@ function classroomAssignedJpCount(classroomId) {
 }
 
 const filteredRecapAssignments = computed(() => {
-    const q = searchEmployee.value.trim().toLowerCase();
+    const q = searchKeyword.value.trim().toLowerCase();
     if (!q) return recapAssignments.value;
     return recapAssignments.value.filter(
         (a) =>
-            String(a.employee_name || '').toLowerCase().includes(q) ||
             String(a.subject_name || '').toLowerCase().includes(q) ||
+            String(a.employee_name || '').toLowerCase().includes(q) ||
             String(a.classroom_name || '').toLowerCase().includes(q) ||
             String(a.no_sk || '').toLowerCase().includes(q)
     );
@@ -701,17 +688,17 @@ const filteredRecapAssignments = computed(() => {
 
         <template v-else>
             <!-- ============================================================ -->
-            <!-- FILTER PANEL: CHIP UNIT, TA, SEMESTER ("SEMUA"), & ROMBEL    -->
+            <!-- FILTER PANEL: CHIP UNIT, DROPDOWN TA + SEMESTER, & CHIP KELAS -->
             <!-- ============================================================ -->
             <div class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-2xs space-y-3.5">
-                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                    <!-- Filter Chip Unit -->
+                <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+                    <!-- Filter Chip Unit (1 baris bisa digeser) -->
                     <div class="space-y-1.5 min-w-0">
                         <span class="block text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500">
                             Unit Pendidikan
                         </span>
                         <div class="overflow-x-auto no-scrollbar max-w-full">
-                            <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 border border-slate-200/90">
+                            <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 border border-slate-200/90 flex-nowrap w-max">
                                 <button
                                     v-for="u in unitList"
                                     :key="u.name"
@@ -730,99 +717,99 @@ const filteredRecapAssignments = computed(() => {
                         </div>
                     </div>
 
-                    <!-- Filter TA & Semester (Ada Pilihan Semua) -->
-                    <div class="flex flex-wrap items-end gap-2.5 shrink-0">
-                        <div>
+                    <!-- Filter TA & Semester berdampingan sebagai dropdown (Mobile & Desktop) -->
+                    <div class="grid grid-cols-2 gap-2.5 sm:flex sm:items-end shrink-0">
+                        <div class="min-w-0">
                             <label class="block text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
                                 Tahun Ajaran
                             </label>
                             <select
                                 v-model="selectedYearName"
-                                class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-600 cursor-pointer"
+                                class="w-full sm:w-auto px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-600 cursor-pointer"
                             >
                                 <option v-for="yn in yearNameOptions" :key="yn" :value="yn">
-                                    {{ yn === 'Semua' ? 'Semua Tahun Ajaran' : `TA ${yn}` }}
+                                    {{ yn === 'Semua' ? 'Semua TA' : `TA ${yn}` }}
                                 </option>
                             </select>
                         </div>
 
-                        <div>
+                        <div class="min-w-0">
                             <label class="block text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
                                 Semester
                             </label>
-                            <div class="bg-slate-100 p-1 rounded-xl inline-flex items-center gap-0.5 border border-slate-200">
-                                <button
-                                    v-for="sem in semesterOptions"
-                                    :key="sem"
-                                    type="button"
-                                    @click="selectedSemester = sem"
-                                    :class="[
-                                        'px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer',
-                                        selectedSemester === sem
-                                            ? 'bg-emerald-100 text-emerald-950 border border-emerald-300 shadow-2xs'
-                                            : 'text-slate-600 hover:text-slate-900 border border-transparent',
-                                    ]"
-                                >
-                                    {{ sem }}
-                                </button>
-                            </div>
+                            <select
+                                v-model="selectedSemester"
+                                class="w-full sm:w-36 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-600 cursor-pointer"
+                            >
+                                <option v-for="sem in semesterOptions" :key="sem" :value="sem">
+                                    {{ sem === 'Semua' ? 'Semua Semester' : `Semester ${sem}` }}
+                                </option>
+                            </select>
                         </div>
                     </div>
                 </div>
 
-                <!-- Filter Chip Rombel / Kelas + Info Rentang Tanggal -->
-                <div class="pt-2.5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                    <div class="flex items-center gap-1.5 flex-wrap">
-                        <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mr-1">
-                            Rombel / Kelas:
+                <!-- Chip Kelas/Rombel (1 baris bisa digeser horizontal) + Rentang TMT-TST -->
+                <div class="pt-2.5 border-t border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                    <div class="min-w-0 flex-1 space-y-1.5">
+                        <span class="block text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500">
+                            Rombel / Kelas
                         </span>
 
-                        <template v-if="activeSpecificYear && classroomsForFilter.length > 0">
-                            <button
-                                v-for="cls in classroomsForFilter"
-                                :key="cls.id"
-                                type="button"
-                                @click="selectedClassroomId = cls.id"
-                                :class="[
-                                    'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition-all cursor-pointer',
-                                    Number(selectedClassroomId) === Number(cls.id)
-                                        ? 'bg-emerald-100 border-emerald-400 text-emerald-950 shadow-2xs'
-                                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50',
-                                ]"
-                            >
-                                <span>Kelas {{ cls.name }}</span>
-                                <span
+                        <div
+                            v-if="activeSpecificYear && classroomsForFilter.length > 0"
+                            class="overflow-x-auto no-scrollbar max-w-full"
+                        >
+                            <div class="inline-flex items-center gap-1.5 flex-nowrap w-max pb-0.5">
+                                <button
+                                    v-for="cls in classroomsForFilter"
+                                    :key="cls.id"
+                                    type="button"
+                                    @click="selectedClassroomId = cls.id"
                                     :class="[
-                                        'px-1.5 py-0.5 rounded-full text-[10px] leading-none font-extrabold',
+                                        'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer shrink-0 whitespace-nowrap',
                                         Number(selectedClassroomId) === Number(cls.id)
-                                            ? 'bg-emerald-900 text-yellow-200'
-                                            : 'bg-slate-100 text-slate-600',
+                                            ? 'bg-emerald-100 border-emerald-400 text-emerald-950 shadow-2xs'
+                                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50',
                                     ]"
                                 >
-                                    {{ classroomAssignedJpCount(cls.id) }} JP
-                                </span>
-                            </button>
+                                    <span>Kelas {{ cls.name }}</span>
+                                    <span
+                                        :class="[
+                                            'px-1.5 py-0.5 rounded-full text-[10px] leading-none font-extrabold',
+                                            Number(selectedClassroomId) === Number(cls.id)
+                                                ? 'bg-emerald-900 text-yellow-200'
+                                                : 'bg-slate-100 text-slate-600',
+                                        ]"
+                                    >
+                                        {{ classroomAssignedJpCount(cls.id) }} JP
+                                    </span>
+                                </button>
 
-                            <button
-                                type="button"
-                                @click="selectedClassroomId = 'all'"
-                                :class="[
-                                    'inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold border transition-all cursor-pointer',
-                                    selectedClassroomId === 'all'
-                                        ? 'bg-slate-800 border-slate-900 text-white'
-                                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100',
-                                ]"
-                            >
-                                <span class="material-symbols-outlined text-[14px]">summarize</span>
-                                <span>Semua Kelas (Rekap)</span>
-                            </button>
-                        </template>
+                                <button
+                                    type="button"
+                                    @click="selectedClassroomId = 'all'"
+                                    :class="[
+                                        'inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer shrink-0 whitespace-nowrap',
+                                        selectedClassroomId === 'all'
+                                            ? 'bg-slate-800 border-slate-900 text-white'
+                                            : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100',
+                                    ]"
+                                >
+                                    <span class="material-symbols-outlined text-[14px]">summarize</span>
+                                    <span>Semua Kelas (Rekap)</span>
+                                </button>
+                            </div>
+                        </div>
 
-                        <span v-else-if="!activeSpecificYear" class="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-3 py-1 rounded-full">
+                        <span
+                            v-else-if="!activeSpecificYear"
+                            class="inline-block text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-3 py-1 rounded-full"
+                        >
                             Mode Rekap Lintas Periode — Pilih TA &amp; Semester spesifik untuk mengedit per kelas
                         </span>
 
-                        <span v-else class="text-xs text-slate-500">
+                        <span v-else class="inline-block text-xs text-slate-500">
                             Belum ada kelas terdaftar pada {{ selectedUnit }} ({{ selectedYearName }} {{ selectedSemester }}).
                             <Link href="/pembelajaran/kelas" class="font-bold text-emerald-800 underline ml-1">Tambah Kelas</Link>
                         </span>
@@ -830,10 +817,10 @@ const filteredRecapAssignments = computed(() => {
 
                     <div
                         v-if="periodBounds.start && periodBounds.end"
-                        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-950 shrink-0 self-start sm:self-auto"
+                        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-950 shrink-0 self-start lg:self-end"
                     >
                         <span class="material-symbols-outlined text-[15px] text-emerald-700">date_range</span>
-                        <span>Rentang TMT–TST: {{ formatIndoDate(periodBounds.start) }} – {{ formatIndoDate(periodBounds.end) }}</span>
+                        <span>TMT–TST: {{ formatIndoDate(periodBounds.start) }} – {{ formatIndoDate(periodBounds.end) }}</span>
                     </div>
                 </div>
             </div>
@@ -848,7 +835,7 @@ const filteredRecapAssignments = computed(() => {
                     Daftar Mata Pelajaran &amp; JP untuk unit "{{ selectedUnit }}" belum diatur
                 </p>
                 <p class="text-xs text-slate-600 max-w-lg mx-auto">
-                    Atur terlebih dahulu daftar Nama Mapel dan ketentuan Jumlah JP pada halaman Atur Mapel agar kuota per mapel dapat dihitung otomatis.
+                    Atur terlebih dahulu daftar Nama Mapel dan ketentuan Jumlah JP pada halaman Atur Mapel agar tabel pembagian JP per mapel dapat diisi.
                 </p>
                 <div>
                     <Link
@@ -863,116 +850,30 @@ const filteredRecapAssignments = computed(() => {
 
             <template v-else>
                 <!-- ============================================================ -->
-                <!-- TRACKER KETERISIAN & SISA JP PER MAPEL                       -->
-                <!-- ============================================================ -->
-                <div class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-2xs space-y-3">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div class="flex items-center gap-2">
-                            <span class="material-symbols-outlined text-[20px] text-emerald-800">donut_large</span>
-                            <div>
-                                <h3 class="text-xs sm:text-sm font-extrabold text-slate-900">
-                                    Status Kuota &amp; Sisa JP Mata Pelajaran
-                                    <template v-if="isEditableClassroomMode">
-                                        • Kelas {{ activeClassroom.name }}
-                                    </template>
-                                    <template v-else>
-                                        • Rekap ({{ classroomsForFilter.length }} Rombel)
-                                    </template>
-                                </h3>
-                            </div>
-                        </div>
-
-                        <div class="flex flex-wrap items-center gap-2 text-xs font-bold">
-                            <span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-950 border border-emerald-300">
-                                Terpakai: {{ quotaOverview.totalUsed }} / {{ quotaOverview.totalQuota }} JP
-                            </span>
-                            <span
-                                :class="[
-                                    'px-2.5 py-1 rounded-full border',
-                                    quotaOverview.remainingTotal === 0 && quotaOverview.overCount === 0
-                                        ? 'bg-emerald-900 text-yellow-200 border-emerald-950'
-                                        : 'bg-amber-50 text-amber-900 border-amber-200',
-                                ]"
-                            >
-                                Sisa: {{ quotaOverview.remainingTotal }} JP
-                            </span>
-                            <span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-                                {{ quotaOverview.fullCount }}/{{ quotaOverview.subjectCount }} Mapel Terpenuhi
-                            </span>
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
-                        <div
-                            v-for="sq in subjectQuotaList"
-                            :key="sq.id"
-                            :class="[
-                                'px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-xs transition-colors',
-                                sq.status === 'full'
-                                    ? 'bg-emerald-50/80 border-emerald-300 text-emerald-950'
-                                    : sq.status === 'over'
-                                      ? 'bg-rose-50 border-rose-300 text-rose-950'
-                                      : sq.status === 'partial'
-                                        ? 'bg-amber-50/70 border-amber-300 text-amber-950'
-                                        : 'bg-slate-50/70 border-slate-200 text-slate-600',
-                            ]"
-                        >
-                            <div class="min-w-0 flex-1">
-                                <p class="font-bold truncate" :title="sq.name">{{ sq.name }}</p>
-                                <p class="text-[10.5px] font-semibold opacity-85">
-                                    <template v-if="sq.status === 'full'">Sudah dipakai semua</template>
-                                    <template v-else-if="sq.status === 'over'">Melebihi {{ Math.abs(sq.remaining) }} JP!</template>
-                                    <template v-else>Masih sisa {{ sq.remaining }} JP</template>
-                                </p>
-                            </div>
-                            <span
-                                :class="[
-                                    'px-2 py-0.5 rounded-lg text-[11px] font-extrabold shrink-0',
-                                    sq.status === 'full'
-                                        ? 'bg-emerald-800 text-yellow-200'
-                                        : sq.status === 'over'
-                                          ? 'bg-rose-700 text-white'
-                                          : sq.status === 'partial'
-                                            ? 'bg-amber-200/80 text-amber-950'
-                                            : 'bg-slate-200 text-slate-700',
-                                ]"
-                            >
-                                {{ sq.used }}/{{ sq.quota }} JP
-                            </span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- ============================================================ -->
-                <!-- MODE 1: INPUT & EDIT PEMBAGIAN JP PER KELAS SPESIFIK         -->
+                <!-- MODE 1: TABEL BY MAPEL (INPUT & EDIT PER KELAS SPESIFIK)     -->
                 <!-- ============================================================ -->
                 <template v-if="isEditableClassroomMode">
-                    <!-- Action Toolbar: Search, Filter Mengajar, Bulk SK Toggle, & Save -->
+                    <!-- Action Toolbar -->
                     <div class="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
                         <div class="flex flex-wrap items-center gap-2 flex-1">
-                            <div class="relative flex-1 min-w-[210px] max-w-sm">
+                            <div class="relative flex-1 min-w-[200px] max-w-sm">
                                 <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-[18px] pointer-events-none">search</span>
                                 <input
-                                    v-model="searchEmployee"
+                                    v-model="searchKeyword"
                                     type="text"
-                                    placeholder="Cari pegawai, NIPY, mapel, atau SK..."
+                                    placeholder="Cari mapel, pegawai, atau nomor SK..."
                                     class="w-full pl-9 pr-3.5 py-2 rounded-full border border-slate-300 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:border-emerald-600"
                                 />
                             </div>
 
-                            <button
-                                type="button"
-                                @click="onlyAssignedFilter = !onlyAssignedFilter"
-                                :class="[
-                                    'inline-flex items-center gap-1.5 px-3 py-2 rounded-full border text-xs font-bold cursor-pointer transition-colors',
-                                    onlyAssignedFilter
-                                        ? 'bg-emerald-100 border-emerald-300 text-emerald-950'
-                                        : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50',
-                                ]"
+                            <select
+                                v-model="statusFilter"
+                                class="px-3.5 py-2 rounded-full border border-slate-300 bg-white text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-600 cursor-pointer"
                             >
-                                <span class="material-symbols-outlined text-[16px]">filter_list</span>
-                                <span>{{ onlyAssignedFilter ? 'Hanya yang Mengajar' : 'Semua Pegawai Unit' }}</span>
-                            </button>
+                                <option value="all">Semua Mapel ({{ classroomOverview.totalUsed }}/{{ classroomOverview.totalQuota }} JP)</option>
+                                <option value="remaining">Masih Ada Sisa JP ({{ classroomOverview.remaining }} JP sisa)</option>
+                                <option value="assigned">Sudah Ada Pegawai</option>
+                            </select>
 
                             <button
                                 type="button"
@@ -1017,7 +918,7 @@ const filteredRecapAssignments = computed(() => {
                         v-if="showBulkSkPanel"
                         class="rounded-2xl border border-amber-300 bg-amber-50/70 p-4 space-y-3"
                     >
-                        <div class="flex items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
                             <p class="text-xs font-extrabold text-amber-950 uppercase tracking-wider">
                                 Isi Cepat Nomor SK, Tanggal SK, TMT, &amp; TST Kolektif
                             </p>
@@ -1079,7 +980,7 @@ const filteredRecapAssignments = computed(() => {
                                 @click="applyBulkSkMeta('assigned')"
                                 class="px-3.5 py-1.5 rounded-xl bg-amber-900 hover:bg-amber-800 text-yellow-100 text-xs font-bold cursor-pointer"
                             >
-                                Terapkan ke Baris yang Sudah Pilih Mapel
+                                Terapkan ke Baris yang Sudah Pilih Pegawai
                             </button>
                         </div>
                     </div>
@@ -1093,314 +994,365 @@ const filteredRecapAssignments = computed(() => {
                         <span>{{ validationBanner }}</span>
                     </div>
 
-                    <!-- Empty Employee State -->
-                    <div
-                        v-if="draftRows.length === 0"
-                        class="rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-8 text-center space-y-2"
-                    >
-                        <span class="material-symbols-outlined text-[36px] text-slate-300">badge</span>
-                        <p class="text-sm font-bold text-slate-700">Belum ada pegawai aktif yang memiliki penugasan di unit "{{ selectedUnit }}".</p>
-                        <p class="text-xs text-slate-500">Pastikan pegawai sudah memiliki Riwayat Penugasan aktif pada unit ini di menu Data Pegawai.</p>
+                    <!-- Desktop Table (By Mapel: Mapel, Pegawai, JP, SK, Tgl SK, TMT, TST, Aksi) -->
+                    <div class="hidden lg:block bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-slate-50 border-b border-slate-200 text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500">
+                                        <th class="py-3 pl-4 pr-2 w-10 text-center">No</th>
+                                        <th class="py-3 px-2.5 min-w-[240px]">Mata Pelajaran &amp; Sisa JP</th>
+                                        <th class="py-3 px-2.5 min-w-[230px]">Pegawai ({{ selectedUnit }})</th>
+                                        <th class="py-3 px-2 w-24 text-center">JP</th>
+                                        <th class="py-3 px-2.5 min-w-[155px]">No. SK</th>
+                                        <th class="py-3 px-2 w-34">Tgl SK</th>
+                                        <th class="py-3 px-2 w-34">TMT</th>
+                                        <th class="py-3 px-2 w-34">TST</th>
+                                        <th class="py-3 pl-2 pr-4 w-20 text-right">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100 text-xs">
+                                    <tr
+                                        v-for="(row, idx) in visibleDraftRows"
+                                        :key="row._key"
+                                        :class="[
+                                            'transition-colors align-top',
+                                            getRowValidationError(row)
+                                                ? 'bg-rose-50/50'
+                                                : row.employee_id
+                                                  ? 'bg-emerald-50/25 hover:bg-emerald-50/45'
+                                                  : 'hover:bg-slate-50/70',
+                                        ]"
+                                    >
+                                        <td class="py-3 pl-4 pr-2 text-center font-bold text-slate-400">
+                                            {{ idx + 1 }}
+                                        </td>
+
+                                        <!-- Mata Pelajaran + Status Kuota & Sisa JP Inline -->
+                                        <td class="py-2.5 px-2.5">
+                                            <div class="flex items-start justify-between gap-2">
+                                                <div class="min-w-0">
+                                                    <template v-if="row.is_primary_row">
+                                                        <p class="font-bold text-slate-900 leading-snug">
+                                                            {{ row.subject_name }}
+                                                        </p>
+                                                        <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                                                            <span class="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-bold text-slate-600">
+                                                                Aturan: {{ getSubjectQuotaMeta(row.subject_id).quota }} JP
+                                                            </span>
+                                                            <span
+                                                                :class="[
+                                                                    'px-2 py-0.5 rounded-full text-[10px] font-extrabold border',
+                                                                    getSubjectQuotaMeta(row.subject_id).status === 'full'
+                                                                        ? 'bg-emerald-100 border-emerald-300 text-emerald-950'
+                                                                        : getSubjectQuotaMeta(row.subject_id).status === 'over'
+                                                                          ? 'bg-rose-100 border-rose-300 text-rose-800'
+                                                                          : getSubjectQuotaMeta(row.subject_id).status === 'partial'
+                                                                            ? 'bg-amber-100 border-amber-300 text-amber-950'
+                                                                            : 'bg-slate-100 border-slate-200 text-slate-600',
+                                                                ]"
+                                                            >
+                                                                <template v-if="getSubjectQuotaMeta(row.subject_id).status === 'full'">
+                                                                    Penuh ({{ getSubjectQuotaMeta(row.subject_id).used }}/{{ getSubjectQuotaMeta(row.subject_id).quota }} JP)
+                                                                </template>
+                                                                <template v-else-if="getSubjectQuotaMeta(row.subject_id).status === 'over'">
+                                                                    Lebih {{ Math.abs(getSubjectQuotaMeta(row.subject_id).remaining) }} JP!
+                                                                </template>
+                                                                <template v-else-if="getSubjectQuotaMeta(row.subject_id).status === 'partial'">
+                                                                    Terpakai {{ getSubjectQuotaMeta(row.subject_id).used }}/{{ getSubjectQuotaMeta(row.subject_id).quota }} • Sisa {{ getSubjectQuotaMeta(row.subject_id).remaining }} JP
+                                                                </template>
+                                                                <template v-else>
+                                                                    Sisa {{ getSubjectQuotaMeta(row.subject_id).remaining }} JP
+                                                                </template>
+                                                            </span>
+                                                        </div>
+                                                    </template>
+                                                    <template v-else>
+                                                        <p class="text-[11px] font-bold text-emerald-800 flex items-center gap-1 pl-2 border-l-2 border-emerald-400">
+                                                            <span>{{ row.subject_name }}</span>
+                                                            <span class="text-[10px] text-slate-500 font-semibold">(Guru Tambahan)</span>
+                                                        </p>
+                                                    </template>
+                                                </div>
+
+                                                <button
+                                                    v-if="row.is_primary_row"
+                                                    type="button"
+                                                    @click="addExtraTeacherRow(row)"
+                                                    class="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg bg-slate-100 hover:bg-emerald-100 text-slate-700 hover:text-emerald-950 text-[10.5px] font-bold shrink-0 cursor-pointer transition-colors"
+                                                    title="Bagi mapel ini ke lebih dari 1 guru"
+                                                >
+                                                    <span class="material-symbols-outlined text-[13px]">add</span>
+                                                    <span>Guru</span>
+                                                </button>
+                                            </div>
+                                        </td>
+
+                                        <!-- Pegawai -->
+                                        <td class="py-2.5 px-2.5">
+                                            <select
+                                                v-model="row.employee_id"
+                                                @change="onRowEmployeeChange(row)"
+                                                class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                            >
+                                                <option value="">-- Pilih Guru / Pegawai --</option>
+                                                <option
+                                                    v-for="emp in employeeCatalog"
+                                                    :key="emp.id"
+                                                    :value="emp.id"
+                                                    :disabled="isEmployeeOptionDisabled(emp.id, row)"
+                                                >
+                                                    {{ getEmployeeOptionLabel(emp) }}
+                                                </option>
+                                            </select>
+                                            <p v-if="employeeCatalog.length === 0" class="text-[10.5px] font-semibold text-amber-700 mt-1">
+                                                Belum ada pegawai aktif di unit {{ selectedUnit }}.
+                                            </p>
+                                            <p v-if="getRowValidationError(row)" class="text-[10.5px] font-bold text-rose-600 mt-1">
+                                                {{ getRowValidationError(row) }}
+                                            </p>
+                                        </td>
+
+                                        <!-- JP -->
+                                        <td class="py-2.5 px-2 text-center">
+                                            <input
+                                                v-model.number="row.jp"
+                                                type="number"
+                                                min="1"
+                                                :max="Math.max(1, getSubjectRemainingExcludingRow(row.subject_id, row))"
+                                                :disabled="!row.employee_id"
+                                                @input="markDirty"
+                                                placeholder="-"
+                                                class="w-16 text-center py-2 rounded-xl border border-slate-300 bg-white text-xs font-extrabold text-emerald-950 focus:outline-none focus:border-emerald-600 disabled:bg-slate-100 disabled:text-slate-400"
+                                            />
+                                        </td>
+
+                                        <!-- No SK -->
+                                        <td class="py-2.5 px-2.5">
+                                            <input
+                                                v-model="row.no_sk"
+                                                type="text"
+                                                :disabled="!row.employee_id"
+                                                @input="markDirty"
+                                                placeholder="Nomor SK..."
+                                                class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:border-emerald-600 disabled:bg-slate-100"
+                                            />
+                                        </td>
+
+                                        <!-- Tgl SK -->
+                                        <td class="py-2.5 px-2">
+                                            <input
+                                                v-model="row.tanggal_sk"
+                                                type="date"
+                                                :disabled="!row.employee_id"
+                                                @input="markDirty"
+                                                class="w-full px-2 py-2 rounded-xl border border-slate-300 bg-white text-[11.5px] font-medium text-slate-800 focus:outline-none focus:border-emerald-600 disabled:bg-slate-100"
+                                            />
+                                        </td>
+
+                                        <!-- TMT -->
+                                        <td class="py-2.5 px-2">
+                                            <input
+                                                v-model="row.tmt"
+                                                type="date"
+                                                :min="periodBounds.start"
+                                                :max="periodBounds.end"
+                                                :disabled="!row.employee_id"
+                                                @input="markDirty"
+                                                class="w-full px-2 py-2 rounded-xl border bg-white text-[11.5px] font-semibold focus:outline-none disabled:bg-slate-100"
+                                                :class="row.employee_id && isRowDateOutOfRange(row.tmt) ? 'border-rose-400 text-rose-700' : 'border-slate-300 text-slate-800 focus:border-emerald-600'"
+                                            />
+                                        </td>
+
+                                        <!-- TST -->
+                                        <td class="py-2.5 px-2">
+                                            <input
+                                                v-model="row.tst"
+                                                type="date"
+                                                :min="row.tmt || periodBounds.start"
+                                                :max="periodBounds.end"
+                                                :disabled="!row.employee_id"
+                                                @input="markDirty"
+                                                class="w-full px-2 py-2 rounded-xl border bg-white text-[11.5px] font-semibold focus:outline-none disabled:bg-slate-100"
+                                                :class="row.employee_id && (isRowDateOutOfRange(row.tst) || (row.tmt && row.tst < row.tmt)) ? 'border-rose-400 text-rose-700' : 'border-slate-300 text-slate-800 focus:border-emerald-600'"
+                                            />
+                                        </td>
+
+                                        <!-- Aksi -->
+                                        <td class="py-2.5 pl-2 pr-4 text-right">
+                                            <button
+                                                v-if="row.employee_id || countRowsForSubject(row.subject_id) > 1"
+                                                type="button"
+                                                @click="clearOrRemoveRow(row)"
+                                                class="w-8 h-8 rounded-lg border border-slate-200 hover:border-rose-300 hover:bg-rose-50 text-slate-500 hover:text-rose-700 inline-flex items-center justify-center cursor-pointer"
+                                                :title="countRowsForSubject(row.subject_id) > 1 ? 'Hapus baris guru tambahan' : 'Kosongkan penugasan baris ini'"
+                                            >
+                                                <span class="material-symbols-outlined text-[17px]">
+                                                    {{ countRowsForSubject(row.subject_id) > 1 ? 'delete' : 'backspace' }}
+                                                </span>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
 
-                    <template v-else>
-                        <!-- Desktop Table -->
-                        <div class="hidden lg:block bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-                            <div class="overflow-x-auto">
-                                <table class="w-full text-left border-collapse">
-                                    <thead>
-                                        <tr class="bg-slate-50 border-b border-slate-200 text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500">
-                                            <th class="py-3 pl-4 pr-2 w-10 text-center">No</th>
-                                            <th class="py-3 px-2.5 min-w-[220px]">Pegawai ({{ selectedUnit }})</th>
-                                            <th class="py-3 px-2.5 min-w-[230px]">Mata Pelajaran</th>
-                                            <th class="py-3 px-2 w-24 text-center">JP</th>
-                                            <th class="py-3 px-2.5 min-w-[155px]">No. SK</th>
-                                            <th class="py-3 px-2 w-34">Tgl SK</th>
-                                            <th class="py-3 px-2 w-34">TMT</th>
-                                            <th class="py-3 px-2 w-34">TST</th>
-                                            <th class="py-3 pl-2 pr-4 w-20 text-right">Aksi</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="divide-y divide-slate-100 text-xs">
-                                        <tr
-                                            v-for="(row, idx) in visibleDraftRows"
-                                            :key="row._key"
+                    <!-- Mobile & Tablet Stacked Cards (By Mapel) -->
+                    <div class="lg:hidden space-y-3">
+                        <div
+                            v-for="(row, idx) in visibleDraftRows"
+                            :key="`m-${row._key}`"
+                            class="rounded-2xl border p-4 bg-white shadow-2xs space-y-3"
+                            :class="[
+                                getRowValidationError(row)
+                                    ? 'border-rose-300 bg-rose-50/30'
+                                    : row.employee_id
+                                      ? 'border-emerald-300 bg-emerald-50/20'
+                                      : 'border-slate-200',
+                            ]"
+                        >
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <span class="text-[10px] font-extrabold text-slate-400">
+                                        #{{ idx + 1 }}{{ row.is_primary_row ? '' : ' • Guru Tambahan' }}
+                                    </span>
+                                    <h4 class="text-sm font-extrabold text-slate-900">{{ row.subject_name }}</h4>
+                                    <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                                        <span class="px-2 py-0.5 rounded bg-slate-100 text-[10px] font-bold text-slate-600">
+                                            Aturan: {{ getSubjectQuotaMeta(row.subject_id).quota }} JP
+                                        </span>
+                                        <span
                                             :class="[
-                                                'transition-colors align-top',
-                                                getRowValidationError(row)
-                                                    ? 'bg-rose-50/50'
-                                                    : row.subject_id
-                                                      ? 'bg-emerald-50/25 hover:bg-emerald-50/45'
-                                                      : 'hover:bg-slate-50/70',
+                                                'px-2 py-0.5 rounded-full text-[10px] font-extrabold border',
+                                                getSubjectQuotaMeta(row.subject_id).status === 'full'
+                                                    ? 'bg-emerald-100 border-emerald-300 text-emerald-950'
+                                                    : getSubjectQuotaMeta(row.subject_id).status === 'over'
+                                                      ? 'bg-rose-100 border-rose-300 text-rose-800'
+                                                      : getSubjectQuotaMeta(row.subject_id).status === 'partial'
+                                                        ? 'bg-amber-100 border-amber-300 text-amber-950'
+                                                        : 'bg-slate-100 border-slate-200 text-slate-600',
                                             ]"
                                         >
-                                            <td class="py-3 pl-4 pr-2 text-center font-bold text-slate-400">
-                                                {{ idx + 1 }}
-                                            </td>
+                                            <template v-if="getSubjectQuotaMeta(row.subject_id).status === 'full'">
+                                                Penuh ({{ getSubjectQuotaMeta(row.subject_id).used }}/{{ getSubjectQuotaMeta(row.subject_id).quota }} JP)
+                                            </template>
+                                            <template v-else-if="getSubjectQuotaMeta(row.subject_id).status === 'over'">
+                                                Lebih {{ Math.abs(getSubjectQuotaMeta(row.subject_id).remaining) }} JP!
+                                            </template>
+                                            <template v-else-if="getSubjectQuotaMeta(row.subject_id).status === 'partial'">
+                                                Terpakai {{ getSubjectQuotaMeta(row.subject_id).used }}/{{ getSubjectQuotaMeta(row.subject_id).quota }} • Sisa {{ getSubjectQuotaMeta(row.subject_id).remaining }} JP
+                                            </template>
+                                            <template v-else>
+                                                Sisa {{ getSubjectQuotaMeta(row.subject_id).remaining }} JP
+                                            </template>
+                                        </span>
+                                    </div>
+                                </div>
 
-                                            <!-- Pegawai -->
-                                            <td class="py-2.5 px-2.5">
-                                                <div class="flex items-start justify-between gap-2">
-                                                    <div class="min-w-0">
-                                                        <p class="font-bold text-slate-900 leading-snug">
-                                                            {{ row.employee_name }}
-                                                        </p>
-                                                        <p class="text-[10.5px] text-slate-500 truncate">
-                                                            {{ row.employee_jabatan || 'Pegawai Unit' }}
-                                                            <template v-if="row.employee_nipy"> • {{ row.employee_nipy }}</template>
-                                                        </p>
-                                                        <span
-                                                            v-if="(teacherSemesterTotalJp.get(Number(row.employee_id)) || 0) > 0"
-                                                            class="inline-block mt-1 px-2 py-0.5 rounded-md bg-emerald-100/80 text-emerald-900 text-[10px] font-extrabold"
-                                                        >
-                                                            Total Semester Ini: {{ teacherSemesterTotalJp.get(Number(row.employee_id)) }} JP
-                                                        </span>
-                                                    </div>
-
-                                                    <button
-                                                        v-if="row.is_primary_row"
-                                                        type="button"
-                                                        @click="addExtraSubjectRow(row)"
-                                                        class="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg bg-slate-100 hover:bg-emerald-100 text-slate-700 hover:text-emerald-950 text-[10.5px] font-bold shrink-0 cursor-pointer transition-colors"
-                                                        title="Tambah mata pelajaran lain untuk pegawai ini di kelas ini"
-                                                    >
-                                                        <span class="material-symbols-outlined text-[13px]">add</span>
-                                                        <span>Mapel</span>
-                                                    </button>
-                                                </div>
-                                            </td>
-
-                                            <!-- Mapel -->
-                                            <td class="py-2.5 px-2.5">
-                                                <select
-                                                    v-model="row.subject_id"
-                                                    @change="onRowSubjectChange(row)"
-                                                    class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
-                                                >
-                                                    <option value="">-- Tidak Mengajar di Kelas Ini --</option>
-                                                    <option
-                                                        v-for="sub in unitSubjects"
-                                                        :key="sub.id"
-                                                        :value="sub.id"
-                                                        :disabled="isSubjectOptionDisabled(sub, row)"
-                                                    >
-                                                        {{ getSubjectOptionLabel(sub, row) }}
-                                                    </option>
-                                                </select>
-                                                <p v-if="getRowValidationError(row)" class="text-[10.5px] font-bold text-rose-600 mt-1">
-                                                    {{ getRowValidationError(row) }}
-                                                </p>
-                                            </td>
-
-                                            <!-- JP -->
-                                            <td class="py-2.5 px-2 text-center">
-                                                <input
-                                                    v-model.number="row.jp"
-                                                    type="number"
-                                                    min="1"
-                                                    :max="row.subject_id ? Math.max(1, getSubjectRemainingExcludingRow(row.subject_id, row)) : 40"
-                                                    :disabled="!row.subject_id"
-                                                    @input="markDirty"
-                                                    placeholder="-"
-                                                    class="w-16 text-center py-2 rounded-xl border border-slate-300 bg-white text-xs font-extrabold text-emerald-950 focus:outline-none focus:border-emerald-600 disabled:bg-slate-100 disabled:text-slate-400"
-                                                />
-                                            </td>
-
-                                            <!-- No SK -->
-                                            <td class="py-2.5 px-2.5">
-                                                <input
-                                                    v-model="row.no_sk"
-                                                    type="text"
-                                                    :disabled="!row.subject_id"
-                                                    @input="markDirty"
-                                                    placeholder="Nomor SK..."
-                                                    class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:border-emerald-600 disabled:bg-slate-100"
-                                                />
-                                            </td>
-
-                                            <!-- Tgl SK -->
-                                            <td class="py-2.5 px-2">
-                                                <input
-                                                    v-model="row.tanggal_sk"
-                                                    type="date"
-                                                    :disabled="!row.subject_id"
-                                                    @input="markDirty"
-                                                    class="w-full px-2 py-2 rounded-xl border border-slate-300 bg-white text-[11.5px] font-medium text-slate-800 focus:outline-none focus:border-emerald-600 disabled:bg-slate-100"
-                                                />
-                                            </td>
-
-                                            <!-- TMT -->
-                                            <td class="py-2.5 px-2">
-                                                <input
-                                                    v-model="row.tmt"
-                                                    type="date"
-                                                    :min="periodBounds.start"
-                                                    :max="periodBounds.end"
-                                                    :disabled="!row.subject_id"
-                                                    @input="markDirty"
-                                                    class="w-full px-2 py-2 rounded-xl border bg-white text-[11.5px] font-semibold focus:outline-none disabled:bg-slate-100"
-                                                    :class="row.subject_id && isRowDateOutOfRange(row.tmt) ? 'border-rose-400 text-rose-700' : 'border-slate-300 text-slate-800 focus:border-emerald-600'"
-                                                />
-                                            </td>
-
-                                            <!-- TST -->
-                                            <td class="py-2.5 px-2">
-                                                <input
-                                                    v-model="row.tst"
-                                                    type="date"
-                                                    :min="row.tmt || periodBounds.start"
-                                                    :max="periodBounds.end"
-                                                    :disabled="!row.subject_id"
-                                                    @input="markDirty"
-                                                    class="w-full px-2 py-2 rounded-xl border bg-white text-[11.5px] font-semibold focus:outline-none disabled:bg-slate-100"
-                                                    :class="row.subject_id && (isRowDateOutOfRange(row.tst) || (row.tmt && row.tst < row.tmt)) ? 'border-rose-400 text-rose-700' : 'border-slate-300 text-slate-800 focus:border-emerald-600'"
-                                                />
-                                            </td>
-
-                                            <!-- Aksi -->
-                                            <td class="py-2.5 pl-2 pr-4 text-right">
-                                                <button
-                                                    v-if="row.subject_id || countRowsForEmployee(row.employee_id) > 1"
-                                                    type="button"
-                                                    @click="clearOrRemoveRow(row)"
-                                                    class="w-8 h-8 rounded-lg border border-slate-200 hover:border-rose-300 hover:bg-rose-50 text-slate-500 hover:text-rose-700 inline-flex items-center justify-center cursor-pointer"
-                                                    :title="countRowsForEmployee(row.employee_id) > 1 ? 'Hapus baris mapel tambahan' : 'Kosongkan penugasan baris ini'"
-                                                >
-                                                    <span class="material-symbols-outlined text-[17px]">
-                                                        {{ countRowsForEmployee(row.employee_id) > 1 ? 'delete' : 'backspace' }}
-                                                    </span>
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    </tbody>
-                                </table>
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <button
+                                        v-if="row.is_primary_row"
+                                        type="button"
+                                        @click="addExtraTeacherRow(row)"
+                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 text-[11px] font-bold cursor-pointer"
+                                    >
+                                        <span class="material-symbols-outlined text-[14px]">add</span>
+                                        <span>Guru</span>
+                                    </button>
+                                    <button
+                                        v-if="row.employee_id || countRowsForSubject(row.subject_id) > 1"
+                                        type="button"
+                                        @click="clearOrRemoveRow(row)"
+                                        class="w-8 h-8 rounded-lg border border-slate-200 text-rose-600 flex items-center justify-center cursor-pointer"
+                                    >
+                                        <span class="material-symbols-outlined text-[17px]">delete</span>
+                                    </button>
+                                </div>
                             </div>
-                        </div>
 
-                        <!-- Mobile & Tablet Stacked Cards -->
-                        <div class="lg:hidden space-y-3">
-                            <div
-                                v-for="(row, idx) in visibleDraftRows"
-                                :key="`m-${row._key}`"
-                                class="rounded-2xl border p-4 bg-white shadow-2xs space-y-3"
-                                :class="[
-                                    getRowValidationError(row)
-                                        ? 'border-rose-300 bg-rose-50/30'
-                                        : row.subject_id
-                                          ? 'border-emerald-300 bg-emerald-50/20'
-                                          : 'border-slate-200',
-                                ]"
-                            >
-                                <div class="flex items-start justify-between gap-2">
-                                    <div>
-                                        <span class="text-[10px] font-extrabold text-slate-400">#{{ idx + 1 }}</span>
-                                        <h4 class="text-sm font-extrabold text-slate-900">{{ row.employee_name }}</h4>
-                                        <p class="text-[11px] text-slate-500">{{ row.employee_jabatan || 'Pegawai Unit' }}</p>
-                                    </div>
-                                    <div class="flex items-center gap-1.5">
-                                        <button
-                                            v-if="row.is_primary_row"
-                                            type="button"
-                                            @click="addExtraSubjectRow(row)"
-                                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 text-[11px] font-bold cursor-pointer"
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                <div class="sm:col-span-2">
+                                    <label class="block text-[10.5px] font-bold uppercase text-slate-500 mb-1">Pegawai ({{ selectedUnit }})</label>
+                                    <select
+                                        v-model="row.employee_id"
+                                        @change="onRowEmployeeChange(row)"
+                                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-800"
+                                    >
+                                        <option value="">-- Pilih Guru / Pegawai --</option>
+                                        <option
+                                            v-for="emp in employeeCatalog"
+                                            :key="emp.id"
+                                            :value="emp.id"
+                                            :disabled="isEmployeeOptionDisabled(emp.id, row)"
                                         >
-                                            <span class="material-symbols-outlined text-[14px]">add</span>
-                                            <span>Mapel</span>
-                                        </button>
-                                        <button
-                                            v-if="row.subject_id || countRowsForEmployee(row.employee_id) > 1"
-                                            type="button"
-                                            @click="clearOrRemoveRow(row)"
-                                            class="w-8 h-8 rounded-lg border border-slate-200 text-rose-600 flex items-center justify-center cursor-pointer"
-                                        >
-                                            <span class="material-symbols-outlined text-[17px]">delete</span>
-                                        </button>
-                                    </div>
+                                            {{ getEmployeeOptionLabel(emp) }}
+                                        </option>
+                                    </select>
                                 </div>
 
-                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                                    <div class="sm:col-span-2">
-                                        <label class="block text-[10.5px] font-bold uppercase text-slate-500 mb-1">Mata Pelajaran</label>
-                                        <select
-                                            v-model="row.subject_id"
-                                            @change="onRowSubjectChange(row)"
-                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-800"
-                                        >
-                                            <option value="">-- Tidak Mengajar di Kelas Ini --</option>
-                                            <option
-                                                v-for="sub in unitSubjects"
-                                                :key="sub.id"
-                                                :value="sub.id"
-                                                :disabled="isSubjectOptionDisabled(sub, row)"
-                                            >
-                                                {{ getSubjectOptionLabel(sub, row) }}
-                                            </option>
-                                        </select>
-                                    </div>
-
-                                    <div>
-                                        <label class="block text-[10.5px] font-bold uppercase text-slate-500 mb-1">Jumlah JP</label>
-                                        <input
-                                            v-model.number="row.jp"
-                                            type="number"
-                                            min="1"
-                                            :disabled="!row.subject_id"
-                                            @input="markDirty"
-                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-extrabold text-emerald-950 disabled:bg-slate-100"
-                                        />
-                                    </div>
+                                <div>
+                                    <label class="block text-[10.5px] font-bold uppercase text-slate-500 mb-1">Jumlah JP</label>
+                                    <input
+                                        v-model.number="row.jp"
+                                        type="number"
+                                        min="1"
+                                        :disabled="!row.employee_id"
+                                        @input="markDirty"
+                                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-extrabold text-emerald-950 disabled:bg-slate-100"
+                                    />
                                 </div>
-
-                                <div v-if="row.subject_id" class="grid grid-cols-2 gap-2.5 pt-1">
-                                    <div>
-                                        <label class="block text-[10.5px] font-bold uppercase text-slate-500 mb-1">No. SK</label>
-                                        <input
-                                            v-model="row.no_sk"
-                                            type="text"
-                                            @input="markDirty"
-                                            placeholder="Nomor SK..."
-                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label class="block text-[10.5px] font-bold uppercase text-slate-500 mb-1">Tgl SK</label>
-                                        <input
-                                            v-model="row.tanggal_sk"
-                                            type="date"
-                                            @input="markDirty"
-                                            class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label class="block text-[10.5px] font-bold uppercase text-slate-500 mb-1">TMT</label>
-                                        <input
-                                            v-model="row.tmt"
-                                            type="date"
-                                            :min="periodBounds.start"
-                                            :max="periodBounds.end"
-                                            @input="markDirty"
-                                            class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label class="block text-[10.5px] font-bold uppercase text-slate-500 mb-1">TST</label>
-                                        <input
-                                            v-model="row.tst"
-                                            type="date"
-                                            :min="row.tmt || periodBounds.start"
-                                            :max="periodBounds.end"
-                                            @input="markDirty"
-                                            class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
-                                        />
-                                    </div>
-                                </div>
-
-                                <p v-if="getRowValidationError(row)" class="text-[11px] font-bold text-rose-600">
-                                    {{ getRowValidationError(row) }}
-                                </p>
                             </div>
+
+                            <div v-if="row.employee_id" class="grid grid-cols-2 gap-2.5 pt-1">
+                                <div>
+                                    <label class="block text-[10.5px] font-bold uppercase text-slate-500 mb-1">No. SK</label>
+                                    <input
+                                        v-model="row.no_sk"
+                                        type="text"
+                                        @input="markDirty"
+                                        placeholder="Nomor SK..."
+                                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs"
+                                    />
+                                </div>
+                                <div>
+                                    <label class="block text-[10.5px] font-bold uppercase text-slate-500 mb-1">Tgl SK</label>
+                                    <input
+                                        v-model="row.tanggal_sk"
+                                        type="date"
+                                        @input="markDirty"
+                                        class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs"
+                                    />
+                                </div>
+                                <div>
+                                    <label class="block text-[10.5px] font-bold uppercase text-slate-500 mb-1">TMT</label>
+                                    <input
+                                        v-model="row.tmt"
+                                        type="date"
+                                        :min="periodBounds.start"
+                                        :max="periodBounds.end"
+                                        @input="markDirty"
+                                        class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
+                                    />
+                                </div>
+                                <div>
+                                    <label class="block text-[10.5px] font-bold uppercase text-slate-500 mb-1">TST</label>
+                                    <input
+                                        v-model="row.tst"
+                                        type="date"
+                                        :min="row.tmt || periodBounds.start"
+                                        :max="periodBounds.end"
+                                        @input="markDirty"
+                                        class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
+                                    />
+                                </div>
+                            </div>
+
+                            <p v-if="getRowValidationError(row)" class="text-[11px] font-bold text-rose-600">
+                                {{ getRowValidationError(row) }}
+                            </p>
                         </div>
-                    </template>
+                    </div>
                 </template>
 
                 <!-- ============================================================ -->
@@ -1411,24 +1363,26 @@ const filteredRecapAssignments = computed(() => {
                         <div class="relative flex-1 min-w-[220px] max-w-sm">
                             <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-[18px] pointer-events-none">search</span>
                             <input
-                                v-model="searchEmployee"
+                                v-model="searchKeyword"
                                 type="text"
-                                placeholder="Cari pegawai, mapel, kelas, atau SK..."
+                                placeholder="Cari mapel, pegawai, kelas, atau SK..."
                                 class="w-full pl-9 pr-3.5 py-2 rounded-full border border-slate-300 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:border-emerald-600"
                             />
                         </div>
 
-                        <div v-if="classroomsForFilter.length > 0" class="flex flex-wrap items-center gap-1.5">
-                            <span class="text-xs font-bold text-slate-500">Pilih kelas untuk isi/edit:</span>
-                            <button
-                                v-for="cls in classroomsForFilter.slice(0, 8)"
-                                :key="`jump-${cls.id}`"
-                                type="button"
-                                @click="jumpToSpecificClassroom(cls)"
-                                class="px-3 py-1 rounded-full bg-emerald-900 hover:bg-emerald-800 text-yellow-200 text-xs font-bold cursor-pointer"
-                            >
-                                {{ cls.name }}
-                            </button>
+                        <div v-if="classroomsForFilter.length > 0" class="overflow-x-auto no-scrollbar max-w-full">
+                            <div class="inline-flex items-center gap-1.5 flex-nowrap w-max">
+                                <span class="text-xs font-bold text-slate-500 shrink-0">Isi/Edit Kelas:</span>
+                                <button
+                                    v-for="cls in classroomsForFilter"
+                                    :key="`jump-${cls.id}`"
+                                    type="button"
+                                    @click="jumpToSpecificClassroom(cls)"
+                                    class="px-3 py-1 rounded-full bg-emerald-900 hover:bg-emerald-800 text-yellow-200 text-xs font-bold cursor-pointer shrink-0 whitespace-nowrap"
+                                >
+                                    {{ cls.name }}
+                                </button>
+                            </div>
                         </div>
                     </div>
 
@@ -1449,8 +1403,8 @@ const filteredRecapAssignments = computed(() => {
                                         <th class="py-3 pl-4 pr-2 w-10 text-center">No</th>
                                         <th class="py-3 px-3">Periode</th>
                                         <th class="py-3 px-3">Kelas</th>
-                                        <th class="py-3 px-3">Pegawai</th>
                                         <th class="py-3 px-3">Mata Pelajaran</th>
+                                        <th class="py-3 px-3">Pegawai</th>
                                         <th class="py-3 px-3 text-center">JP</th>
                                         <th class="py-3 px-3">No. SK &amp; Tgl SK</th>
                                         <th class="py-3 pl-3 pr-4">TMT – TST</th>
@@ -1470,13 +1424,24 @@ const filteredRecapAssignments = computed(() => {
                                             <button
                                                 type="button"
                                                 @click="jumpToSpecificClassroom({ id: item.classroom_id, academic_year_id: item.academic_year_id, unit: item.unit })"
-                                                class="px-2.5 py-0.5 rounded-full bg-emerald-100 hover:bg-emerald-200 text-emerald-950 font-extrabold text-[11px] cursor-pointer"
+                                                class="px-2.5 py-0.5 rounded-full bg-emerald-100 hover:bg-emerald-200 text-emerald-950 font-extrabold text-[11px] cursor-pointer whitespace-nowrap"
                                             >
                                                 Kelas {{ item.classroom_name }}
                                             </button>
                                         </td>
-                                        <td class="py-2.5 px-3 font-bold text-slate-900">{{ item.employee_name }}</td>
-                                        <td class="py-2.5 px-3 font-semibold text-slate-800">{{ item.subject_name }}</td>
+                                        <td class="py-2.5 px-3">
+                                            <p class="font-bold text-slate-900">{{ item.subject_name }}</p>
+                                            <span
+                                                v-if="getRecapSubjectStatus(item)"
+                                                :class="[
+                                                    'inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold',
+                                                    getRecapSubjectStatus(item).full ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900',
+                                                ]"
+                                            >
+                                                {{ getRecapSubjectStatus(item).label }}
+                                            </span>
+                                        </td>
+                                        <td class="py-2.5 px-3 font-semibold text-slate-800">{{ item.employee_name }}</td>
                                         <td class="py-2.5 px-3 text-center">
                                             <span class="px-2.5 py-0.5 rounded-lg bg-emerald-900 text-yellow-200 font-extrabold text-[11px]">
                                                 {{ item.jp }} JP
