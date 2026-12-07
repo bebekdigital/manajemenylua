@@ -124,10 +124,11 @@ const agendas = ref([
         title: 'Libur Akhir Semester Gasal & Cuti Bersama',
         category: 'Libur & Cuti',
         date: '2026-12-21',
+        end_date: '2027-01-02',
         day: '21',
         month: 'Des',
         year: '2026',
-        time: '21 Des 2026 - 02 Jan 2027',
+        time: '1 Hari Penuh',
         location: 'Seluruh Lingkungan Ulil Albab',
         organizer: 'Sekretariat Yayasan',
         attendees: 'Seluruh Pegawai & Santri',
@@ -137,6 +138,38 @@ const agendas = ref([
 ]);
 
 const categories = ['Rapat', 'Akademik', 'Deadline', 'Kegiatan Yayasan', 'Libur & Cuti'];
+
+function dateFallsInRange(dateKey, item) {
+    const start = String(item.date || '');
+    const end = String(item.end_date || item.date || '');
+    if (!start) return false;
+    return dateKey >= start && dateKey <= end;
+}
+
+function monthOverlapsItem(year, monthIdx, item) {
+    const start = String(item.date || '');
+    const end = String(item.end_date || item.date || '');
+    if (!start) return false;
+    const mm = String(monthIdx + 1).padStart(2, '0');
+    const lastDay = String(new Date(year, monthIdx + 1, 0).getDate()).padStart(2, '0');
+    const monthStart = `${year}-${mm}-01`;
+    const monthEnd = `${year}-${mm}-${lastDay}`;
+    return start <= monthEnd && end >= monthStart;
+}
+
+function formatDateRangeLabel(item) {
+    if (!item.end_date || item.end_date === item.date) return '';
+    const s = new Date(item.date);
+    const e = new Date(item.end_date);
+    const sDay = String(s.getDate()).padStart(2, '0');
+    const eDay = String(e.getDate()).padStart(2, '0');
+    const sMonth = MONTH_NAMES_SHORT[s.getMonth()];
+    const eMonth = MONTH_NAMES_SHORT[e.getMonth()];
+    if (s.getFullYear() === e.getFullYear() && s.getMonth() === e.getMonth()) {
+        return `${sDay} - ${eDay} ${sMonth} ${s.getFullYear()}`;
+    }
+    return `${sDay} ${sMonth} ${s.getFullYear()} - ${eDay} ${eMonth} ${e.getFullYear()}`;
+}
 
 const filteredAgendas = computed(() => {
     return agendas.value.filter((item) => {
@@ -152,7 +185,7 @@ const filteredAgendas = computed(() => {
             selectedCategory.value === 'all' || item.category === selectedCategory.value;
 
         const matchesMonth =
-            showAllDates.value || String(item.date || '').startsWith(activeYearMonthKey.value);
+            showAllDates.value || monthOverlapsItem(activeYear.value, activeMonth.value, item);
 
         return matchesQuery && matchesCategory && matchesMonth;
     });
@@ -176,7 +209,7 @@ const calendarDays = computed(() => {
 
     for (let day = 1; day <= lastDate; day++) {
         const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-        const dayAgendas = filteredAgendas.value.filter((a) => a.date === dateKey);
+        const dayAgendas = filteredAgendas.value.filter((a) => dateFallsInRange(dateKey, a));
         cells.push({
             isEmpty: false,
             key: dateKey,
@@ -199,7 +232,7 @@ const calendarDays = computed(() => {
 
 const calendarSelectedDayAgendas = computed(() => {
     if (!selectedCalendarDate.value) return filteredAgendas.value;
-    return filteredAgendas.value.filter((a) => a.date === selectedCalendarDate.value);
+    return filteredAgendas.value.filter((a) => dateFallsInRange(selectedCalendarDate.value, a));
 });
 
 const CATEGORY_BADGE_MAP = {
@@ -220,7 +253,10 @@ function createBlankAgendaRow(dateStr = '') {
         title: '',
         category: 'Rapat',
         date: dateStr || `${activeYearMonthKey.value}-01`,
-        time: '',
+        end_date: '',
+        is_full_day: false,
+        time_start: '',
+        time_end: '',
         location: '',
         description: '',
     };
@@ -247,27 +283,46 @@ function removeAgendaDraftRow(key) {
     modalError.value = '';
 }
 
+function formatDraftTimeLabel(row) {
+    if (row.is_full_day) return '1 Hari Penuh';
+    const start = String(row.time_start || '').trim();
+    const end = String(row.time_end || '').trim();
+    if (start && end) return `${start} - ${end} WIB`;
+    if (start) return `${start} - Selesai WIB`;
+    return '1 Hari Penuh';
+}
+
 function handleSaveAgenda() {
     modalError.value = '';
     for (let i = 0; i < newAgendaRows.value.length; i++) {
         const row = newAgendaRows.value[i];
         if (!String(row.title || '').trim() || !String(row.date || '').trim()) {
-            modalError.value = `Agenda #${i + 1} wajib diisi Judul Agenda dan Tanggal.`;
+            modalError.value = `Agenda #${i + 1} wajib diisi Judul Agenda dan Tanggal Mulai.`;
+            return;
+        }
+        if (row.end_date && row.end_date < row.date) {
+            modalError.value = `Tanggal Selesai Agenda #${i + 1} tidak boleh lebih awal dari Tanggal Mulai.`;
+            return;
+        }
+        if (!row.is_full_day && row.time_start && row.time_end && row.time_end < row.time_start) {
+            modalError.value = `Jam Selesai Agenda #${i + 1} tidak boleh lebih awal dari Jam Mulai.`;
             return;
         }
     }
 
     const createdItems = newAgendaRows.value.map((row, idx) => {
         const d = new Date(row.date);
+        const endDate = row.end_date && row.end_date !== row.date ? row.end_date : row.date;
         return {
             id: Date.now() + idx,
             title: row.title.trim(),
             category: row.category,
             date: row.date,
+            end_date: endDate,
             day: String(d.getDate()).padStart(2, '0'),
             month: MONTH_NAMES_SHORT[d.getMonth()],
             year: String(d.getFullYear()),
-            time: row.time.trim() || 'Sepanjang Hari',
+            time: formatDraftTimeLabel(row),
             location: row.location.trim() || 'Kampus Ulil Albab',
             organizer: 'Yayasan Li Ulil Albab',
             attendees: 'Pihak Terkait',
@@ -413,7 +468,7 @@ function handleSaveAgenda() {
                     <select
                         v-model="selectedCategory"
                         aria-label="Filter Kategori Agenda"
-                        class="h-[42px] px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer flex-1 sm:flex-initial min-w-[140px]"
+                        class="h-[42px] px-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-[11px] sm:text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer flex-1 sm:flex-initial min-w-[125px]"
                     >
                         <option value="all">Semua Kategori</option>
                         <option v-for="cat in categories" :key="cat" :value="cat">
@@ -575,6 +630,7 @@ function handleSaveAgenda() {
                                 <h3 class="text-sm font-bold text-slate-900">{{ item.title }}</h3>
                             </div>
                             <p class="text-xs text-slate-500">
+                                <span v-if="formatDateRangeLabel(item)" class="font-semibold text-emerald-800">{{ formatDateRangeLabel(item) }} • </span>
                                 {{ item.time }} • {{ item.location }}
                             </p>
                         </div>
@@ -611,8 +667,12 @@ function handleSaveAgenda() {
                         </h3>
                     </div>
 
-                    <!-- Meta: Time, Location, Organizer -->
+                    <!-- Meta: Date Range (if any), Time, Location, Organizer -->
                     <div class="flex items-center gap-y-1 gap-x-4 text-xs text-slate-500 flex-wrap">
+                        <span v-if="formatDateRangeLabel(item)" class="inline-flex items-center gap-1 font-semibold text-emerald-800">
+                            <span class="material-symbols-outlined text-[16px] text-emerald-700">date_range</span>
+                            {{ formatDateRangeLabel(item) }}
+                        </span>
                         <span class="inline-flex items-center gap-1 font-medium text-slate-700">
                             <span class="material-symbols-outlined text-[16px] text-emerald-700">schedule</span>
                             {{ item.time }}
@@ -723,7 +783,7 @@ function handleSaveAgenda() {
                                 />
                             </div>
 
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                                 <div>
                                     <label class="block text-[11px] font-semibold text-slate-700 mb-1">Kategori</label>
                                     <select
@@ -734,34 +794,68 @@ function handleSaveAgenda() {
                                     </select>
                                 </div>
                                 <div>
-                                    <label class="block text-[11px] font-semibold text-slate-700 mb-1">Tanggal <span class="text-rose-500">*</span></label>
+                                    <label class="block text-[11px] font-semibold text-slate-700 mb-1">Tanggal Mulai <span class="text-rose-500">*</span></label>
                                     <input
                                         v-model="row.date"
                                         type="date"
                                         class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
                                     />
                                 </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-700 mb-1">Tanggal Selesai <span class="text-slate-400 font-normal">(opsional)</span></label>
+                                    <input
+                                        v-model="row.end_date"
+                                        :min="row.date"
+                                        type="date"
+                                        class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                    />
+                                </div>
                             </div>
 
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                <div>
-                                    <label class="block text-[11px] font-semibold text-slate-700 mb-1">Waktu</label>
-                                    <input
-                                        v-model="row.time"
-                                        type="text"
-                                        placeholder="Contoh: 08:00 - 10:00 WIB"
-                                        class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                                    />
+                            <div class="space-y-2">
+                                <div class="flex items-center justify-between gap-2">
+                                    <label class="block text-[11px] font-semibold text-slate-700">Waktu Kegiatan</label>
+                                    <label class="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-800 cursor-pointer select-none">
+                                        <input
+                                            v-model="row.is_full_day"
+                                            type="checkbox"
+                                            class="w-3.5 h-3.5 accent-emerald-700 rounded cursor-pointer"
+                                        />
+                                        <span>1 Hari Penuh</span>
+                                    </label>
                                 </div>
-                                <div>
-                                    <label class="block text-[11px] font-semibold text-slate-700 mb-1">Lokasi</label>
-                                    <input
-                                        v-model="row.location"
-                                        type="text"
-                                        placeholder="Contoh: Ruang Rapat Utama"
-                                        class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                                    />
+                                <div v-if="!row.is_full_day" class="grid grid-cols-2 gap-2.5">
+                                    <div>
+                                        <input
+                                            v-model="row.time_start"
+                                            type="time"
+                                            aria-label="Jam Mulai"
+                                            class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                        />
+                                    </div>
+                                    <div>
+                                        <input
+                                            v-model="row.time_end"
+                                            :min="row.time_start"
+                                            type="time"
+                                            aria-label="Jam Selesai"
+                                            class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                        />
+                                    </div>
                                 </div>
+                                <div v-else class="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-900">
+                                    Berlangsung 1 Hari Penuh
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-700 mb-1">Lokasi</label>
+                                <input
+                                    v-model="row.location"
+                                    type="text"
+                                    placeholder="Contoh: Ruang Rapat Utama"
+                                    class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                />
                             </div>
 
                             <div>
