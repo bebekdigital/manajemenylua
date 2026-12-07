@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Agenda;
+use App\Models\Department;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -49,8 +50,22 @@ class AgendaController extends Controller
                 ->all();
         }
 
+        $organizerOptions = [];
+        if (Schema::hasTable('departments')) {
+            $organizerOptions = Department::query()
+                ->orderBy('order')
+                ->orderBy('name')
+                ->pluck('name')
+                ->map(fn ($name): string => trim((string) $name))
+                ->filter(fn (string $name): bool => $name !== '')
+                ->unique()
+                ->values()
+                ->all();
+        }
+
         return Inertia::render('Agenda', [
             'agendas' => $agendas,
+            'organizerOptions' => $organizerOptions,
         ]);
     }
 
@@ -66,6 +81,7 @@ class AgendaController extends Controller
             'items.*.time_start' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
             'items.*.time_end' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
             'items.*.location' => ['nullable', 'string', 'max:255'],
+            'items.*.organizer' => ['nullable', 'string', 'max:255'],
             'items.*.description' => ['nullable', 'string', 'max:2000'],
         ], [
             'items.*.title.required' => 'Judul agenda wajib diisi.',
@@ -93,7 +109,7 @@ class AgendaController extends Controller
                     'time_end' => $timeEnd,
                     'time_label' => $this->resolveTimeLabel($isFullDay, $timeStart, $timeEnd),
                     'location' => trim((string) ($item['location'] ?? '')) ?: 'Kampus Ulil Albab',
-                    'organizer' => 'Yayasan Li Ulil Albab',
+                    'organizer' => trim((string) ($item['organizer'] ?? '')) ?: 'Yayasan Li Ulil Albab',
                     'attendees' => 'Pihak Terkait',
                     'description' => trim((string) ($item['description'] ?? '')) ?: '-',
                     'created_by' => $userId,
@@ -125,6 +141,7 @@ class AgendaController extends Controller
             'time_start' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
             'time_end' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
             'location' => ['nullable', 'string', 'max:255'],
+            'organizer' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],
         ], [
             'title.required' => 'Judul agenda wajib diisi.',
@@ -147,6 +164,7 @@ class AgendaController extends Controller
             'time_end' => $timeEnd,
             'time_label' => $this->resolveTimeLabel($isFullDay, $timeStart, $timeEnd),
             'location' => trim((string) ($validated['location'] ?? '')) ?: 'Kampus Ulil Albab',
+            'organizer' => trim((string) ($validated['organizer'] ?? '')) ?: ($agenda->organizer ?: 'Yayasan Li Ulil Albab'),
             'description' => trim((string) ($validated['description'] ?? '')) ?: '-',
         ]);
 

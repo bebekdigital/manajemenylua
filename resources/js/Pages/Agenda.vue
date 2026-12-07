@@ -12,6 +12,10 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    organizerOptions: {
+        type: Array,
+        default: () => [],
+    },
 });
 
 const searchQuery = ref('');
@@ -318,6 +322,7 @@ function createBlankAgendaRow(dateStr = '') {
         time_start: '',
         time_end: '',
         location: '',
+        organizer: props.organizerOptions?.[0] || 'Yayasan Li Ulil Albab',
         description: '',
     };
 }
@@ -365,6 +370,7 @@ function openEditAgendaModal(item) {
         time_start: parsedTime.time_start,
         time_end: parsedTime.time_end,
         location: item.location || '',
+        organizer: item.organizer || props.organizerOptions?.[0] || 'Yayasan Li Ulil Albab',
         description: item.description && item.description !== '-' ? item.description : '',
     }];
     showAddModal.value = true;
@@ -473,6 +479,7 @@ async function handleSaveAgenda() {
                     time_start: row.is_full_day ? null : (row.time_start || null),
                     time_end: row.is_full_day ? null : (row.time_end || null),
                     location: row.location.trim(),
+                    organizer: String(row.organizer || '').trim(),
                     description: row.description.trim(),
                 }),
             });
@@ -500,6 +507,7 @@ async function handleSaveAgenda() {
                 time_start: row.is_full_day ? null : (row.time_start || null),
                 time_end: row.is_full_day ? null : (row.time_end || null),
                 location: row.location.trim(),
+                organizer: String(row.organizer || '').trim(),
                 description: row.description.trim(),
             }));
 
@@ -1207,14 +1215,41 @@ async function handleSaveAgenda() {
                                 </div>
                             </div>
 
-                            <div>
-                                <label class="block text-[11px] font-semibold text-slate-700 mb-1">Lokasi</label>
-                                <input
-                                    v-model="row.location"
-                                    type="text"
-                                    placeholder="Contoh: Ruang Rapat Utama"
-                                    class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                                />
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-700 mb-1">Penyelenggara (Unit)</label>
+                                    <select
+                                        v-if="organizerOptions.length > 0"
+                                        v-model="row.organizer"
+                                        class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                    >
+                                        <option
+                                            v-if="row.organizer && !organizerOptions.includes(row.organizer)"
+                                            :value="row.organizer"
+                                        >
+                                            {{ row.organizer }}
+                                        </option>
+                                        <option v-for="org in organizerOptions" :key="org" :value="org">
+                                            {{ org }}
+                                        </option>
+                                    </select>
+                                    <input
+                                        v-else
+                                        v-model="row.organizer"
+                                        type="text"
+                                        placeholder="Contoh: Yayasan Li Ulil Albab / SMPIT"
+                                        class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                    />
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-700 mb-1">Lokasi</label>
+                                    <input
+                                        v-model="row.location"
+                                        type="text"
+                                        placeholder="Contoh: Ruang Rapat Utama"
+                                        class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                    />
+                                </div>
                             </div>
 
                             <div>

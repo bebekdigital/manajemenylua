@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Agenda;
+use App\Models\Department;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -15,6 +16,8 @@ class AgendaTest extends TestCase
     public function test_agenda_crud_bulk_store_update_and_delete(): void
     {
         $user = User::factory()->create(['role' => 'admin']);
+        Department::create(['name' => 'SMP IT TQ Ulil Albab', 'order' => 1]);
+        Department::create(['name' => 'Yayasan Li Ulil Albab', 'order' => 2]);
 
         $storeResp = $this->actingAs($user)
             ->postJson('/agenda', [
@@ -28,6 +31,7 @@ class AgendaTest extends TestCase
                         'time_start' => '07:00',
                         'time_end' => '12:00',
                         'location' => 'Ruang Kelas Masing-Masing',
+                        'organizer' => 'SMP IT TQ Ulil Albab',
                         'description' => 'Syarat Mengikuti PSAS',
                     ],
                     [
@@ -58,6 +62,8 @@ class AgendaTest extends TestCase
                 ->component('Agenda')
                 ->has('agendas', 2)
                 ->where('agendas.0.title', 'PSAS Gasal 2026/2027')
+                ->where('agendas.0.organizer', 'SMP IT TQ Ulil Albab')
+                ->where('organizerOptions', ['SMP IT TQ Ulil Albab', 'Yayasan Li Ulil Albab'])
             );
 
         $this->actingAs($user)
@@ -70,10 +76,12 @@ class AgendaTest extends TestCase
                 'time_start' => '07:30',
                 'time_end' => '12:00',
                 'location' => 'Ruang Kelas',
+                'organizer' => 'Yayasan Li Ulil Albab',
                 'description' => 'Updated',
             ])
             ->assertOk()
             ->assertJsonPath('agenda.title', 'PSAS Gasal & Pembagian Kartu')
+            ->assertJsonPath('agenda.organizer', 'Yayasan Li Ulil Albab')
             ->assertJsonPath('agenda.time', '07:30 - 12:00 WIB');
 
         $this->actingAs($user)
