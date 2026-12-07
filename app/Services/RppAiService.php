@@ -499,10 +499,12 @@ class RppAiService
         $semester = (string) ($params['semester'] ?? 'Ganjil');
         $mapel = (string) ($params['mapel'] ?? '');
         $topik = (string) ($params['topik_materi'] ?? '');
+        $subtopik = trim((string) ($params['subtopik'] ?? ''));
         $alokasi = (string) ($params['alokasi_waktu'] ?? '2 JP');
         $model = (string) ($params['model_pembelajaran'] ?? 'Problem Based Learning');
         $catatan = trim((string) ($params['catatan_tambahan'] ?? ''));
 
+        $subtopikLine = $subtopik !== '' ? "\n- Sub-topik / Rincian Bahasan: {$subtopik}" : '';
         $extraLine = $catatan !== '' ? "\n- Konteks/Catatan Guru: {$catatan}" : '';
         $includeIllustration = ! empty($params['include_illustration']);
 
@@ -516,7 +518,7 @@ Susunlah Modul Ajar Kurikulum Merdeka lengkap, praktis, dan siap ajar untuk Seko
 - Kelas / Fase: {$kelas} / {$fase}
 - Semester: {$semester}
 - Mata Pelajaran: {$mapel}
-- Topik / Materi Pokok: {$topik}
+- Topik / Materi Pokok: {$topik}{$subtopikLine}
 - Alokasi Waktu: {$alokasi}
 - Model / Pendekatan Pembelajaran: {$model}{$extraLine}
 

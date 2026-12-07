@@ -269,4 +269,40 @@ class PembelajaranSubjectTest extends TestCase
             'topic' => 'SPLDV Kontekstual',
         ]);
     }
+
+    public function test_pembelajaran_perangkat_exposes_unit_subjects_and_subject_materials(): void
+    {
+        $user = User::factory()->create(['role' => 'admin']);
+        SchoolUnit::create(['name' => 'SMP IT TQ Ulil Albab']);
+
+        $subject = Subject::create([
+            'unit' => 'SMP IT TQ Ulil Albab',
+            'name' => 'Matematika',
+            'category' => 'Umum',
+            'jp_per_week' => 5,
+            'minutes_per_jp' => 40,
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+
+        SubjectMaterial::create([
+            'subject_id' => $subject->id,
+            'grade_level' => '7',
+            'chapter_number' => 1,
+            'topic' => 'Bilangan Bulat',
+            'subtopics' => 'Operasi hitung bilangan bulat dan garis bilangan',
+            'source' => 'manual',
+        ]);
+
+        $this->actingAs($user)
+            ->get('/pembelajaran/perangkat')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Pembelajaran/Index')
+                ->where('subjectsByUnit.SMP IT TQ Ulil Albab.0.name', 'Matematika')
+                ->where('subjectsByUnit.SMP IT TQ Ulil Albab.0.minutes_per_jp', 40)
+                ->where("subjectMaterialsBySubject.{$subject->id}.0.topic", 'Bilangan Bulat')
+                ->where("subjectMaterialsBySubject.{$subject->id}.0.subtopics", 'Operasi hitung bilangan bulat dan garis bilangan')
+            );
+    }
 }

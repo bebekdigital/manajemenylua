@@ -9,6 +9,7 @@ use App\Models\RppAiSetting;
 use App\Models\RppAiUsageLog;
 use App\Models\RppLessonPlan;
 use App\Models\Subject;
+use App\Models\SubjectMaterial;
 use App\Services\ModulAjarDocxService;
 use App\Services\ModulAjarImageService;
 use App\Services\ModulAjarPdfService;
@@ -196,6 +197,25 @@ class RppController extends Controller
 
         $teacherDefaultName = $user?->employeeProfile()?->nama_lengkap_gelar ?: $user?->name;
 
+        $subjectMaterialsBySubject = [];
+        if (Schema::hasTable('subject_materials')) {
+            $materials = SubjectMaterial::query()
+                ->orderBy('subject_id')
+                ->orderBy('grade_level')
+                ->orderBy('chapter_number')
+                ->get(['id', 'subject_id', 'grade_level', 'chapter_number', 'topic', 'subtopics']);
+
+            foreach ($materials as $material) {
+                $subjectMaterialsBySubject[(string) $material->subject_id][] = [
+                    'id' => (int) $material->id,
+                    'grade_level' => (string) $material->grade_level,
+                    'chapter_number' => (int) $material->chapter_number,
+                    'topic' => (string) $material->topic,
+                    'subtopics' => (string) ($material->subtopics ?? ''),
+                ];
+            }
+        }
+
         return Inertia::render('Pembelajaran/Index', [
             'tablesReady' => $tablesReady,
             'isSuperadmin' => $isSuperadmin,
@@ -207,6 +227,7 @@ class RppController extends Controller
             'classrooms' => $classrooms,
             'mapelSuggestions' => $mapelSuggestions,
             'subjectsByUnit' => Subject::activeSubjectsByUnit(),
+            'subjectMaterialsBySubject' => $subjectMaterialsBySubject,
             'pembagianJpData' => TeachingAssignmentController::buildIndexPayload($activeYear),
             'recentKbmTopics' => $recentKbmTopics,
             'lessonPlans' => $lessonPlans,
@@ -252,6 +273,7 @@ class RppController extends Controller
             'fase' => ['nullable', 'string', 'max:20'],
             'mapel' => ['required', 'string', 'max:150'],
             'topik_materi' => ['required', 'string', 'max:255'],
+            'subtopik' => ['nullable', 'string', 'max:2000'],
             'alokasi_waktu' => ['required', 'string', 'max:80'],
             'model_pembelajaran' => ['nullable', 'string', 'max:120'],
             'catatan_tambahan' => ['nullable', 'string', 'max:500'],
@@ -980,6 +1002,7 @@ class RppController extends Controller
             'fase' => ['nullable', 'string', 'max:20'],
             'mapel' => ['required', 'string', 'max:150'],
             'topik_materi' => ['required', 'string', 'max:255'],
+            'subtopik' => ['nullable', 'string', 'max:2000'],
             'alokasi_waktu' => ['required', 'string', 'max:80'],
             'model_pembelajaran' => ['nullable', 'string', 'max:120'],
             'guru_name' => ['nullable', 'string', 'max:150'],

@@ -348,6 +348,7 @@ class RppTest extends TestCase
                 'fase' => 'Fase D',
                 'mapel' => 'Matematika',
                 'topik_materi' => 'Bilangan Bulat',
+                'subtopik' => 'Membandingkan dan mengurutkan bilangan bulat negatif',
                 'alokasi_waktu' => '2 JP (2 x 40 menit)',
                 'model_pembelajaran' => 'Problem Based Learning (PBL)',
             ])
@@ -355,6 +356,11 @@ class RppTest extends TestCase
             ->assertJsonPath('ai_provider', 'groq')
             ->assertJsonPath('remaining_today', 0)
             ->assertJsonPath('draft.tujuan_pembelajaran', "1. Menjelaskan konsep bilangan bulat\n2. Menyelesaikan operasi penjumlahan");
+
+        Http::assertSent(function ($request) {
+            return str_contains($request->url(), 'api.groq.com')
+                && str_contains($request->body(), 'Membandingkan dan mengurutkan bilangan bulat negatif');
+        });
 
         // Second AI attempt by teacher hits daily quota (limit = 1)
         $this->actingAs($this->teacher)

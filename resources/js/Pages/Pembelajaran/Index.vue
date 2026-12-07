@@ -38,6 +38,10 @@ const props = defineProps({
         type: Object,
         default: () => ({}),
     },
+    subjectMaterialsBySubject: {
+        type: Object,
+        default: () => ({}),
+    },
     pembagianJpData: {
         type: Object,
         default: () => ({}),
@@ -244,7 +248,8 @@ const modulForm = reactive({
     fase: defaultClass?.fase || '',
     mapel: '',
     topik_materi: '',
-    alokasi_waktu: '2 JP (2 x 35 menit)',
+    subtopik: '',
+    alokasi_waktu: '2 JP (2 x 40 menit)',
     model_pembelajaran: 'Problem Based Learning (PBL)',
     guru_name: props.teacherDefaultName || '',
     catatan_tambahan: '',
@@ -344,18 +349,99 @@ const classroomsInSelectedUnit = computed(() => {
     return props.classrooms.filter((c) => c.unit === modulForm.unit);
 });
 
-watch(
-    () => modulForm.mapel,
-    (newMapel) => {
-        if (modulForm.id) return;
-        const matched = unitSubjects.value.find(
-            (s) => String(s.name).toLowerCase() === String(newMapel || '').trim().toLowerCase()
-        );
-        if (matched) {
-            modulForm.alokasi_waktu = `${matched.jp_per_week} JP (${matched.jp_per_week} x ${matched.minutes_per_jp} menit)`;
-        }
-    }
+const selectedClassroomObj = computed(() =>
+    props.classrooms.find((c) => Number(c.id) === Number(modulForm.classroom_id)) || null
 );
+
+const selectedGradeLevel = computed(() => {
+    if (selectedClassroomObj.value?.grade !== undefined && selectedClassroomObj.value?.grade !== null) {
+        return String(selectedClassroomObj.value.grade);
+    }
+    const match = String(modulForm.kelas || '').match(/\d+/);
+    return match ? match[0] : '';
+});
+
+const selectedSubjectObj = computed(() =>
+    unitSubjects.value.find(
+        (s) => String(s.name).toLowerCase() === String(modulForm.mapel || '').trim().toLowerCase()
+    ) || null
+);
+
+const effectiveMinutesPerJp = computed(() => {
+    if (selectedSubjectObj.value?.minutes_per_jp) {
+        return Number(selectedSubjectObj.value.minutes_per_jp);
+    }
+    const jenjang = String(modulForm.jenjang || selectedClassroomObj.value?.jenjang || '').toUpperCase();
+    if (jenjang === 'SD') return 35;
+    if (jenjang === 'SMA') return 45;
+    return 40;
+});
+
+const alokasiJpCount = ref(2);
+const selectedMaterialId = ref('');
+const useManualTopic = ref(false);
+
+const availableMaterialsForSelection = computed(() => {
+    const subjectId = selectedSubjectObj.value?.id;
+    if (!subjectId) return [];
+    const list = props.subjectMaterialsBySubject?.[String(subjectId)] || [];
+    const grade = selectedGradeLevel.value;
+    if (!grade) return list;
+    return list.filter((m) => String(m.grade_level) === String(grade));
+});
+
+function updateAlokasiFromJp(jpVal) {
+    const clamped = Math.max(1, Math.min(20, Number(jpVal) || 1));
+    alokasiJpCount.value = clamped;
+    modulForm.alokasi_waktu = `${clamped} JP (${clamped} x ${effectiveMinutesPerJp.value} menit)`;
+}
+
+function onSelectMaterialOption(val) {
+    if (val === '__manual__') {
+        useManualTopic.value = true;
+        selectedMaterialId.value = '';
+        modulForm.topik_materi = '';
+        modulForm.subtopik = '';
+        return;
+    }
+    useManualTopic.value = false;
+    selectedMaterialId.value = String(val || '');
+    const found = availableMaterialsForSelection.value.find((m) => String(m.id) === String(val));
+    if (found) {
+        modulForm.topik_materi = found.topic || '';
+        modulForm.subtopik = found.subtopics || '';
+    }
+}
+
+function switchToMaterialSelect() {
+    useManualTopic.value = false;
+    const first = availableMaterialsForSelection.value[0];
+    if (first) {
+        selectedMaterialId.value = String(first.id);
+        modulForm.topik_materi = first.topic || '';
+        modulForm.subtopik = first.subtopics || '';
+    }
+}
+
+function syncAiParamMaterials(forceFirst = false) {
+    const materials = availableMaterialsForSelection.value;
+    if (materials.length === 0) {
+        selectedMaterialId.value = '';
+        if (forceFirst) {
+            modulForm.topik_materi = '';
+            modulForm.subtopik = '';
+        }
+        return;
+    }
+    const existing = materials.find((m) => String(m.id) === String(selectedMaterialId.value));
+    if (existing && !forceFirst) {
+        return;
+    }
+    useManualTopic.value = false;
+    selectedMaterialId.value = String(materials[0].id);
+    modulForm.topik_materi = materials[0].topic || '';
+    modulForm.subtopik = materials[0].subtopics || '';
+}
 
 watch(
     () => modulForm.unit,
@@ -364,7 +450,30 @@ watch(
         if (list.length > 0 && !list.some((c) => Number(c.id) === Number(modulForm.classroom_id))) {
             selectClassroom(list[0].id);
         }
-    }
+        if (modulForm.id) return;
+        if (unitSubjects.value.length > 0) {
+            const exists = unitSubjects.value.some(
+                (s) => String(s.name).toLowerCase() === String(modulForm.mapel || '').trim().toLowerCase()
+            );
+            if (!exists) {
+                modulForm.mapel = unitSubjects.value[0].name;
+            }
+        } else {
+            modulForm.mapel = '';
+        }
+    },
+    { immediate: true }
+);
+
+watch(
+    () => [selectedSubjectObj.value?.id || '', selectedGradeLevel.value],
+    () => {
+        if (modulForm.id) return;
+        const targetJp = selectedSubjectObj.value?.jp_per_week || alokasiJpCount.value || 2;
+        updateAlokasiFromJp(targetJp);
+        syncAiParamMaterials(true);
+    },
+    { immediate: true }
 );
 
 function selectClassroom(classroomId) {
@@ -376,21 +485,6 @@ function selectClassroom(classroomId) {
         modulForm.kelas = cls.name;
         modulForm.fase = cls.fase || '';
     }
-}
-
-function applyKbmTopicShortcut(topic) {
-    if (topic.classroom_id) {
-        selectClassroom(topic.classroom_id);
-    } else if (topic.unit) {
-        modulForm.unit = topic.unit;
-    }
-    if (topic.mapel) modulForm.mapel = topic.mapel;
-    if (topic.materi) modulForm.topik_materi = topic.materi;
-    if (topic.durasi_jp) {
-        const mins = String(modulForm.jenjang || '').toUpperCase() === 'SD' ? 35 : 40;
-        modulForm.alokasi_waktu = `${topic.durasi_jp} JP (${topic.durasi_jp} x ${mins} menit)`;
-    }
-    showToast('success', `Data dari Jurnal KBM (${topic.mapel}) dimuat ke parameter.`);
 }
 
 function normalizeMarkdownImages(text) {
@@ -417,6 +511,13 @@ function applyDraftContent(draft) {
 
 function openCreateWithAi() {
     generatorError.value = '';
+    if (!modulForm.mapel && unitSubjects.value.length > 0) {
+        modulForm.mapel = unitSubjects.value[0].name;
+    }
+    updateAlokasiFromJp(selectedSubjectObj.value?.jp_per_week || alokasiJpCount.value || 2);
+    if (!modulForm.topik_materi) {
+        syncAiParamMaterials(true);
+    }
     susunStep.value = 'ai-params';
 }
 
@@ -495,6 +596,7 @@ async function generateWithAi() {
                 fase: modulForm.fase,
                 mapel: modulForm.mapel,
                 topik_materi: modulForm.topik_materi,
+                subtopik: modulForm.subtopik,
                 alokasi_waktu: modulForm.alokasi_waktu,
                 model_pembelajaran: modulForm.model_pembelajaran,
                 catatan_tambahan: modulForm.catatan_tambahan,
@@ -635,6 +737,7 @@ async function submitRefineInstruction() {
                 fase: modulForm.fase,
                 mapel: modulForm.mapel,
                 topik_materi: modulForm.topik_materi,
+                subtopik: modulForm.subtopik,
                 alokasi_waktu: modulForm.alokasi_waktu,
                 model_pembelajaran: modulForm.model_pembelajaran,
                 capaian_pembelajaran: modulForm.capaian_pembelajaran,
@@ -762,6 +865,7 @@ async function savePlan() {
                 fase: modulForm.fase,
                 mapel: modulForm.mapel,
                 topik_materi: modulForm.topik_materi,
+                subtopik: modulForm.subtopik,
                 alokasi_waktu: modulForm.alokasi_waktu,
                 model_pembelajaran: modulForm.model_pembelajaran,
                 guru_name: modulForm.guru_name,
@@ -1398,29 +1502,6 @@ onUnmounted(() => {
 
                     <!-- STEP 2A: FORM PARAMETER AI -->
                     <div v-else-if="susunStep === 'ai-params'" class="space-y-4">
-                        <!-- Shortcut dari Jurnal KBM Terbaru -->
-                        <div v-if="recentKbmTopics.length > 0" class="space-y-1.5">
-                            <div class="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                                <span class="material-symbols-outlined text-[15px] text-emerald-700">bolt</span>
-                                <span>Ambil Cepat Topik dari Jurnal KBM Terbaru:</span>
-                            </div>
-                            <div class="flex flex-wrap items-center gap-1.5">
-                                <button
-                                    v-for="topic in recentKbmTopics.slice(0, 6)"
-                                    :key="topic.id"
-                                    type="button"
-                                    @click="applyKbmTopicShortcut(topic)"
-                                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white hover:bg-emerald-50 border border-slate-300 hover:border-emerald-400 text-xs font-semibold text-slate-700 hover:text-emerald-900 cursor-pointer transition-colors"
-                                    :title="`${topic.tanggal_human || ''} • ${topic.materi}`"
-                                >
-                                    <span class="font-extrabold text-emerald-800">{{ topic.classroom_name || topic.unit }}</span>
-                                    <span class="text-slate-300">•</span>
-                                    <span>{{ topic.mapel }}:</span>
-                                    <span class="truncate max-w-[160px] text-slate-500">{{ topic.materi }}</span>
-                                </button>
-                            </div>
-                        </div>
-
                         <div class="bg-white rounded-xl border border-emerald-800 shadow-[0_4px_25px_rgba(0,40,20,0.08)] overflow-hidden">
                             <div class="bg-emerald-800 text-white px-4 sm:px-5 py-3.5 border-b border-emerald-900 flex flex-wrap items-center justify-between gap-2">
                                 <div class="flex items-center gap-2">
@@ -1481,11 +1562,22 @@ onUnmounted(() => {
                                         <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
                                             Mata Pelajaran <span class="text-rose-500">*</span>
                                         </label>
+                                        <select
+                                            v-if="unitSubjects.length > 0"
+                                            v-model="modulForm.mapel"
+                                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                        >
+                                            <option value="" disabled>-- Pilih Mata Pelajaran --</option>
+                                            <option v-for="subj in unitSubjects" :key="subj.id" :value="subj.name">
+                                                {{ subj.name }}
+                                            </option>
+                                        </select>
                                         <input
+                                            v-else
                                             v-model="modulForm.mapel"
                                             type="text"
                                             list="modul-mapel-list"
-                                            placeholder="Pilih atau ketik mapel..."
+                                            placeholder="Ketik nama mapel..."
                                             class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
                                         />
                                     </div>
@@ -1494,30 +1586,114 @@ onUnmounted(() => {
                                         <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
                                             Alokasi Waktu <span class="text-rose-500">*</span>
                                         </label>
-                                        <input
-                                            v-model="modulForm.alokasi_waktu"
-                                            type="text"
-                                            list="modul-alokasi-list"
-                                            placeholder="2 JP (2 x 35 menit)"
-                                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
-                                        />
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <div class="inline-flex items-center rounded-xl border border-slate-300 bg-white overflow-hidden h-[42px] shrink-0">
+                                                <button
+                                                    type="button"
+                                                    @click="updateAlokasiFromJp(alokasiJpCount - 1)"
+                                                    :disabled="alokasiJpCount <= 1"
+                                                    class="w-8 sm:w-9 h-full flex items-center justify-center text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent cursor-pointer border-r border-slate-200 transition-colors"
+                                                    title="Kurangi JP"
+                                                >
+                                                    <span class="material-symbols-outlined text-[18px]">remove</span>
+                                                </button>
+                                                <div class="flex items-center px-2 gap-1">
+                                                    <input
+                                                        :value="alokasiJpCount"
+                                                        @input="updateAlokasiFromJp($event.target.value)"
+                                                        type="number"
+                                                        min="1"
+                                                        max="20"
+                                                        class="w-9 text-center text-xs sm:text-sm font-extrabold text-slate-900 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                                    />
+                                                    <span class="text-[11px] font-bold text-slate-500">JP</span>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    @click="updateAlokasiFromJp(alokasiJpCount + 1)"
+                                                    :disabled="alokasiJpCount >= 20"
+                                                    class="w-8 sm:w-9 h-full flex items-center justify-center text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent cursor-pointer border-l border-slate-200 transition-colors"
+                                                    title="Tambah JP"
+                                                >
+                                                    <span class="material-symbols-outlined text-[18px]">add</span>
+                                                </button>
+                                            </div>
+                                            <span class="text-[11px] sm:text-xs font-bold text-emerald-800 whitespace-nowrap">
+                                                ({{ alokasiJpCount }} x {{ effectiveMinutesPerJp }} menit)
+                                            </span>
+                                        </div>
                                     </div>
                                 </div>
 
                                 <div class="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
-                                    <div class="sm:col-span-5">
-                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
-                                            Topik / Materi Pokok <span class="text-rose-500">*</span>
-                                        </label>
+                                    <div class="sm:col-span-6">
+                                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                                            <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                                                Topik / Materi Pokok <span class="text-rose-500">*</span>
+                                            </label>
+                                            <button
+                                                v-if="availableMaterialsForSelection.length > 0 && useManualTopic"
+                                                type="button"
+                                                @click="switchToMaterialSelect"
+                                                class="text-[10.5px] font-bold text-emerald-700 hover:text-emerald-900 underline cursor-pointer"
+                                            >
+                                                Pilih dari Materi
+                                            </button>
+                                        </div>
+                                        <select
+                                            v-if="availableMaterialsForSelection.length > 0 && !useManualTopic"
+                                            :value="selectedMaterialId"
+                                            @change="onSelectMaterialOption($event.target.value)"
+                                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                        >
+                                            <option value="" disabled>-- Pilih Bab / Topik Materi --</option>
+                                            <option
+                                                v-for="mat in availableMaterialsForSelection"
+                                                :key="mat.id"
+                                                :value="String(mat.id)"
+                                            >
+                                                Bab {{ mat.chapter_number }}: {{ mat.topic }}
+                                            </option>
+                                            <option value="__manual__">+ Ketik Topik Manual...</option>
+                                        </select>
                                         <input
+                                            v-else
                                             v-model="modulForm.topik_materi"
                                             type="text"
                                             placeholder="Contoh: Operasi Hitung Bilangan Bulat / Adab Bertamu"
                                             class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
                                         />
+                                        <p
+                                            v-if="selectedSubjectObj && availableMaterialsForSelection.length === 0"
+                                            class="mt-1 text-[10.5px] text-amber-700 font-medium"
+                                        >
+                                            Belum ada materi di popup Materi untuk {{ selectedSubjectObj.name }} Tingkat {{ selectedGradeLevel || '-' }} — isi topik manual atau tambahkan via Atur Mapel → Materi.
+                                        </p>
                                     </div>
 
-                                    <div class="sm:col-span-4">
+                                    <div class="sm:col-span-6">
+                                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                                            <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                                                Sub-topik
+                                            </label>
+                                            <span
+                                                v-if="selectedMaterialId && !useManualTopic"
+                                                class="text-[10.5px] font-bold text-emerald-700"
+                                            >
+                                                Dari Materi Tingkat {{ selectedGradeLevel }}
+                                            </span>
+                                        </div>
+                                        <textarea
+                                            v-model="modulForm.subtopik"
+                                            rows="2"
+                                            placeholder="Otomatis terisi dari pilihan Materi atau tulis rincian sub-topik..."
+                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-medium text-slate-800 focus:outline-none focus:border-emerald-600"
+                                        ></textarea>
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                    <div>
                                         <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
                                             Model Pembelajaran
                                         </label>
@@ -1531,7 +1707,7 @@ onUnmounted(() => {
                                         </select>
                                     </div>
 
-                                    <div class="sm:col-span-3">
+                                    <div>
                                         <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
                                             Guru Penyusun
                                         </label>
