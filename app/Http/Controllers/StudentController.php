@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AcademicYear;
 use App\Models\Classroom;
+use App\Models\Department;
 use App\Models\DocumentTemplate;
 use App\Models\RolePermission;
 use App\Models\SchoolClass;
@@ -189,6 +190,7 @@ class StudentController extends Controller
         return Inertia::render('Students', [
             'students' => $students,
             'permissions' => $permissions,
+            'educationUnits' => fn () => Department::satuanPendidikanUnits(),
         ]);
     }
 
@@ -322,6 +324,7 @@ class StudentController extends Controller
 
         return Inertia::render('Students/Verval', [
             'students' => $students,
+            'educationUnits' => fn () => Department::satuanPendidikanUnits(),
             'vervalFields' => array_map(fn (array $f): array => [
                 'key' => $f['key'],
                 'label' => $f['label'],

@@ -8,6 +8,11 @@ import StudentImportModal from '@/Components/Students/StudentImportModal.vue';
 import StudentPhotoUploadModal from '@/Components/Students/StudentPhotoUploadModal.vue';
 import EditDataButton from '@/Components/Shared/EditDataButton.vue';
 import { getGenderBadgeClass, getGenderLabel } from '@/Utils/studentBadges';
+import {
+    buildEducationUnitTabs,
+    matchesEducationUnit,
+    resolveStoredUnitTab,
+} from '@/Utils/studentUnits';
 
 defineOptions({
     layout: AppLayout,
@@ -15,6 +20,10 @@ defineOptions({
 
 const props = defineProps({
     students: {
+        type: Array,
+        default: () => [],
+    },
+    educationUnits: {
         type: Array,
         default: () => [],
     },
@@ -46,40 +55,22 @@ const canImportExport = computed(() => {
 const page = usePage();
 
 // ============================================================
-// Jenjang Pendidikan / Unit Options
+// Satuan Pendidikan (Unit Kerja Kelompok Satuan Pendidikan)
 // ============================================================
-const unitTabs = [
-    { id: 'all', label: 'Semua Jenjang Pendidikan', icon: 'school' },
-    { id: 'SDIT', label: 'SDIT', icon: 'school' },
-    { id: 'SMPIT', label: 'SMPIT', icon: 'domain' },
-    { id: 'SMAIT', label: 'SMAIT', icon: 'account_balance' },
-    { id: 'PPTQ', label: 'PPTQ', icon: 'mosque' },
-];
+const unitTabs = computed(() => buildEducationUnitTabs(props.educationUnits, 'Semua Satuan Pendidikan'));
 
-const activeUnitTab = ref(localStorage.getItem('activeUnitTab') || 'all');
+const activeUnitTab = ref(resolveStoredUnitTab(localStorage.getItem('activeUnitTab') || 'all', unitTabs.value));
+
+watch(unitTabs, (tabs) => {
+    activeUnitTab.value = resolveStoredUnitTab(activeUnitTab.value, tabs);
+});
 
 watch(activeUnitTab, (newVal) => {
     localStorage.setItem('activeUnitTab', newVal);
 });
 
 function matchesStudentUnit(s, unitId) {
-    if (unitId === 'all') return true;
-    const u = (s.unit || '').toUpperCase();
-    const up = (s.unit_pesantren || '').toUpperCase();
-    const p = (s.program || '').toUpperCase();
-    if (unitId === 'SDIT') {
-        return u.includes('SDIT') || u.includes('SD IT') || u === 'SD';
-    }
-    if (unitId === 'SMPIT') {
-        return u.includes('SMPIT') || u.includes('SMP IT') || u === 'SMP';
-    }
-    if (unitId === 'SMAIT') {
-        return u.includes('SMAIT') || u.includes('SMA IT') || u === 'SMA';
-    }
-    if (unitId === 'PPTQ') {
-        return u.includes('PPTQ') || up.includes('PPTQ') || p.includes('BOARDING');
-    }
-    return false;
+    return matchesEducationUnit(s, unitId);
 }
 
 function unitStudentCount(unitId) {
@@ -93,17 +84,16 @@ const unitTabStudents = computed(() => {
 });
 
 const activeUnitTabLabel = computed(() => {
-    if (activeUnitTab.value === 'all') return 'Semua Jenjang Pendidikan';
-    return unitTabs.find(t => t.id === activeUnitTab.value)?.label ?? activeUnitTab.value;
+    if (activeUnitTab.value === 'all') return 'Semua Satuan Pendidikan';
+    return unitTabs.value.find(t => t.id === activeUnitTab.value)?.label ?? activeUnitTab.value;
 });
 
-const unitOptions = computed(() => [
-    { value: 'all', label: `Semua Jenjang Pendidikan (${unitStudentCount('all')})` },
-    { value: 'SDIT', label: `SDIT (${unitStudentCount('SDIT')})` },
-    { value: 'SMPIT', label: `SMPIT (${unitStudentCount('SMPIT')})` },
-    { value: 'SMAIT', label: `SMAIT (${unitStudentCount('SMAIT')})` },
-    { value: 'PPTQ', label: `PPTQ (${unitStudentCount('PPTQ')})` },
-]);
+const unitOptions = computed(() =>
+    unitTabs.value.map((tab) => ({
+        value: tab.id,
+        label: `${tab.label} (${unitStudentCount(tab.id)})`,
+    }))
+);
 
 function switchUnitTab(unitId) {
     activeUnitTab.value = unitId;
@@ -1021,9 +1011,9 @@ const downloadTemplate = async () => {
                             <div class="mb-5">
                                 <div class="flex items-center justify-between mb-2">
                                     <label class="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                                        Jenjang Pendidikan (Unit)
+                                        Satuan Pendidikan (Unit)
                                     </label>
-                                    <span class="text-[11px] text-slate-400">Pilih 1 jenjang</span>
+                                    <span class="text-[11px] text-slate-400">Pilih 1 unit</span>
                                 </div>
                                 <div class="space-y-1.5">
                                     <label

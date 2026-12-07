@@ -4,6 +4,11 @@ import { Head, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import AppSelect from '@/Components/Shared/AppSelect.vue';
 import { getGenderBadgeClass, getGenderLabel } from '@/Utils/studentBadges';
+import {
+    buildEducationUnitTabs,
+    matchesEducationUnit,
+    resolveStoredUnitTab,
+} from '@/Utils/studentUnits';
 
 defineOptions({
     layout: AppLayout,
@@ -11,6 +16,10 @@ defineOptions({
 
 const props = defineProps({
     students: {
+        type: Array,
+        default: () => [],
+    },
+    educationUnits: {
         type: Array,
         default: () => [],
     },
@@ -28,40 +37,22 @@ const props = defineProps({
 });
 
 // ============================================================
-// Unit / Jenjang Pendidikan Filter (selaras dengan Data Siswa)
+// Satuan Pendidikan Filter (selaras dengan Tab Organisasi & Data Siswa)
 // ============================================================
-const unitTabs = [
-    { id: 'all', label: 'Semua Jenjang Pendidikan' },
-    { id: 'SDIT', label: 'SDIT' },
-    { id: 'SMPIT', label: 'SMPIT' },
-    { id: 'SMAIT', label: 'SMAIT' },
-    { id: 'PPTQ', label: 'PPTQ' },
-];
+const unitTabs = computed(() => buildEducationUnitTabs(props.educationUnits, 'Semua Satuan Pendidikan'));
 
-const activeUnitTab = ref(localStorage.getItem('activeUnitTab') || 'all');
+const activeUnitTab = ref(resolveStoredUnitTab(localStorage.getItem('activeUnitTab') || 'all', unitTabs.value));
+
+watch(unitTabs, (tabs) => {
+    activeUnitTab.value = resolveStoredUnitTab(activeUnitTab.value, tabs);
+});
 
 watch(activeUnitTab, (newVal) => {
     localStorage.setItem('activeUnitTab', newVal);
 });
 
 function matchesStudentUnit(s, unitId) {
-    if (unitId === 'all') return true;
-    const u = (s.unit || '').toUpperCase();
-    const up = (s.unit_pesantren || '').toUpperCase();
-    const p = (s.program || '').toUpperCase();
-    if (unitId === 'SDIT') {
-        return u.includes('SDIT') || u.includes('SD IT') || u === 'SD';
-    }
-    if (unitId === 'SMPIT') {
-        return u.includes('SMPIT') || u.includes('SMP IT') || u === 'SMP';
-    }
-    if (unitId === 'SMAIT') {
-        return u.includes('SMAIT') || u.includes('SMA IT') || u === 'SMA';
-    }
-    if (unitId === 'PPTQ') {
-        return u.includes('PPTQ') || up.includes('PPTQ') || p.includes('BOARDING');
-    }
-    return false;
+    return matchesEducationUnit(s, unitId);
 }
 
 function unitStudentCount(unitId) {
@@ -75,17 +66,16 @@ const unitTabStudents = computed(() => {
 });
 
 const activeUnitTabLabel = computed(() => {
-    if (activeUnitTab.value === 'all') return 'Semua Jenjang Pendidikan';
-    return unitTabs.find(t => t.id === activeUnitTab.value)?.label ?? activeUnitTab.value;
+    if (activeUnitTab.value === 'all') return 'Semua Satuan Pendidikan';
+    return unitTabs.value.find(t => t.id === activeUnitTab.value)?.label ?? activeUnitTab.value;
 });
 
-const unitOptions = computed(() => [
-    { value: 'all', label: `Semua Jenjang Pendidikan (${unitStudentCount('all')})` },
-    { value: 'SDIT', label: `SDIT (${unitStudentCount('SDIT')})` },
-    { value: 'SMPIT', label: `SMPIT (${unitStudentCount('SMPIT')})` },
-    { value: 'SMAIT', label: `SMAIT (${unitStudentCount('SMAIT')})` },
-    { value: 'PPTQ', label: `PPTQ (${unitStudentCount('PPTQ')})` },
-]);
+const unitOptions = computed(() =>
+    unitTabs.value.map((tab) => ({
+        value: tab.id,
+        label: `${tab.label} (${unitStudentCount(tab.id)})`,
+    }))
+);
 
 // ============================================================
 // Filter, Search, Sort & Pagination State
@@ -1126,7 +1116,7 @@ function getInitials(name) {
 
                             <!-- Unit -->
                             <div class="mb-4">
-                                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Jenjang Pendidikan (Unit)</label>
+                                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Satuan Pendidikan (Unit)</label>
                                 <div class="space-y-1.5">
                                     <label
                                         v-for="u in unitOptions"
@@ -1328,7 +1318,7 @@ function getInitials(name) {
                                 :model-value="activeUnitTab"
                                 :options="unitOptions"
                                 icon="school"
-                                title="Jenjang Pendidikan"
+                                title="Satuan Pendidikan"
                                 placement="right"
                                 @update:model-value="onUnitChange"
                             />

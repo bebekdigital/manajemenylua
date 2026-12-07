@@ -3,10 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Department;
-use App\Models\EmployeePosition;
 use App\Models\OrganizationLevel;
 use App\Models\RolePermission;
-use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -67,15 +65,7 @@ class DepartmentController extends Controller
                 return;
             }
 
-            if (Schema::hasTable('employee_positions')) {
-                EmployeePosition::whereRaw('LOWER(TRIM(unit_kerja)) = ?', [mb_strtolower($oldName)])
-                    ->update(['unit_kerja' => $newName]);
-            }
-
-            if (Schema::hasTable('users')) {
-                User::whereRaw('LOWER(TRIM(unit)) = ?', [mb_strtolower($oldName)])
-                    ->update(['unit' => $newName]);
-            }
+            Department::syncUnitRename($oldName, $newName, syncDepartment: false, syncSchoolUnit: true);
         });
 
         Department::forgetOrganizationCaches();

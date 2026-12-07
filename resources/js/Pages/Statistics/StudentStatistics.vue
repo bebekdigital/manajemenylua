@@ -12,6 +12,7 @@ import {
     getRegistrationTypeBadgeClass,
 } from '@/Utils/studentBadges';
 import { computeEnrollmentForecast } from '@/Utils/enrollmentForecast';
+import { buildEducationUnitTabs, matchesEducationUnit } from '@/Utils/studentUnits';
 import { Bar } from 'vue-chartjs';
 import {
     Chart as ChartJS,
@@ -50,6 +51,10 @@ const props = defineProps({
         default: () => [],
     },
     studentsPerClass: {
+        type: Array,
+        default: () => [],
+    },
+    educationUnits: {
         type: Array,
         default: () => [],
     },
@@ -172,38 +177,15 @@ onUnmounted(() => {
 });
 
 // ============================================================
-// Helper Filter Unit Sekolah (Semua, SDIT, SMPIT)
+// Helper Filter Unit Satuan Pendidikan (dari Tab Organisasi)
 // ============================================================
 const activeUnit = ref('all');
 
 function matchesUnit(studentOrUnit, targetUnit) {
-    if (targetUnit === 'all') return true;
-    if (!studentOrUnit) return false;
-    const u = String(typeof studentOrUnit === 'object' ? studentOrUnit.unit : studentOrUnit || '').toUpperCase().trim();
-    const up = String(typeof studentOrUnit === 'object' ? studentOrUnit.unit_pesantren : '').toUpperCase().trim();
-    const p = String(typeof studentOrUnit === 'object' ? studentOrUnit.program : '').toUpperCase().trim();
-    if (targetUnit === 'SDIT') {
-        return u.includes('SDIT') || u.includes('SD IT') || u === 'SD';
-    }
-    if (targetUnit === 'SMPIT') {
-        return u.includes('SMPIT') || u.includes('SMP IT') || u === 'SMP';
-    }
-    if (targetUnit === 'SMAIT') {
-        return u.includes('SMAIT') || u.includes('SMA IT') || u === 'SMA';
-    }
-    if (targetUnit === 'PPTQ') {
-        return u.includes('PPTQ') || up.includes('PPTQ') || p.includes('BOARDING');
-    }
-    return u === targetUnit.toUpperCase();
+    return matchesEducationUnit(studentOrUnit, targetUnit);
 }
 
-const unitTabs = computed(() => [
-    { id: 'all', label: 'Semua', icon: 'school' },
-    { id: 'SDIT', label: 'SDIT', icon: 'school' },
-    { id: 'SMPIT', label: 'SMPIT', icon: 'domain' },
-    { id: 'SMAIT', label: 'SMAIT', icon: 'account_balance' },
-    { id: 'PPTQ', label: 'PPTQ', icon: 'mosque' },
-]);
+const unitTabs = computed(() => buildEducationUnitTabs(props.educationUnits, 'Semua'));
 
 const activeUnitLabel = computed(() => {
     if (activeUnit.value === 'all') return 'Semua';

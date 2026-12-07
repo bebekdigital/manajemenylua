@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AcademicYear;
 use App\Models\Classroom;
+use App\Models\Department;
 use App\Models\Employee;
 use App\Models\RolePermission;
 use App\Models\Student;
@@ -283,6 +284,7 @@ class StatisticsController extends Controller
             'students' => $students,
             'allStudents' => $allStudentsForChart,
             'studentsPerClass' => $studentsPerClass,
+            'educationUnits' => fn () => Department::satuanPendidikanUnits(),
             'selectedAcademicYear' => $selectedYearData,
             'currentAcademicYear' => $currentYear ? [
                 'id' => $currentYear->id,

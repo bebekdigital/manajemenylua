@@ -127,9 +127,7 @@ const effectiveUnitOptions = computed(() => {
         return props.unitOptions;
     }
     return [
-        { value: 'all', label: 'Semua Jenjang Pendidikan' },
-        { value: 'SDIT', label: 'SDIT' },
-        { value: 'SMPIT', label: 'SMPIT' },
+        { value: 'all', label: 'Semua Satuan Pendidikan' },
     ];
 });
 
@@ -285,7 +283,7 @@ onUnmounted(() => {
                     :model-value="activeUnit"
                     :options="effectiveUnitOptions"
                     icon="school"
-                    title="Jenjang Pendidikan"
+                    title="Satuan Pendidikan"
                     placement="right"
                     @update:model-value="onUnitChange"
                 />

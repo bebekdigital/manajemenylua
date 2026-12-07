@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Department;
 use App\Models\RolePermission;
 use App\Models\SchoolLevel;
 use App\Models\SchoolUnit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class SchoolUnitController extends Controller
 {
@@ -45,9 +47,20 @@ class SchoolUnitController extends Controller
             'name' => 'required|string|max:255|unique:school_units,name,'.$schoolUnit->id,
         ]);
 
-        $schoolUnit->update([
-            'name' => trim($validated['name']),
-        ]);
+        $oldName = trim((string) $schoolUnit->name);
+        $newName = trim((string) $validated['name']);
+
+        DB::transaction(function () use ($schoolUnit, $oldName, $newName): void {
+            $schoolUnit->update([
+                'name' => $newName,
+            ]);
+
+            if ($oldName !== '' && $oldName !== $newName) {
+                Department::syncUnitRename($oldName, $newName, syncDepartment: true, syncSchoolUnit: false);
+            } else {
+                Department::forgetOrganizationCaches();
+            }
+        });
 
         return back()->with('success', 'Unit berhasil diperbarui.');
     }
