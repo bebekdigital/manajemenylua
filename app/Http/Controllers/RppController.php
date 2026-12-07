@@ -206,12 +206,20 @@ class RppController extends Controller
                 ->get(['id', 'subject_id', 'grade_level', 'chapter_number', 'topic', 'subtopics']);
 
             foreach ($materials as $material) {
+                $rawSubtopics = (string) ($material->subtopics ?? '');
+                $subtopicLines = preg_split('/\r\n|\r|\n/', $rawSubtopics) ?: [];
+                $subtopicList = array_values(array_filter(array_map(
+                    fn (string $line): string => trim((string) preg_replace('/^[\-\•\*\s]+/', '', trim($line))),
+                    $subtopicLines
+                )));
+
                 $subjectMaterialsBySubject[(string) $material->subject_id][] = [
                     'id' => (int) $material->id,
                     'grade_level' => (string) $material->grade_level,
                     'chapter_number' => (int) $material->chapter_number,
                     'topic' => (string) $material->topic,
-                    'subtopics' => (string) ($material->subtopics ?? ''),
+                    'subtopics' => $rawSubtopics,
+                    'subtopic_list' => $subtopicList,
                 ];
             }
         }

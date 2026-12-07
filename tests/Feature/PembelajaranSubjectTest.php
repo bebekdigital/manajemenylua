@@ -290,7 +290,7 @@ class PembelajaranSubjectTest extends TestCase
             'grade_level' => '7',
             'chapter_number' => 1,
             'topic' => 'Bilangan Bulat',
-            'subtopics' => 'Operasi hitung bilangan bulat dan garis bilangan',
+            'subtopics' => "- Operasi hitung bilangan bulat\n- Garis bilangan",
             'source' => 'manual',
         ]);
 
@@ -302,7 +302,11 @@ class PembelajaranSubjectTest extends TestCase
                 ->where('subjectsByUnit.SMP IT TQ Ulil Albab.0.name', 'Matematika')
                 ->where('subjectsByUnit.SMP IT TQ Ulil Albab.0.minutes_per_jp', 40)
                 ->where("subjectMaterialsBySubject.{$subject->id}.0.topic", 'Bilangan Bulat')
-                ->where("subjectMaterialsBySubject.{$subject->id}.0.subtopics", 'Operasi hitung bilangan bulat dan garis bilangan')
+                ->where("subjectMaterialsBySubject.{$subject->id}.0.subtopics", "- Operasi hitung bilangan bulat\n- Garis bilangan")
+                ->where("subjectMaterialsBySubject.{$subject->id}.0.subtopic_list", [
+                    'Operasi hitung bilangan bulat',
+                    'Garis bilangan',
+                ])
             );
     }
 }

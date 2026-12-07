@@ -380,6 +380,8 @@ const effectiveMinutesPerJp = computed(() => {
 const alokasiJpCount = ref(2);
 const selectedMaterialId = ref('');
 const useManualTopic = ref(false);
+const selectedSubtopics = ref([]);
+const useManualSubtopic = ref(false);
 
 const availableMaterialsForSelection = computed(() => {
     const subjectId = selectedSubjectObj.value?.id;
@@ -389,6 +391,78 @@ const availableMaterialsForSelection = computed(() => {
     if (!grade) return list;
     return list.filter((m) => String(m.grade_level) === String(grade));
 });
+
+const selectedMaterialObj = computed(() =>
+    availableMaterialsForSelection.value.find((m) => String(m.id) === String(selectedMaterialId.value)) || null
+);
+
+function extractSubtopicLines(material) {
+    if (!material) return [];
+    if (Array.isArray(material.subtopic_list) && material.subtopic_list.length > 0) {
+        return material.subtopic_list;
+    }
+    return String(material.subtopics || '')
+        .split(/\r?\n/)
+        .map((line) => line.replace(/^[\s\-\•\*]+/, '').trim())
+        .filter((line) => line !== '');
+}
+
+const availableSubtopicsForSelection = computed(() => {
+    if (useManualTopic.value || !selectedMaterialObj.value) return [];
+    return extractSubtopicLines(selectedMaterialObj.value);
+});
+
+function applyMaterialSelection(material) {
+    if (!material) {
+        modulForm.topik_materi = '';
+        selectedSubtopics.value = [];
+        modulForm.subtopik = '';
+        return;
+    }
+    modulForm.topik_materi = material.topic || '';
+    useManualSubtopic.value = false;
+    const lines = extractSubtopicLines(material);
+    if (lines.length > 0) {
+        selectedSubtopics.value = [lines[0]];
+        modulForm.subtopik = lines[0];
+    } else {
+        selectedSubtopics.value = [];
+        modulForm.subtopik = '';
+    }
+}
+
+function toggleSubtopicChoice(subText) {
+    const current = new Set(selectedSubtopics.value);
+    if (current.has(subText)) {
+        current.delete(subText);
+    } else {
+        current.add(subText);
+    }
+    const ordered = availableSubtopicsForSelection.value.filter((item) => current.has(item));
+    selectedSubtopics.value = ordered;
+    modulForm.subtopik = ordered.join('\n');
+}
+
+function selectAllSubtopics() {
+    const all = [...availableSubtopicsForSelection.value];
+    selectedSubtopics.value = all;
+    modulForm.subtopik = all.join('\n');
+}
+
+function switchToManualSubtopic() {
+    useManualSubtopic.value = true;
+}
+
+function switchToSubtopicPicker() {
+    useManualSubtopic.value = false;
+    const lines = availableSubtopicsForSelection.value;
+    if (selectedSubtopics.value.length === 0 && lines.length > 0) {
+        selectedSubtopics.value = [lines[0]];
+        modulForm.subtopik = lines[0];
+    } else {
+        modulForm.subtopik = selectedSubtopics.value.join('\n');
+    }
+}
 
 function updateAlokasiFromJp(jpVal) {
     const clamped = Math.max(1, Math.min(20, Number(jpVal) || 1));
@@ -400,6 +474,8 @@ function onSelectMaterialOption(val) {
     if (val === '__manual__') {
         useManualTopic.value = true;
         selectedMaterialId.value = '';
+        useManualSubtopic.value = true;
+        selectedSubtopics.value = [];
         modulForm.topik_materi = '';
         modulForm.subtopik = '';
         return;
@@ -408,8 +484,7 @@ function onSelectMaterialOption(val) {
     selectedMaterialId.value = String(val || '');
     const found = availableMaterialsForSelection.value.find((m) => String(m.id) === String(val));
     if (found) {
-        modulForm.topik_materi = found.topic || '';
-        modulForm.subtopik = found.subtopics || '';
+        applyMaterialSelection(found);
     }
 }
 
@@ -418,8 +493,7 @@ function switchToMaterialSelect() {
     const first = availableMaterialsForSelection.value[0];
     if (first) {
         selectedMaterialId.value = String(first.id);
-        modulForm.topik_materi = first.topic || '';
-        modulForm.subtopik = first.subtopics || '';
+        applyMaterialSelection(first);
     }
 }
 
@@ -427,6 +501,8 @@ function syncAiParamMaterials(forceFirst = false) {
     const materials = availableMaterialsForSelection.value;
     if (materials.length === 0) {
         selectedMaterialId.value = '';
+        selectedSubtopics.value = [];
+        useManualSubtopic.value = false;
         if (forceFirst) {
             modulForm.topik_materi = '';
             modulForm.subtopik = '';
@@ -439,8 +515,7 @@ function syncAiParamMaterials(forceFirst = false) {
     }
     useManualTopic.value = false;
     selectedMaterialId.value = String(materials[0].id);
-    modulForm.topik_materi = materials[0].topic || '';
-    modulForm.subtopik = materials[0].subtopics || '';
+    applyMaterialSelection(materials[0]);
 }
 
 watch(
@@ -1672,21 +1747,74 @@ onUnmounted(() => {
                                     </div>
 
                                     <div class="sm:col-span-6">
-                                        <div class="flex items-center justify-between gap-2 mb-1.5">
-                                            <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
-                                                Sub-topik
-                                            </label>
-                                            <span
-                                                v-if="selectedMaterialId && !useManualTopic"
-                                                class="text-[10.5px] font-bold text-emerald-700"
+                                        <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                                            <div class="flex items-center gap-2">
+                                                <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                                                    Sub-topik
+                                                </label>
+                                                <span
+                                                    v-if="availableSubtopicsForSelection.length > 0 && !useManualSubtopic"
+                                                    class="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-800"
+                                                >
+                                                    {{ selectedSubtopics.length }}/{{ availableSubtopicsForSelection.length }} dipilih
+                                                </span>
+                                            </div>
+                                            <div v-if="availableSubtopicsForSelection.length > 0" class="flex items-center gap-2.5">
+                                                <button
+                                                    v-if="!useManualSubtopic && selectedSubtopics.length < availableSubtopicsForSelection.length"
+                                                    type="button"
+                                                    @click="selectAllSubtopics"
+                                                    class="text-[10.5px] font-bold text-emerald-700 hover:text-emerald-900 underline cursor-pointer"
+                                                >
+                                                    Pilih Semua
+                                                </button>
+                                                <button
+                                                    v-if="!useManualSubtopic"
+                                                    type="button"
+                                                    @click="switchToManualSubtopic"
+                                                    class="text-[10.5px] font-bold text-slate-600 hover:text-slate-900 underline cursor-pointer"
+                                                >
+                                                    Ketik Manual
+                                                </button>
+                                                <button
+                                                    v-else
+                                                    type="button"
+                                                    @click="switchToSubtopicPicker"
+                                                    class="text-[10.5px] font-bold text-emerald-700 hover:text-emerald-900 underline cursor-pointer"
+                                                >
+                                                    Pilih dari Daftar
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div
+                                            v-if="availableSubtopicsForSelection.length > 0 && !useManualSubtopic"
+                                            class="rounded-xl border border-slate-300 bg-white divide-y divide-slate-100 max-h-44 overflow-y-auto"
+                                        >
+                                            <label
+                                                v-for="(sub, subIdx) in availableSubtopicsForSelection"
+                                                :key="`subopt-${subIdx}`"
+                                                :class="[
+                                                    'flex items-start gap-2.5 px-3 py-2 text-xs cursor-pointer transition-colors',
+                                                    selectedSubtopics.includes(sub)
+                                                        ? 'bg-emerald-50/70 text-emerald-950 font-semibold'
+                                                        : 'text-slate-700 hover:bg-slate-50',
+                                                ]"
                                             >
-                                                Dari Materi Tingkat {{ selectedGradeLevel }}
-                                            </span>
+                                                <input
+                                                    type="checkbox"
+                                                    :checked="selectedSubtopics.includes(sub)"
+                                                    @change="toggleSubtopicChoice(sub)"
+                                                    class="mt-0.5 w-4 h-4 accent-emerald-700 rounded cursor-pointer shrink-0"
+                                                />
+                                                <span class="font-bold text-emerald-700 shrink-0">{{ subIdx + 1 }}.</span>
+                                                <span class="leading-snug">{{ sub }}</span>
+                                            </label>
                                         </div>
                                         <textarea
+                                            v-else
                                             v-model="modulForm.subtopik"
                                             rows="2"
-                                            placeholder="Otomatis terisi dari pilihan Materi atau tulis rincian sub-topik..."
+                                            placeholder="Tulis sub-topik yang dibahas pada pertemuan ini..."
                                             class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-medium text-slate-800 focus:outline-none focus:border-emerald-600"
                                         ></textarea>
                                     </div>

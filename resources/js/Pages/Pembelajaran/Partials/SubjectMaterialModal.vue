@@ -62,6 +62,68 @@ function countByGrade(grade) {
     return allMaterials.value.filter((m) => String(m.grade_level) === String(grade)).length;
 }
 
+function parseSubtopicItems(raw) {
+    const lines = String(raw || '')
+        .split(/\r?\n/)
+        .map((line) => line.replace(/^[\s\-\•\*]+/, '').trim())
+        .filter((line) => line !== '');
+
+    if (lines.length === 0) {
+        return [{ _key: `sub-${localUid++}`, text: '' }];
+    }
+
+    return lines.map((text) => ({
+        _key: `sub-${localUid++}`,
+        text,
+    }));
+}
+
+function addSubtopicItem(row) {
+    if (!Array.isArray(row.subtopicItems)) {
+        row.subtopicItems = [];
+    }
+    row.subtopicItems.push({
+        _key: `sub-${localUid++}`,
+        text: '',
+    });
+    isDirty.value = true;
+}
+
+function removeSubtopicItem(row, itemKey) {
+    if (!Array.isArray(row.subtopicItems)) return;
+    if (row.subtopicItems.length <= 1) {
+        row.subtopicItems[0].text = '';
+        isDirty.value = true;
+        return;
+    }
+    row.subtopicItems = row.subtopicItems.filter((item) => item._key !== itemKey);
+    isDirty.value = true;
+}
+
+function handleSubtopicPaste(event, row, idx) {
+    const pasted = event?.clipboardData?.getData('text') || '';
+    if (!/\r?\n/.test(pasted)) return;
+
+    const lines = pasted
+        .split(/\r?\n/)
+        .map((line) => line.replace(/^[\s\-\•\*]+/, '').trim())
+        .filter((line) => line !== '');
+
+    if (lines.length <= 1) return;
+
+    event.preventDefault();
+    const currentItem = row.subtopicItems[idx];
+    if (currentItem) {
+        currentItem.text = currentItem.text ? `${currentItem.text} ${lines[0]}` : lines[0];
+    }
+    const extra = lines.slice(1).map((text) => ({
+        _key: `sub-${localUid++}`,
+        text,
+    }));
+    row.subtopicItems.splice(idx + 1, 0, ...extra);
+    isDirty.value = true;
+}
+
 function syncEditableGradeRows() {
     errorBanner.value = '';
     showGenerateConfirm.value = false;
@@ -75,7 +137,7 @@ function syncEditableGradeRows() {
             id: m.id || null,
             chapter_number: Number(m.chapter_number) || 1,
             topic: m.topic || '',
-            subtopics: m.subtopics || '',
+            subtopicItems: parseSubtopicItems(m.subtopics),
             source: m.source || 'manual',
         }));
 
@@ -128,7 +190,7 @@ function addChapterRow() {
         id: null,
         chapter_number: maxChapter + 1,
         topic: '',
-        subtopics: '',
+        subtopicItems: [{ _key: `sub-${localUid++}`, text: '' }],
         source: 'manual',
     });
     isDirty.value = true;
@@ -154,10 +216,13 @@ async function saveMaterials() {
             errorBanner.value = `Bab ke-${row.chapter_number || '?'} wajib memiliki nama Topik.`;
             return;
         }
+        const subLines = (row.subtopicItems || [])
+            .map((item) => String(item.text || '').replace(/^[\s\-\•\*]+/, '').trim())
+            .filter((line) => line !== '');
         prepared.push({
             chapter_number: Math.max(1, Number(row.chapter_number) || 1),
             topic,
-            subtopics: String(row.subtopics || '').trim(),
+            subtopics: subLines.join('\n'),
             source: row.source || 'manual',
         });
     }
@@ -486,13 +551,42 @@ onBeforeUnmount(() => {
                                                 ></textarea>
                                             </td>
                                             <td class="py-2.5 px-3">
-                                                <textarea
-                                                    v-model="row.subtopics"
-                                                    rows="3"
-                                                    @input="isDirty = true"
-                                                    placeholder="- Sub-topik 1&#10;- Sub-topik 2"
-                                                    class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs leading-relaxed text-slate-700 focus:outline-none focus:border-emerald-600 resize-y"
-                                                ></textarea>
+                                                <div class="space-y-1.5">
+                                                    <div
+                                                        v-for="(item, sIdx) in row.subtopicItems"
+                                                        :key="item._key"
+                                                        class="flex items-center gap-1.5"
+                                                    >
+                                                        <span class="w-5 h-5 rounded-md bg-emerald-50 border border-emerald-200 text-[10px] font-extrabold text-emerald-800 flex items-center justify-center shrink-0">
+                                                            {{ sIdx + 1 }}
+                                                        </span>
+                                                        <input
+                                                            v-model="item.text"
+                                                            type="text"
+                                                            @input="isDirty = true"
+                                                            @keydown.enter.prevent="addSubtopicItem(row)"
+                                                            @paste="handleSubtopicPaste($event, row, sIdx)"
+                                                            :placeholder="`Poin sub-topik ke-${sIdx + 1}...`"
+                                                            class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs text-slate-800 focus:outline-none focus:border-emerald-600"
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            @click="removeSubtopicItem(row, item._key)"
+                                                            class="w-7 h-7 rounded-lg border border-slate-200 hover:border-rose-300 hover:bg-rose-50 text-slate-400 hover:text-rose-700 inline-flex items-center justify-center cursor-pointer shrink-0"
+                                                            title="Hapus baris sub-topik"
+                                                        >
+                                                            <span class="material-symbols-outlined text-[15px]">close</span>
+                                                        </button>
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        @click="addSubtopicItem(row)"
+                                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-[11px] font-bold text-slate-700 hover:text-emerald-900 cursor-pointer transition-colors"
+                                                    >
+                                                        <span class="material-symbols-outlined text-[14px]">add</span>
+                                                        <span>Tambah Sub-topik</span>
+                                                    </button>
+                                                </div>
                                             </td>
                                             <td class="py-2.5 pl-2 pr-3 text-right">
                                                 <button
@@ -547,14 +641,43 @@ onBeforeUnmount(() => {
                                         />
                                     </div>
                                     <div>
-                                        <label class="block text-[10.5px] font-bold uppercase text-slate-500 mb-1">Sub-topik</label>
-                                        <textarea
-                                            v-model="row.subtopics"
-                                            rows="3"
-                                            @input="isDirty = true"
-                                            placeholder="- Sub-topik 1&#10;- Sub-topik 2"
-                                            class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs text-slate-700"
-                                        ></textarea>
+                                        <label class="block text-[10.5px] font-bold uppercase text-slate-500 mb-1.5">Sub-topik (1 baris per poin)</label>
+                                        <div class="space-y-1.5">
+                                            <div
+                                                v-for="(item, sIdx) in row.subtopicItems"
+                                                :key="item._key"
+                                                class="flex items-center gap-1.5"
+                                            >
+                                                <span class="w-5 h-5 rounded-md bg-emerald-50 border border-emerald-200 text-[10px] font-extrabold text-emerald-800 flex items-center justify-center shrink-0">
+                                                    {{ sIdx + 1 }}
+                                                </span>
+                                                <input
+                                                    v-model="item.text"
+                                                    type="text"
+                                                    @input="isDirty = true"
+                                                    @keydown.enter.prevent="addSubtopicItem(row)"
+                                                    @paste="handleSubtopicPaste($event, row, sIdx)"
+                                                    :placeholder="`Poin sub-topik ke-${sIdx + 1}...`"
+                                                    class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs text-slate-800"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    @click="removeSubtopicItem(row, item._key)"
+                                                    class="w-7 h-7 rounded-lg border border-slate-200 text-slate-400 hover:text-rose-600 inline-flex items-center justify-center cursor-pointer shrink-0"
+                                                    title="Hapus baris sub-topik"
+                                                >
+                                                    <span class="material-symbols-outlined text-[15px]">close</span>
+                                                </button>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                @click="addSubtopicItem(row)"
+                                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 border border-slate-200 text-[11px] font-bold text-slate-700 cursor-pointer"
+                                            >
+                                                <span class="material-symbols-outlined text-[14px]">add</span>
+                                                <span>Tambah Sub-topik</span>
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
                             </div>

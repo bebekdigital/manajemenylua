@@ -90,11 +90,15 @@ Kembalikan HANYA JSON valid berbentuk:
     {
       "chapter_number": 1,
       "topic": "Judul Bab / Topik Utama",
-      "subtopics": "- Sub-topik 1\\n- Sub-topik 2\\n- Sub-topik 3"
+      "subtopics": [
+        "Sub-topik 1",
+        "Sub-topik 2",
+        "Sub-topik 3"
+      ]
     }
   ]
 }
-Berikan minimal 6 hingga 10 Bab yang runtut dan akurat sesuai buku teks resmi Kurikulum Merdeka.
+Pastikan setiap poin sub-topik menjadi item/baris tersendiri agar mudah dipilih satu per satu. Berikan minimal 6 hingga 10 Bab yang runtut dan akurat sesuai buku teks resmi Kurikulum Merdeka.
 PROMPT;
 
         $decoded = $this->aiService->generateCustomJson($setting, $prompt, 35);
@@ -117,10 +121,18 @@ PROMPT;
 
             $rawSub = $entry['subtopics'] ?? $entry['subtopik'] ?? '';
             if (is_array($rawSub)) {
-                $subLines = array_values(array_filter(array_map(fn ($v): string => '- '.ltrim(trim((string) $v), '-• '), $rawSub)));
+                $subLines = array_values(array_filter(array_map(
+                    fn ($v): string => trim(ltrim(trim((string) $v), "-•*\t ")),
+                    $rawSub
+                )));
                 $subtopics = implode("\n", $subLines);
             } else {
-                $subtopics = trim((string) $rawSub);
+                $split = preg_split('/\r\n|\r|\n|;/', trim((string) $rawSub)) ?: [];
+                $subLines = array_values(array_filter(array_map(
+                    fn (string $v): string => trim(ltrim(trim($v), "-•*\t ")),
+                    $split
+                )));
+                $subtopics = implode("\n", $subLines);
             }
 
             $items[] = [
