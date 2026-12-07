@@ -202,61 +202,90 @@ const calendarSelectedDayAgendas = computed(() => {
     return filteredAgendas.value.filter((a) => a.date === selectedCalendarDate.value);
 });
 
-function openAddModalWithDate(dateStr = '') {
-    newAgenda.value.date = dateStr || `${activeYearMonthKey.value}-01`;
-    showAddModal.value = true;
-}
+const CATEGORY_BADGE_MAP = {
+    Rapat: 'bg-blue-50 text-blue-800 border-blue-200',
+    Akademik: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    Deadline: 'bg-orange-50 text-orange-800 border-orange-200',
+    'Kegiatan Yayasan': 'bg-purple-50 text-purple-800 border-purple-200',
+    'Libur & Cuti': 'bg-rose-50 text-rose-800 border-rose-200',
+};
 
-// Quick Add Modal placeholder
+let agendaRowUid = 1;
 const showAddModal = ref(false);
-const newAgenda = ref({
-    title: '',
-    category: 'Rapat',
-    date: '',
-    time: '',
-    location: '',
-    description: '',
-});
+const modalError = ref('');
 
-function handleSaveAgenda() {
-    if (!newAgenda.value.title || !newAgenda.value.date) {
-        alert('Harap isi judul dan tanggal agenda.');
-        return;
-    }
-
-    const d = new Date(newAgenda.value.date);
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-
-    agendas.value.unshift({
-        id: Date.now(),
-        title: newAgenda.value.title,
-        category: newAgenda.value.category,
-        date: newAgenda.value.date,
-        day: String(d.getDate()).padStart(2, '0'),
-        month: months[d.getMonth()],
-        year: String(d.getFullYear()),
-        time: newAgenda.value.time || 'Sepanjang Hari',
-        location: newAgenda.value.location || 'Kampus Ulil Albab',
-        organizer: 'Yayasan Li Ulil Albab',
-        attendees: 'Pihak Terkait',
-        description: newAgenda.value.description || '-',
-        badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-    });
-
-    activeYear.value = d.getFullYear();
-    activeMonth.value = d.getMonth();
-    showAllDates.value = false;
-    selectedCalendarDate.value = newAgenda.value.date;
-
-    showAddModal.value = false;
-    newAgenda.value = {
+function createBlankAgendaRow(dateStr = '') {
+    return {
+        _key: `draft-${agendaRowUid++}`,
         title: '',
         category: 'Rapat',
-        date: '',
+        date: dateStr || `${activeYearMonthKey.value}-01`,
         time: '',
         location: '',
         description: '',
     };
+}
+
+const newAgendaRows = ref([createBlankAgendaRow()]);
+
+function openAddModalWithDate(dateStr = '') {
+    const defaultDate = dateStr || `${activeYearMonthKey.value}-01`;
+    modalError.value = '';
+    newAgendaRows.value = [createBlankAgendaRow(defaultDate)];
+    showAddModal.value = true;
+}
+
+function addAgendaDraftRow() {
+    const lastDate = newAgendaRows.value[newAgendaRows.value.length - 1]?.date || `${activeYearMonthKey.value}-01`;
+    newAgendaRows.value.push(createBlankAgendaRow(lastDate));
+    modalError.value = '';
+}
+
+function removeAgendaDraftRow(key) {
+    if (newAgendaRows.value.length <= 1) return;
+    newAgendaRows.value = newAgendaRows.value.filter((row) => row._key !== key);
+    modalError.value = '';
+}
+
+function handleSaveAgenda() {
+    modalError.value = '';
+    for (let i = 0; i < newAgendaRows.value.length; i++) {
+        const row = newAgendaRows.value[i];
+        if (!String(row.title || '').trim() || !String(row.date || '').trim()) {
+            modalError.value = `Agenda #${i + 1} wajib diisi Judul Agenda dan Tanggal.`;
+            return;
+        }
+    }
+
+    const createdItems = newAgendaRows.value.map((row, idx) => {
+        const d = new Date(row.date);
+        return {
+            id: Date.now() + idx,
+            title: row.title.trim(),
+            category: row.category,
+            date: row.date,
+            day: String(d.getDate()).padStart(2, '0'),
+            month: MONTH_NAMES_SHORT[d.getMonth()],
+            year: String(d.getFullYear()),
+            time: row.time.trim() || 'Sepanjang Hari',
+            location: row.location.trim() || 'Kampus Ulil Albab',
+            organizer: 'Yayasan Li Ulil Albab',
+            attendees: 'Pihak Terkait',
+            description: row.description.trim() || '-',
+            badgeClass: CATEGORY_BADGE_MAP[row.category] || 'bg-emerald-50 text-emerald-800 border-emerald-200',
+        };
+    });
+
+    agendas.value.unshift(...createdItems);
+
+    const firstDate = new Date(createdItems[0].date);
+    activeYear.value = firstDate.getFullYear();
+    activeMonth.value = firstDate.getMonth();
+    showAllDates.value = false;
+    selectedCalendarDate.value = createdItems.length === 1 ? createdItems[0].date : '';
+
+    showAddModal.value = false;
+    newAgendaRows.value = [createBlankAgendaRow()];
 }
 </script>
 
@@ -633,14 +662,18 @@ function handleSaveAgenda() {
         >
             <div
                 v-if="showAddModal"
-                class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+                class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs"
                 @click.self="showAddModal = false"
             >
-                <div class="bg-white rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-slate-200">
-                    <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200">
+                    <!-- Modal Header -->
+                    <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0">
                         <div class="flex items-center gap-2">
                             <span class="material-symbols-outlined text-emerald-700 text-xl">event_upcoming</span>
-                            <h3 class="text-sm font-bold text-slate-900">Tambah Agenda Baru</h3>
+                            <div>
+                                <h3 class="text-sm font-extrabold text-slate-900">Tambah Agenda Baru</h3>
+                                <p class="text-[11px] text-slate-500">Bisa menambahkan lebih dari 1 agenda sekaligus sebelum disimpan.</p>
+                            </div>
                         </div>
                         <button
                             type="button"
@@ -651,84 +684,128 @@ function handleSaveAgenda() {
                         </button>
                     </div>
 
-                    <div class="space-y-3">
-                        <div>
-                            <label class="block text-xs font-semibold text-slate-700 mb-1">Judul Agenda</label>
-                            <input
-                                v-model="newAgenda.title"
-                                type="text"
-                                placeholder="Contoh: Rapat Kerja Dewan Guru..."
-                                class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                            />
+                    <!-- Scrollable Multi-Row Body -->
+                    <div class="flex-1 overflow-y-auto px-5 py-4 space-y-3.5">
+                        <div
+                            v-if="modalError"
+                            class="px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700"
+                        >
+                            {{ modalError }}
                         </div>
 
-                        <div class="grid grid-cols-2 gap-3">
-                            <div>
-                                <label class="block text-xs font-semibold text-slate-700 mb-1">Kategori</label>
-                                <select
-                                    v-model="newAgenda.category"
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                        <div
+                            v-for="(row, idx) in newAgendaRows"
+                            :key="row._key"
+                            class="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5"
+                        >
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[11px] font-extrabold">
+                                    Agenda #{{ idx + 1 }}
+                                </span>
+                                <button
+                                    v-if="newAgendaRows.length > 1"
+                                    type="button"
+                                    @click="removeAgendaDraftRow(row._key)"
+                                    class="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:text-rose-800 cursor-pointer"
                                 >
-                                    <option v-for="cat in categories" :key="cat" :value="cat">{{ cat }}</option>
-                                </select>
+                                    <span class="material-symbols-outlined text-[15px]">delete</span>
+                                    <span>Hapus</span>
+                                </button>
                             </div>
+
                             <div>
-                                <label class="block text-xs font-semibold text-slate-700 mb-1">Tanggal</label>
+                                <label class="block text-[11px] font-semibold text-slate-700 mb-1">Judul Agenda <span class="text-rose-500">*</span></label>
                                 <input
-                                    v-model="newAgenda.date"
-                                    type="date"
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                    v-model="row.title"
+                                    type="text"
+                                    placeholder="Contoh: Rapat Kerja Dewan Guru..."
+                                    class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
                                 />
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-700 mb-1">Kategori</label>
+                                    <select
+                                        v-model="row.category"
+                                        class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                    >
+                                        <option v-for="cat in categories" :key="cat" :value="cat">{{ cat }}</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-700 mb-1">Tanggal <span class="text-rose-500">*</span></label>
+                                    <input
+                                        v-model="row.date"
+                                        type="date"
+                                        class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                    />
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-700 mb-1">Waktu</label>
+                                    <input
+                                        v-model="row.time"
+                                        type="text"
+                                        placeholder="Contoh: 08:00 - 10:00 WIB"
+                                        class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                    />
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-700 mb-1">Lokasi</label>
+                                    <input
+                                        v-model="row.location"
+                                        type="text"
+                                        placeholder="Contoh: Ruang Rapat Utama"
+                                        class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                    />
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-700 mb-1">Keterangan / Deskripsi</label>
+                                <textarea
+                                    v-model="row.description"
+                                    rows="2"
+                                    placeholder="Detail kegiatan, agenda pembahasan, dsb..."
+                                    class="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600 resize-none"
+                                ></textarea>
                             </div>
                         </div>
 
-                        <div class="grid grid-cols-2 gap-3">
-                            <div>
-                                <label class="block text-xs font-semibold text-slate-700 mb-1">Waktu</label>
-                                <input
-                                    v-model="newAgenda.time"
-                                    type="text"
-                                    placeholder="Contoh: 08:00 - 10:00 WIB"
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                                />
-                            </div>
-                            <div>
-                                <label class="block text-xs font-semibold text-slate-700 mb-1">Lokasi</label>
-                                <input
-                                    v-model="newAgenda.location"
-                                    type="text"
-                                    placeholder="Contoh: Ruang Rapat Utama"
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                                />
-                            </div>
-                        </div>
-
-                        <div>
-                            <label class="block text-xs font-semibold text-slate-700 mb-1">Keterangan / Deskripsi</label>
-                            <textarea
-                                v-model="newAgenda.description"
-                                rows="3"
-                                placeholder="Detail kegiatan, agenda pembahasan, dsb..."
-                                class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600 resize-none"
-                            ></textarea>
-                        </div>
+                        <button
+                            type="button"
+                            @click="addAgendaDraftRow"
+                            class="w-full py-2.5 rounded-xl border-2 border-dashed border-emerald-300 hover:border-emerald-500 bg-emerald-50/40 hover:bg-emerald-50 text-emerald-900 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                        >
+                            <span class="material-symbols-outlined text-[18px]">add_circle</span>
+                            <span>Tambah Baris Agenda Lagi</span>
+                        </button>
                     </div>
 
-                    <div class="flex items-center justify-end gap-2.5 pt-2">
-                        <button
-                            type="button"
-                            @click="showAddModal = false"
-                            class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-                        >
-                            Batal
-                        </button>
-                        <button
-                            type="button"
-                            @click="handleSaveAgenda"
-                            class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-800 hover:bg-emerald-900 transition-colors shadow-2xs cursor-pointer"
-                        >
-                            Simpan Agenda
-                        </button>
+                    <!-- Modal Footer -->
+                    <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-2.5 shrink-0">
+                        <span class="text-[11px] font-bold text-slate-500">
+                            Total: {{ newAgendaRows.length }} agenda
+                        </span>
+                        <div class="flex items-center gap-2">
+                            <button
+                                type="button"
+                                @click="showAddModal = false"
+                                class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/70 transition-colors cursor-pointer"
+                            >
+                                Batal
+                            </button>
+                            <button
+                                type="button"
+                                @click="handleSaveAgenda"
+                                class="px-4 py-2 rounded-xl text-xs font-bold text-yellow-200 bg-emerald-900 hover:bg-emerald-800 transition-colors shadow-2xs cursor-pointer"
+                            >
+                                {{ newAgendaRows.length > 1 ? `Simpan ${newAgendaRows.length} Agenda` : 'Simpan Agenda' }}
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
