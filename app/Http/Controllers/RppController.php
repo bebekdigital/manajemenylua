@@ -240,6 +240,10 @@ class RppController extends Controller
 
     public function generateAi(Request $request): JsonResponse
     {
+        if ($request->boolean('check_only')) {
+            return $this->checkAiAvailability($request);
+        }
+
         $validated = $request->validate([
             'unit' => ['required', 'string', 'max:120'],
             'jenjang' => ['nullable', 'string', 'max:40'],

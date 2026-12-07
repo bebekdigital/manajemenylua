@@ -128,6 +128,9 @@ function localizeErrorText(rawMsg, fallbackMsg, statusCode = 0) {
     if (statusCode === 401 || lower.includes('unauthenticated')) {
         return 'Sesi login Anda telah berakhir. Silakan muat ulang halaman dan masuk kembali.';
     }
+    if (statusCode === 405 || lower.includes('method is not supported')) {
+        return 'Rute endpoint server belum diperbarui (cache rute masih lama). Jalankan "php artisan route:clear" di server.';
+    }
     if (statusCode === 429 && (!msg || lower === 'too many attempts.' || lower.includes('too many requests'))) {
         return 'Terlalu banyak permintaan dalam waktu singkat. Silakan tunggu sebentar lalu coba lagi.';
     }
@@ -594,12 +597,23 @@ async function generateWithAi() {
 
     try {
         // Tahap 1: Cek ketersediaan layanan/model AI terlebih dahulu
-        const checkResponse = await fetch('/pembelajaran/perangkat/rpp/check-ai', {
+        let checkResponse = await fetch('/pembelajaran/perangkat/rpp/check-ai', {
             method: 'POST',
             credentials: 'same-origin',
             headers: getRequestHeaders(),
             body: JSON.stringify({}),
         });
+
+        // Fallback bila cache route server (route:cache) masih menyimpan daftar route lama
+        if (checkResponse.status === 405 || checkResponse.status === 404) {
+            checkResponse = await fetch('/pembelajaran/perangkat/rpp/generate', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: getRequestHeaders(),
+                body: JSON.stringify({ check_only: true }),
+            });
+        }
+
         const checkData = await checkResponse.json().catch(() => ({}));
 
         if (!checkResponse.ok || !checkData?.ok) {

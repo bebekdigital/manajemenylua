@@ -249,12 +249,16 @@ Route::middleware('auth')->group(function () {
     Route::get('/pembelajaran/perangkat/rpp/images/{filename}', [RppController::class, 'serveImage'])->name('pembelajaran.perangkat.rpp.image');
     Route::post('/pembelajaran/perangkat/rpp/pdf', [RppController::class, 'downloadPdf'])->name('pembelajaran.perangkat.rpp.pdf');
     Route::post('/pembelajaran/perangkat/rpp/docx', [RppController::class, 'downloadDocx'])->name('pembelajaran.perangkat.rpp.docx');
-    Route::post('/pembelajaran/perangkat/rpp', [RppController::class, 'store'])->name('pembelajaran.perangkat.rpp.store');
-    Route::put('/pembelajaran/perangkat/rpp/{rppLessonPlan}', [RppController::class, 'update'])->name('pembelajaran.perangkat.rpp.update');
-    Route::delete('/pembelajaran/perangkat/rpp/{rppLessonPlan}', [RppController::class, 'destroy'])->name('pembelajaran.perangkat.rpp.destroy');
     Route::post('/pembelajaran/perangkat/rpp/settings', [RppController::class, 'updateSettings'])->name('pembelajaran.perangkat.rpp.settings');
     Route::post('/pembelajaran/perangkat/rpp/test-ai', [RppController::class, 'testSettings'])->name('pembelajaran.perangkat.rpp.test');
     Route::post('/pembelajaran/perangkat/rpp/test-image-ai', [RppController::class, 'testImageSettings'])->name('pembelajaran.perangkat.rpp.test-image');
+    Route::post('/pembelajaran/perangkat/rpp', [RppController::class, 'store'])->name('pembelajaran.perangkat.rpp.store');
+    Route::put('/pembelajaran/perangkat/rpp/{rppLessonPlan}', [RppController::class, 'update'])
+        ->whereNumber('rppLessonPlan')
+        ->name('pembelajaran.perangkat.rpp.update');
+    Route::delete('/pembelajaran/perangkat/rpp/{rppLessonPlan}', [RppController::class, 'destroy'])
+        ->whereNumber('rppLessonPlan')
+        ->name('pembelajaran.perangkat.rpp.destroy');
 
     Route::get('/pembelajaran/jurnal-kbm', [KbmJournalController::class, 'index'])->name('pembelajaran.jurnal-kbm');
     Route::post('/pembelajaran/jurnal-kbm', [KbmJournalController::class, 'store'])->name('pembelajaran.jurnal-kbm.store');
