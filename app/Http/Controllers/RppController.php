@@ -207,6 +207,7 @@ class RppController extends Controller
             'classrooms' => $classrooms,
             'mapelSuggestions' => $mapelSuggestions,
             'subjectsByUnit' => Subject::activeSubjectsByUnit(),
+            'pembagianJpData' => TeachingAssignmentController::buildIndexPayload($activeYear),
             'recentKbmTopics' => $recentKbmTopics,
             'lessonPlans' => $lessonPlans,
             'aiConfig' => $aiConfig,

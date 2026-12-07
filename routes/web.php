@@ -28,6 +28,7 @@ use App\Http\Controllers\StudentCompetitionController;
 use App\Http\Controllers\StudentController;
 use App\Http\Controllers\StudentMappingController;
 use App\Http\Controllers\SubjectController;
+use App\Http\Controllers\TeachingAssignmentController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\WilayahController;
 use App\Models\StudentAcademicRecord;
@@ -239,6 +240,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/pembelajaran/mapel/seed-smp', [SubjectController::class, 'seedSmpTemplate'])->name('pembelajaran.subjects.seed-smp');
     Route::put('/pembelajaran/mapel/{subject}', [SubjectController::class, 'update'])->name('pembelajaran.subjects.update');
     Route::delete('/pembelajaran/mapel/{subject}', [SubjectController::class, 'destroy'])->name('pembelajaran.subjects.destroy');
+    Route::post('/pembelajaran/pembagian-jp/save', [TeachingAssignmentController::class, 'bulkSave'])->name('pembelajaran.pembagian-jp.save');
+    Route::delete('/pembelajaran/pembagian-jp/{teachingAssignment}', [TeachingAssignmentController::class, 'destroy'])
+        ->whereNumber('teachingAssignment')
+        ->name('pembelajaran.pembagian-jp.destroy');
     Route::post('/pembelajaran/perangkat/rpp/check-ai', [RppController::class, 'checkAiAvailability'])->name('pembelajaran.perangkat.rpp.check-ai');
     Route::post('/pembelajaran/perangkat/rpp/generate', [RppController::class, 'generateAi'])->name('pembelajaran.perangkat.rpp.generate');
     Route::post('/pembelajaran/perangkat/rpp/refine', [RppController::class, 'refineAi'])->name('pembelajaran.perangkat.rpp.refine');

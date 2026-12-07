@@ -122,6 +122,7 @@ class Department extends Model
             'student_academic_records' => ['unit', 'unit_pesantren'],
             'rpp_lesson_plans' => ['unit'],
             'student_competitions' => ['unit'],
+            'teaching_assignments' => ['unit'],
             'employee_positions' => ['unit_kerja'],
             'users' => ['unit'],
         ];

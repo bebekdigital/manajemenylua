@@ -33,6 +33,16 @@ class Subject extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::saved(function (self $subject): void {
+            if ($subject->wasChanged('name') && Schema::hasTable('teaching_assignments')) {
+                TeachingAssignment::where('subject_id', $subject->id)
+                    ->update(['subject_name' => $subject->name]);
+            }
+        });
+    }
+
     /**
      * Daftar mata pelajaran referensi SMP Kurikulum Merdeka (Permendikbudristek No. 12 Tahun 2024, Fase D)
      * beserta Muatan Lokal & Kekhasan Sekolah Islam Terpadu (1 JP = 40 menit).
@@ -275,6 +285,7 @@ class Subject extends Model
 
         foreach ($rows as $row) {
             $grouped[$row->unit][] = [
+                'id' => (int) $row->id,
                 'name' => $row->name,
                 'category' => $row->category ?: 'Wajib',
                 'jp_per_week' => (int) $row->jp_per_week,

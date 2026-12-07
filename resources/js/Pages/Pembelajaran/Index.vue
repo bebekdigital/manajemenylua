@@ -6,6 +6,7 @@ import { getUnitBadgeClass } from '@/Utils/studentBadges';
 import { downloadModulAjarAsDocx, downloadModulAjarAsPdf, openRppPrintWindow } from '@/Utils/rppExport';
 import { renderRichSectionHtml } from '@/Utils/modulRichText';
 import ModulSectionEditor from '@/Pages/Pembelajaran/ModulSectionEditor.vue';
+import PembagianJpTab from '@/Pages/Pembelajaran/Partials/PembagianJpTab.vue';
 import 'katex/dist/katex.min.css';
 
 defineOptions({
@@ -37,6 +38,10 @@ const props = defineProps({
         type: Object,
         default: () => ({}),
     },
+    pembagianJpData: {
+        type: Object,
+        default: () => ({}),
+    },
     recentKbmTopics: {
         type: Array,
         default: () => [],
@@ -56,7 +61,10 @@ const props = defineProps({
 });
 
 const page = usePage();
-const activeTab = ref('susun'); // 'susun' | 'arsip' | 'pengaturan'
+const initialTabParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null;
+const activeTab = ref(
+    ['susun', 'arsip', 'pembagian_jp', 'pengaturan'].includes(initialTabParam) ? initialTabParam : 'susun'
+); // 'susun' | 'arsip' | 'pembagian_jp' | 'pengaturan'
 const susunStep = ref('choose'); // 'choose' | 'ai-params' | 'generating' | 'result'
 
 // Toast notification
@@ -1250,6 +1258,29 @@ onUnmounted(() => {
                     </button>
 
                     <button
+                        type="button"
+                        @click="activeTab = 'pembagian_jp'"
+                        :class="[
+                            'inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs sm:text-[13px] transition-all cursor-pointer shrink-0 whitespace-nowrap',
+                            activeTab === 'pembagian_jp'
+                                ? 'bg-emerald-100 text-emerald-950 font-bold border border-emerald-300 shadow-2xs'
+                                : 'text-slate-600 hover:text-slate-900 font-medium border border-transparent',
+                        ]"
+                    >
+                        <span class="material-symbols-outlined text-[16px]">assignment_ind</span>
+                        <span>Pembagian JP</span>
+                        <span
+                            v-if="(pembagianJpData?.assignments || []).length > 0"
+                            :class="[
+                                'px-2 py-0.5 rounded-full text-[10.5px] leading-none font-bold',
+                                activeTab === 'pembagian_jp' ? 'bg-emerald-900 text-yellow-200' : 'bg-slate-200 text-slate-600',
+                            ]"
+                        >
+                            {{ pembagianJpData.assignments.length }}
+                        </span>
+                    </button>
+
+                    <button
                         v-if="isSuperadmin"
                         type="button"
                         @click="activeTab = 'pengaturan'"
@@ -1266,8 +1297,16 @@ onUnmounted(() => {
                 </div>
             </div>
 
+            <!-- TAB PEMBAGIAN JP -->
+            <PembagianJpTab
+                v-if="activeTab === 'pembagian_jp'"
+                :pembagian-jp-data="pembagianJpData"
+                :subjects-by-unit="subjectsByUnit"
+                @notify="showToast"
+            />
+
             <!-- Warning jika migrasi belum dijalankan -->
-            <div v-if="!tablesReady" class="p-5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-sm">
+            <div v-else-if="!tablesReady" class="p-5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-sm">
                 <p class="font-bold">Tabel Modul Ajar belum tersedia di database.</p>
                 <p class="text-xs mt-1 text-amber-800">Jalankan migrasi terlebih dahulu untuk mengaktifkan penyusunan dan arsip Modul Ajar.</p>
             </div>
