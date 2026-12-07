@@ -117,6 +117,50 @@ class RppAiService
         ];
     }
 
+    /**
+     * Periksa kesiapan model AI utama (serta cadangan bila dikonfigurasi) sebelum menyusun dokumen.
+     *
+     * @return array{ok: bool, provider: string, model: string, message: string}
+     */
+    public function testAvailability(RppAiSetting $setting): array
+    {
+        $primaryKey = $setting->getDecryptedApiKey();
+        if (empty($primaryKey)) {
+            throw new RuntimeException('API Key AI belum diatur pada tab Pengaturan AI.');
+        }
+
+        $primaryProvider = $setting->provider ?: 'gemini';
+        $primaryModel = $this->resolveModel($primaryProvider, $setting->model);
+
+        try {
+            $result = $this->testConnection($primaryProvider, $primaryModel, $primaryKey);
+
+            return [
+                'ok' => true,
+                'provider' => $primaryProvider,
+                'model' => $result['model'],
+                'message' => $result['message'],
+            ];
+        } catch (RuntimeException $primaryException) {
+            $fallbackKey = $setting->getDecryptedFallbackApiKey();
+            $fallbackProvider = $setting->fallback_provider;
+
+            if (! empty($fallbackProvider) && ! empty($fallbackKey)) {
+                $fallbackModel = $this->resolveModel($fallbackProvider, $setting->fallback_model);
+                $result = $this->testConnection($fallbackProvider, $fallbackModel, $fallbackKey);
+
+                return [
+                    'ok' => true,
+                    'provider' => $fallbackProvider,
+                    'model' => $result['model'],
+                    'message' => $result['message'],
+                ];
+            }
+
+            throw $primaryException;
+        }
+    }
+
     private function resolveModel(string $provider, ?string $configuredModel): string
     {
         $trimmed = trim((string) $configuredModel);
@@ -242,21 +286,17 @@ class RppAiService
                     ],
                 ]);
         } catch (\Throwable $e) {
-            throw new RuntimeException('Gagal menghubungi Google Gemini API: '.$e->getMessage());
+            throw new RuntimeException($this->formatProviderConnectionError('gemini', $e));
         }
 
         if (! $response->successful()) {
-            $errorMsg = $response->json('error.message') ?: ('HTTP '.$response->status());
-            if ($response->status() === 429) {
-                throw new RuntimeException("Kuota free tier Gemini sedang penuh (429): {$errorMsg}");
-            }
-
-            throw new RuntimeException("Google Gemini mengembalikan error ({$response->status()}): {$errorMsg}");
+            $errorMsg = (string) ($response->json('error.message') ?: '');
+            throw new RuntimeException($this->formatProviderHttpError('gemini', $response->status(), $errorMsg));
         }
 
         $text = $response->json('candidates.0.content.parts.0.text');
         if (! is_string($text) || trim($text) === '') {
-            throw new RuntimeException('Respons dari Google Gemini kosong.');
+            throw new RuntimeException('Layanan Google Gemini memberikan respons kosong. Silakan coba lagi beberapa saat.');
         }
 
         return $text;
@@ -274,6 +314,7 @@ class RppAiService
         bool $forceJsonObject,
         array $extraHeaders = []
     ): string {
+        $provider = str_contains($endpoint, 'groq.com') ? 'groq' : 'openrouter';
         $payload = [
             'model' => $model,
             'temperature' => 0.45,
@@ -304,24 +345,112 @@ class RppAiService
 
             $response = $request->post($endpoint, $payload);
         } catch (\Throwable $e) {
-            throw new RuntimeException('Gagal menghubungi API AI: '.$e->getMessage());
+            throw new RuntimeException($this->formatProviderConnectionError($provider, $e));
         }
 
         if (! $response->successful()) {
-            $errorMsg = $response->json('error.message') ?: ('HTTP '.$response->status());
-            if ($response->status() === 429) {
-                throw new RuntimeException("Kuota permintaan AI sedang mencapai batas (429): {$errorMsg}");
-            }
-
-            throw new RuntimeException("Layanan AI mengembalikan error ({$response->status()}): {$errorMsg}");
+            $errorMsg = (string) ($response->json('error.message') ?: '');
+            throw new RuntimeException($this->formatProviderHttpError($provider, $response->status(), $errorMsg));
         }
 
         $text = $response->json('choices.0.message.content');
         if (! is_string($text) || trim($text) === '') {
-            throw new RuntimeException('Respons dari layanan AI kosong.');
+            $providerName = $this->providerDisplayName($provider);
+            throw new RuntimeException("Layanan {$providerName} memberikan respons kosong. Silakan coba lagi beberapa saat.");
         }
 
         return $text;
+    }
+
+    private function providerDisplayName(string $provider): string
+    {
+        return match ($provider) {
+            'gemini' => 'Google Gemini',
+            'groq' => 'Groq Cloud',
+            'openrouter' => 'OpenRouter',
+            default => 'Layanan AI',
+        };
+    }
+
+    private function formatProviderConnectionError(string $provider, \Throwable $e): string
+    {
+        $name = $this->providerDisplayName($provider);
+        $raw = mb_strtolower($e->getMessage());
+
+        if (str_contains($raw, 'timed out') || str_contains($raw, 'timeout') || str_contains($raw, 'curl error 28')) {
+            return "Waktu tunggu koneksi ke {$name} habis (timeout). Pastikan koneksi internet lancar atau coba lagi beberapa saat.";
+        }
+
+        if (str_contains($raw, 'could not resolve host') || str_contains($raw, 'connection refused') || str_contains($raw, 'failed to connect')) {
+            return "Tidak dapat terhubung ke server {$name}. Periksa koneksi internet server atau coba lagi nanti.";
+        }
+
+        if (str_contains($raw, 'ssl') || str_contains($raw, 'certificate')) {
+            return "Terjadi gangguan sertifikat keamanan (SSL) saat menghubungi {$name}.";
+        }
+
+        return "Gagal terhubung ke layanan {$name}. Silakan coba lagi beberapa saat atau periksa pengaturan API.";
+    }
+
+    private function formatProviderHttpError(string $provider, int $statusCode, string $rawMessage): string
+    {
+        $name = $this->providerDisplayName($provider);
+        $lower = mb_strtolower(trim($rawMessage));
+
+        if (in_array($statusCode, [401, 403], true)
+            || str_contains($lower, 'api key')
+            || str_contains($lower, 'api_key')
+            || str_contains($lower, 'invalid_api_key')
+            || str_contains($lower, 'unauthorized')
+            || str_contains($lower, 'permission denied')) {
+            return "Kunci API (API Key) {$name} tidak valid atau akses ditolak. Silakan periksa kembali di tab Pengaturan AI.";
+        }
+
+        if ($statusCode === 404
+            || str_contains($lower, 'not found')
+            || str_contains($lower, 'does not exist')
+            || str_contains($lower, 'not supported')
+            || str_contains($lower, 'model_not_found')) {
+            return "Model AI yang dipilih pada {$name} tidak ditemukan atau sedang tidak tersedia. Silakan ganti model di tab Pengaturan AI.";
+        }
+
+        if ($statusCode === 429
+            || str_contains($lower, 'quota')
+            || str_contains($lower, 'rate limit')
+            || str_contains($lower, 'rate_limit')
+            || str_contains($lower, 'resource has been exhausted')
+            || str_contains($lower, 'too many requests')) {
+            return "Kuota atau batas permintaan {$name} sedang penuh. Silakan tunggu beberapa menit lalu coba lagi, atau aktifkan API cadangan.";
+        }
+
+        if (str_contains($lower, 'billing')
+            || str_contains($lower, 'credit')
+            || str_contains($lower, 'insufficient')
+            || str_contains($lower, 'payment')) {
+            return "Saldo atau kuota akun {$name} telah habis. Silakan periksa akun penyedia API Anda.";
+        }
+
+        if (str_contains($lower, 'context length')
+            || str_contains($lower, 'maximum context')
+            || str_contains($lower, 'too large')
+            || str_contains($lower, 'max_tokens')) {
+            return "Teks permintaan terlalu panjang untuk diproses oleh model {$name}. Coba persingkat catatan tambahan atau topik.";
+        }
+
+        if (str_contains($lower, 'safety')
+            || str_contains($lower, 'blocked')
+            || str_contains($lower, 'content filter')) {
+            return "Permintaan ditolak oleh filter keamanan {$name}. Silakan ubah rumusan topik atau catatan tambahan.";
+        }
+
+        if ($statusCode >= 500
+            || str_contains($lower, 'overloaded')
+            || str_contains($lower, 'unavailable')
+            || str_contains($lower, 'internal error')) {
+            return "Server layanan {$name} sedang sibuk atau mengalami gangguan sementara (Kode {$statusCode}). Silakan coba lagi beberapa saat.";
+        }
+
+        return "Layanan {$name} belum dapat digunakan saat ini (Kode {$statusCode}). Silakan coba lagi atau periksa tab Pengaturan AI.";
     }
 
     /**

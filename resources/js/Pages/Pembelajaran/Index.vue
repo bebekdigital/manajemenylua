@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { getUnitBadgeClass } from '@/Utils/studentBadges';
@@ -118,14 +118,46 @@ function getRequestHeaders() {
     return headers;
 }
 
-function extractError(data, fallbackMsg) {
+function localizeErrorText(rawMsg, fallbackMsg, statusCode = 0) {
+    const msg = String(rawMsg || '').trim();
+    const lower = msg.toLowerCase();
+
+    if (statusCode === 419 || lower.includes('csrf token') || lower.includes('page expired')) {
+        return 'Sesi keamanan halaman telah kedaluwarsa. Silakan muat ulang halaman lalu coba lagi.';
+    }
+    if (statusCode === 401 || lower.includes('unauthenticated')) {
+        return 'Sesi login Anda telah berakhir. Silakan muat ulang halaman dan masuk kembali.';
+    }
+    if (statusCode === 429 && (!msg || lower === 'too many attempts.' || lower.includes('too many requests'))) {
+        return 'Terlalu banyak permintaan dalam waktu singkat. Silakan tunggu sebentar lalu coba lagi.';
+    }
+    if (statusCode >= 500 && (!msg || lower === 'server error' || lower === 'service unavailable' || lower.includes('whoops'))) {
+        return 'Terjadi gangguan sementara pada server atau layanan AI. Silakan coba lagi beberapa saat.';
+    }
+    if (lower.includes('failed to fetch') || lower.includes('networkerror') || lower.includes('network request failed')) {
+        return 'Koneksi internet terputus saat menghubungi server. Periksa jaringan Anda lalu coba lagi.';
+    }
+    if (lower.includes('timed out') || lower.includes('timeout')) {
+        return 'Waktu permintaan ke layanan AI habis (timeout). Silakan coba lagi beberapa saat.';
+    }
+    if (lower.includes('api key not valid') || lower.includes('invalid api key') || lower.includes('incorrect api key')) {
+        return 'Kunci API (API Key) AI tidak valid. Silakan periksa kembali di tab Pengaturan AI.';
+    }
+    if (lower.includes('quota exceeded') || lower.includes('resource has been exhausted') || lower.includes('rate limit')) {
+        return 'Kuota permintaan layanan AI sedang penuh. Silakan tunggu beberapa saat lalu coba lagi.';
+    }
+
+    return msg || fallbackMsg;
+}
+
+function extractError(data, fallbackMsg, statusCode = 0) {
     if (data?.errors) {
         const firstKey = Object.keys(data.errors)[0];
         if (firstKey && Array.isArray(data.errors[firstKey]) && data.errors[firstKey][0]) {
-            return data.errors[firstKey][0];
+            return localizeErrorText(data.errors[firstKey][0], fallbackMsg, statusCode);
         }
     }
-    return data?.message || fallbackMsg;
+    return localizeErrorText(data?.message, fallbackMsg, statusCode);
 }
 
 // ============================================================
@@ -270,7 +302,14 @@ const refineError = ref('');
 const refineInstruction = ref('');
 const refineTargetSection = ref('all');
 
-// Rotating status text during AI generation
+// Rotating status text & Typewriter Document Animation during AI generation
+const aiLoadingPhase = ref('checking'); // 'checking' | 'generating'
+const activeCheckedAi = reactive({
+    provider: '',
+    model: '',
+    label: '',
+});
+
 const AI_PROGRESS_STAGES = [
     'Menganalisis parameter Unit, Kelas/Fase, & Topik Materi...',
     'Merumuskan Capaian Pembelajaran (CP) & Tujuan Pembelajaran (TP)...',
@@ -281,6 +320,80 @@ const AI_PROGRESS_STAGES = [
 const aiProgressIndex = ref(0);
 let aiProgressTimer = null;
 
+const typedDocumentText = ref('');
+const typewriterBoxRef = ref(null);
+let typewriterTimer = null;
+let typewriterCharIndex = 0;
+
+function buildLiveModuleScript() {
+    const unit = modulForm.unit || 'Sekolah Islam Terpadu';
+    const kelas = modulForm.kelas || '-';
+    const fase = modulForm.fase ? ` (${modulForm.fase})` : '';
+    const mapel = modulForm.mapel || 'Mata Pelajaran';
+    const topik = modulForm.topik_materi || 'Materi Pokok';
+    const alokasi = modulForm.alokasi_waktu || '2 JP';
+    const model = modulForm.model_pembelajaran || 'Problem Based Learning';
+
+    return [
+        'MODUL AJAR KURIKULUM MERDEKA — SEKOLAH ISLAM TERPADU',
+        '==============================================================',
+        `Identitas : ${mapel} • Kelas ${kelas}${fase} • ${unit}`,
+        `Materi    : ${topik}`,
+        `Alokasi   : ${alokasi} | Model: ${model}`,
+        '',
+        '1. CAPAIAN & TUJUAN PEMBELAJARAN',
+        `   • Peserta didik mampu memahami konsep inti "${topik}" secara sistematis,`,
+        '     bernalar kritis, serta mengaitkannya dengan nilai-nilai keislaman.',
+        '   • Peserta didik mampu mendemonstrasikan pemahaman melalui aktivitas kelompok',
+        '     dan penyelesaian masalah kontekstual.',
+        '',
+        '2. PEMAHAMAN BERMAKNA & PERTANYAAN PEMANTIK',
+        `   • Mempelajari ${topik} menumbuhkan rasa syukur atas keteraturan ciptaan Allah SWT.`,
+        `   • Bagaimana penerapan ${topik} membantu menyelesaikan persoalan nyata di sekitar kita?`,
+        '',
+        '3. SKENARIO KEGIATAN PEMBELAJARAN',
+        '   [Pendahuluan]',
+        '   - Guru membuka kelas dengan salam, doa sebelum belajar, & presensi.',
+        '   - Apersepsi mengaitkan pengalaman siswa dengan tujuan pembelajaran.',
+        '   [Kegiatan Inti]',
+        `   - Sintaks ${model}: orientasi masalah, eksplorasi materi ${mapel},`,
+        '     diskusi kolaboratif, presentasi hasil kerja, dan penguatan konsep.',
+        '   [Penutup]',
+        '   - Refleksi bersama, kesimpulan, umpan balik, serta doa penutup majelis.',
+        '',
+        '4. ASESMEN, RUBRIK PENILAIAN & LKPD RINGKAS',
+        '   • Menyusun lembar kerja terstruktur (LKPD), rubrik sikap, pengetahuan,',
+        '     dan keterampilan serta instrumen refleksi guru...',
+    ].join('\n');
+}
+
+function startTypewriterAnimation() {
+    stopTypewriterAnimation();
+    const fullText = buildLiveModuleScript();
+    typedDocumentText.value = '';
+    typewriterCharIndex = 0;
+
+    typewriterTimer = setInterval(() => {
+        if (typewriterCharIndex < fullText.length) {
+            const step = fullText[typewriterCharIndex] === '\n' ? 1 : 3;
+            typewriterCharIndex = Math.min(fullText.length, typewriterCharIndex + step);
+            typedDocumentText.value = fullText.slice(0, typewriterCharIndex);
+            nextTick(() => {
+                if (typewriterBoxRef.value) {
+                    typewriterBoxRef.value.scrollTop = typewriterBoxRef.value.scrollHeight;
+                }
+            });
+        }
+    }, 30);
+}
+
+function stopTypewriterAnimation() {
+    if (typewriterTimer) {
+        clearInterval(typewriterTimer);
+        typewriterTimer = null;
+    }
+}
+
 function startAiProgressRotation() {
     aiProgressIndex.value = 0;
     if (aiProgressTimer) clearInterval(aiProgressTimer);
@@ -288,9 +401,9 @@ function startAiProgressRotation() {
         if (aiProgressIndex.value < AI_PROGRESS_STAGES.length - 1) {
             aiProgressIndex.value += 1;
         } else {
-            aiProgressIndex.value = 0;
+            aiProgressIndex.value = AI_PROGRESS_STAGES.length - 1;
         }
-    }, 2200);
+    }, 2400);
 }
 
 function stopAiProgressRotation() {
@@ -471,11 +584,43 @@ async function generateWithAi() {
 
     const wantIllustration = canUseAiImage.value && includeIllustration.value && hasImageQuotaOrUnlimited.value;
     customAiProgressText.value = '';
+    typedDocumentText.value = '';
+    aiLoadingPhase.value = 'checking';
+    activeCheckedAi.provider = aiState.provider;
+    activeCheckedAi.model = aiState.model;
+    activeCheckedAi.label = activeProviderLabel.value;
     isGenerating.value = true;
     susunStep.value = 'generating';
-    startAiProgressRotation();
 
     try {
+        // Tahap 1: Cek ketersediaan layanan/model AI terlebih dahulu
+        const checkResponse = await fetch('/pembelajaran/perangkat/rpp/check-ai', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: getRequestHeaders(),
+            body: JSON.stringify({}),
+        });
+        const checkData = await checkResponse.json().catch(() => ({}));
+
+        if (!checkResponse.ok || !checkData?.ok) {
+            generatorError.value = extractError(
+                checkData,
+                'Layanan AI belum dapat digunakan saat ini. Silakan coba lagi atau periksa Pengaturan AI.',
+                checkResponse.status
+            );
+            susunStep.value = 'ai-params';
+            return;
+        }
+
+        // Tahap 2: Model siap digunakan -> Masuk ke loading pengetikan dokumen
+        activeCheckedAi.provider = checkData?.provider || aiState.provider;
+        activeCheckedAi.model = checkData?.model || aiState.model;
+        activeCheckedAi.label = providersCatalog.value[activeCheckedAi.provider]?.label || activeCheckedAi.provider;
+
+        aiLoadingPhase.value = 'generating';
+        startAiProgressRotation();
+        startTypewriterAnimation();
+
         const response = await fetch('/pembelajaran/perangkat/rpp/generate', {
             method: 'POST',
             credentials: 'same-origin',
@@ -496,7 +641,11 @@ async function generateWithAi() {
         const data = await response.json().catch(() => ({}));
 
         if (!response.ok) {
-            generatorError.value = extractError(data, 'Gagal menyusun Modul Ajar dengan AI.');
+            generatorError.value = extractError(
+                data,
+                'Gagal menyusun Modul Ajar dengan AI. Silakan coba lagi beberapa saat.',
+                response.status
+            );
             susunStep.value = 'ai-params';
             return;
         }
@@ -504,8 +653,8 @@ async function generateWithAi() {
         applyDraftContent(data?.draft || {});
         modulForm.id = null;
         modulForm.generated_by_ai = true;
-        modulForm.ai_provider = data?.ai_provider || aiState.provider;
-        modulForm.ai_model = data?.ai_model || aiState.model;
+        modulForm.ai_provider = data?.ai_provider || activeCheckedAi.provider || aiState.provider;
+        modulForm.ai_model = data?.ai_model || activeCheckedAi.model || aiState.model;
 
         if (typeof data?.used_today === 'number') {
             aiState.used_today = data.used_today;
@@ -541,7 +690,7 @@ async function generateWithAi() {
                         : markdownImg;
                     handleImageUsageUpdated(imgData);
                 } else {
-                    imageWarning = extractError(imgData, 'Gambar ilustrasi belum dapat disiapkan.');
+                    imageWarning = extractError(imgData, 'Gambar ilustrasi belum dapat disiapkan.', imgResp.status);
                 }
             } catch {
                 imageWarning = `Koneksi ke layanan gambar (${activeImageProviderShortLabel.value}) terputus.`;
@@ -561,10 +710,11 @@ async function generateWithAi() {
             showToast('success', data?.message || 'Draft Modul Ajar berhasil disusun oleh AI.');
         }
     } catch {
-        generatorError.value = 'Koneksi terputus saat menghubungi layanan AI. Coba lagi beberapa saat.';
+        generatorError.value = 'Koneksi terputus saat menghubungi layanan AI. Periksa internet Anda dan coba lagi.';
         susunStep.value = 'ai-params';
     } finally {
         stopAiProgressRotation();
+        stopTypewriterAnimation();
         customAiProgressText.value = '';
         isGenerating.value = false;
     }
@@ -1121,6 +1271,7 @@ onUnmounted(() => {
     window.removeEventListener('scroll', checkScroll);
     document.removeEventListener('click', handleGlobalClick);
     stopAiProgressRotation();
+    stopTypewriterAnimation();
 });
 </script>
 
@@ -1569,27 +1720,108 @@ onUnmounted(() => {
                         </div>
                     </div>
 
-                    <!-- STEP 2B: ANIMASI LOADING AI (FORM PARAMETER HILANG) -->
+                    <!-- STEP 2B: ANIMASI LOADING AI (CEK KESIAPAN MODEL -> PENGETIKAN DOKUMEN) -->
                     <div
                         v-else-if="susunStep === 'generating'"
-                        class="bg-white rounded-2xl border border-emerald-800 shadow-[0_4px_25px_rgba(0,40,20,0.08)] p-8 sm:p-14 text-center space-y-5"
+                        class="bg-white rounded-2xl border border-emerald-800 shadow-[0_4px_25px_rgba(0,40,20,0.08)] overflow-hidden"
                     >
-                        <div class="relative w-20 h-20 mx-auto flex items-center justify-center">
-                            <div class="absolute inset-0 rounded-full border-4 border-emerald-100"></div>
-                            <div class="absolute inset-0 rounded-full border-4 border-transparent border-t-emerald-800 border-r-emerald-600 animate-spin"></div>
-                            <div class="w-12 h-12 rounded-full bg-emerald-900 text-yellow-200 flex items-center justify-center shadow-xs">
-                                <span class="material-symbols-outlined text-[24px] animate-pulse">auto_awesome</span>
+                        <!-- Fase 1: Cek Ketersediaan AI -->
+                        <div v-if="aiLoadingPhase === 'checking'" class="p-8 sm:p-14 text-center space-y-5">
+                            <div class="relative w-20 h-20 mx-auto flex items-center justify-center">
+                                <div class="absolute inset-0 rounded-full border-4 border-emerald-100"></div>
+                                <div class="absolute inset-0 rounded-full border-4 border-transparent border-t-emerald-800 border-r-emerald-600 animate-spin"></div>
+                                <div class="w-12 h-12 rounded-full bg-emerald-900 text-yellow-200 flex items-center justify-center shadow-xs">
+                                    <span class="material-symbols-outlined text-[24px] animate-pulse">verified_user</span>
+                                </div>
+                            </div>
+
+                            <div class="max-w-lg mx-auto space-y-2">
+                                <h2 class="text-base sm:text-lg font-extrabold text-slate-900">
+                                    Memeriksa Ketersediaan Layanan AI
+                                </h2>
+                                <p class="text-xs sm:text-sm font-bold text-emerald-800">
+                                    Menguji koneksi &amp; kesiapan model {{ activeCheckedAi.label }} ({{ activeCheckedAi.model }})...
+                                </p>
+                                <p class="text-[11.5px] text-slate-500">
+                                    Memastikan layanan AI aktif dan siap digunakan sebelum mulai menyusun Modul Ajar.
+                                </p>
                             </div>
                         </div>
 
-                        <div class="max-w-lg mx-auto space-y-2">
-                            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">AI Sedang Menyusun Modul Ajar</h2>
-                            <p class="text-xs sm:text-sm font-bold text-emerald-800 min-h-[24px] transition-all">
-                                {{ customAiProgressText || currentAiStageText }}
-                            </p>
-                            <p class="text-[11.5px] text-slate-500">
-                                Mapel <strong>{{ modulForm.mapel }}</strong> • {{ modulForm.kelas }} • {{ modulForm.topik_materi }}
-                            </p>
+                        <!-- Fase 2: Pengetikan Dokumen Modul Ajar Secara Langsung -->
+                        <div v-else class="flex flex-col">
+                            <!-- Top Status Composer Header -->
+                            <div class="bg-emerald-900 text-white px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-2.5">
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    <span class="w-2.5 h-2.5 rounded-full bg-yellow-300 animate-ping shrink-0"></span>
+                                    <div class="min-w-0">
+                                        <h2 class="text-xs sm:text-sm font-extrabold uppercase tracking-wider truncate">
+                                            Menyusun Dokumen Modul Ajar
+                                        </h2>
+                                        <p class="text-[11px] text-emerald-100/90 font-medium truncate">
+                                            {{ customAiProgressText || currentAiStageText }}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-950/80 border border-emerald-700 text-[11px] font-bold text-yellow-200 shrink-0">
+                                    <span class="material-symbols-outlined text-[14px] text-emerald-300">check_circle</span>
+                                    <span>{{ activeCheckedAi.label }} • {{ activeCheckedAi.model }}</span>
+                                </span>
+                            </div>
+
+                            <!-- Live Typed Document Sheet -->
+                            <div class="p-4 sm:p-6 bg-slate-100/80">
+                                <div class="max-w-4xl mx-auto bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                                    <!-- Document Toolbar Strip -->
+                                    <div class="px-4 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 text-[11px] text-slate-500 font-semibold">
+                                        <div class="flex items-center gap-2 truncate">
+                                            <span class="material-symbols-outlined text-[15px] text-emerald-700">description</span>
+                                            <span class="truncate">
+                                                Draft: Modul_Ajar_{{ modulForm.mapel }}_{{ modulForm.kelas }}.docx
+                                            </span>
+                                        </div>
+                                        <span class="inline-flex items-center gap-1 text-emerald-700 font-bold shrink-0">
+                                            <span class="material-symbols-outlined text-[14px] animate-spin">sync</span>
+                                            <span>Mengetik...</span>
+                                        </span>
+                                    </div>
+
+                                    <!-- Typewriter Paper Content -->
+                                    <div
+                                        ref="typewriterBoxRef"
+                                        class="p-4 sm:p-6 min-h-[260px] max-h-[340px] overflow-y-auto bg-[#fcfcfa] font-mono text-[11.5px] sm:text-xs leading-relaxed text-slate-800 whitespace-pre-wrap break-words"
+                                    >
+                                        <span>{{ typedDocumentText }}</span><span class="inline-block w-2 h-4 bg-emerald-700 align-text-bottom animate-pulse ml-0.5"></span>
+                                    </div>
+
+                                    <!-- Progress Stage Chips -->
+                                    <div class="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                        <div class="flex flex-wrap items-center gap-1.5">
+                                            <span
+                                                v-for="(label, sIdx) in ['Identitas', 'CP & TP', 'Skenario KBM', 'Asesmen & LKPD', 'Finalisasi']"
+                                                :key="label"
+                                                :class="[
+                                                    'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-bold border transition-colors',
+                                                    sIdx < aiProgressIndex
+                                                        ? 'bg-emerald-100 border-emerald-300 text-emerald-900'
+                                                        : sIdx === aiProgressIndex
+                                                            ? 'bg-amber-100 border-amber-300 text-amber-950 animate-pulse'
+                                                            : 'bg-white border-slate-200 text-slate-400',
+                                                ]"
+                                            >
+                                                <span class="material-symbols-outlined text-[12px]">
+                                                    {{ sIdx < aiProgressIndex ? 'check' : (sIdx === aiProgressIndex ? 'edit' : 'schedule') }}
+                                                </span>
+                                                <span>{{ label }}</span>
+                                            </span>
+                                        </div>
+                                        <span class="text-slate-500 font-medium">
+                                            {{ modulForm.mapel }} • {{ modulForm.kelas }}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
 

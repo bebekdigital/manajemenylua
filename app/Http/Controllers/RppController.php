@@ -214,6 +214,30 @@ class RppController extends Controller
         ]);
     }
 
+    public function checkAiAvailability(Request $request): JsonResponse
+    {
+        [$setting, $usage, $limit, $errorResponse] = $this->resolveAuthorizedAiContext($request);
+        if ($errorResponse !== null) {
+            return $errorResponse;
+        }
+
+        try {
+            $result = $this->aiService->testAvailability($setting);
+
+            return response()->json([
+                'ok' => true,
+                'provider' => $result['provider'],
+                'model' => $result['model'],
+                'message' => 'Model AI siap digunakan untuk menyusun Modul Ajar.',
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'ok' => false,
+                'message' => $e->getMessage() ?: 'Layanan AI belum dapat digunakan saat ini. Silakan coba lagi beberapa saat.',
+            ], 502);
+        }
+    }
+
     public function generateAi(Request $request): JsonResponse
     {
         $validated = $request->validate([

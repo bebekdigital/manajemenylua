@@ -239,6 +239,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/pembelajaran/mapel/seed-smp', [SubjectController::class, 'seedSmpTemplate'])->name('pembelajaran.subjects.seed-smp');
     Route::put('/pembelajaran/mapel/{subject}', [SubjectController::class, 'update'])->name('pembelajaran.subjects.update');
     Route::delete('/pembelajaran/mapel/{subject}', [SubjectController::class, 'destroy'])->name('pembelajaran.subjects.destroy');
+    Route::post('/pembelajaran/perangkat/rpp/check-ai', [RppController::class, 'checkAiAvailability'])->name('pembelajaran.perangkat.rpp.check-ai');
     Route::post('/pembelajaran/perangkat/rpp/generate', [RppController::class, 'generateAi'])->name('pembelajaran.perangkat.rpp.generate');
     Route::post('/pembelajaran/perangkat/rpp/refine', [RppController::class, 'refineAi'])->name('pembelajaran.perangkat.rpp.refine');
     Route::post('/pembelajaran/perangkat/rpp/generate-image', [RppController::class, 'generateImage'])->name('pembelajaran.perangkat.rpp.generate-image');
