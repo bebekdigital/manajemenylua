@@ -1,6 +1,8 @@
 import { computed, onMounted, ref } from 'vue';
 import { usePage } from '@inertiajs/vue3';
 
+const SW_SCRIPT_URL = '/sw.js?v=190';
+
 function urlBase64ToUint8Array(base64String) {
     const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
     const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
@@ -23,6 +25,60 @@ function getJsonHeaders() {
         headers['X-XSRF-TOKEN'] = decodeURIComponent(match[1]);
     }
     return headers;
+}
+
+function withTimeout(promise, ms, timeoutMessage) {
+    let timer = null;
+    const timeoutPromise = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(timeoutMessage)), ms);
+    });
+    return Promise.race([promise, timeoutPromise]).finally(() => {
+        if (timer) clearTimeout(timer);
+    });
+}
+
+async function ensureActiveServiceWorker() {
+    let reg = await navigator.serviceWorker.getRegistration('/');
+    if (!reg) {
+        reg = await navigator.serviceWorker.register(SW_SCRIPT_URL, {
+            scope: '/',
+            updateViaCache: 'none',
+        });
+    } else if (reg.waiting) {
+        reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+    }
+
+    if (reg.active) {
+        return reg;
+    }
+
+    const worker = reg.installing || reg.waiting;
+    if (worker) {
+        await withTimeout(
+            new Promise((resolve, reject) => {
+                const check = () => {
+                    if (worker.state === 'activated' || reg.active) {
+                        worker.removeEventListener('statechange', check);
+                        resolve(reg);
+                    } else if (worker.state === 'redundant') {
+                        worker.removeEventListener('statechange', check);
+                        reject(new Error('Service Worker gagal diaktifkan. Silakan refresh halaman lalu coba lagi.'));
+                    }
+                };
+                worker.addEventListener('statechange', check);
+                check();
+            }),
+            10000,
+            'Waktu tunggu aktivasi Service Worker habis. Silakan refresh halaman lalu klik Aktifkan Notif lagi.'
+        );
+        return reg;
+    }
+
+    return withTimeout(
+        navigator.serviceWorker.ready,
+        10000,
+        'Service Worker belum siap. Silakan refresh halaman lalu coba lagi.'
+    );
 }
 
 export function useWebPush() {
@@ -49,8 +105,12 @@ export function useWebPush() {
 
         permission.value = Notification.permission;
         try {
-            const registration = await navigator.serviceWorker.ready;
-            const sub = await registration.pushManager.getSubscription();
+            const reg = await navigator.serviceWorker.getRegistration('/');
+            if (!reg || !reg.pushManager) {
+                isSubscribed.value = false;
+                return;
+            }
+            const sub = await reg.pushManager.getSubscription();
             isSubscribed.value = Boolean(sub);
         } catch {
             isSubscribed.value = false;
@@ -63,27 +123,45 @@ export function useWebPush() {
 
         if (!isSupported.value || !serverEnabled.value) {
             statusType.value = 'error';
-            statusMessage.value = 'Push notification belum tersedia atau VAPID belum dikonfigurasi.';
+            statusMessage.value = 'Push notification belum tersedia di browser ini atau VAPID belum aktif.';
+            return false;
+        }
+
+        if (Notification.permission === 'denied') {
+            permission.value = 'denied';
+            statusType.value = 'error';
+            statusMessage.value = 'Izin notifikasi diblokir di browser. Klik ikon pengaturan di sebelah kiri alamat URL lalu ubah Notifications menjadi Allow/Izinkan.';
             return false;
         }
 
         isBusy.value = true;
         try {
-            const perm = await Notification.requestPermission();
+            let perm = Notification.permission;
+            if (perm !== 'granted') {
+                perm = await withTimeout(
+                    Notification.requestPermission(),
+                    20000,
+                    'Menunggu persetujuan izin notifikasi di pojok kiri atas address bar browser (klik Allow / Izinkan).'
+                );
+            }
             permission.value = perm;
             if (perm !== 'granted') {
                 statusType.value = 'error';
-                statusMessage.value = 'Izin notifikasi ditolak oleh browser. Aktifkan izin notifikasi pada pengaturan situs.';
+                statusMessage.value = 'Izin notifikasi belum disetujui di browser. Klik ikon lonceng/kunci di address bar untuk mengizinkan.';
                 return false;
             }
 
-            const registration = await navigator.serviceWorker.ready;
+            const registration = await ensureActiveServiceWorker();
             let subscription = await registration.pushManager.getSubscription();
             if (!subscription) {
-                subscription = await registration.pushManager.subscribe({
-                    userVisibleOnly: true,
-                    applicationServerKey: urlBase64ToUint8Array(vapidPublicKey.value),
-                });
+                subscription = await withTimeout(
+                    registration.pushManager.subscribe({
+                        userVisibleOnly: true,
+                        applicationServerKey: urlBase64ToUint8Array(vapidPublicKey.value),
+                    }),
+                    15000,
+                    'Gagal mendaftarkan Push Service browser (pastikan tidak memakai mode Incognito atau matikan pemblokir Google Push Service jika memakai Brave).'
+                );
             }
 
             const subJson = subscription.toJSON();
@@ -100,17 +178,17 @@ export function useWebPush() {
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
                 statusType.value = 'error';
-                statusMessage.value = data?.message || 'Gagal menyimpan langganan notifikasi.';
+                statusMessage.value = data?.message || 'Gagal menyimpan langganan notifikasi ke server.';
                 return false;
             }
 
             isSubscribed.value = true;
             statusType.value = 'success';
-            statusMessage.value = data?.message || 'Notifikasi Agenda aktif (pengingat 30 menit sebelum mulai).';
+            statusMessage.value = data?.message || 'Notifikasi Agenda aktif! Anda akan diingatkan 30 menit sebelum mulai.';
             return true;
-        } catch {
+        } catch (err) {
             statusType.value = 'error';
-            statusMessage.value = 'Gagal mengaktifkan push notification di browser ini.';
+            statusMessage.value = err?.message || 'Gagal mengaktifkan push notification di browser ini.';
             return false;
         } finally {
             isBusy.value = false;
@@ -124,8 +202,8 @@ export function useWebPush() {
         isBusy.value = true;
 
         try {
-            const registration = await navigator.serviceWorker.ready;
-            const subscription = await registration.pushManager.getSubscription();
+            const registration = await navigator.serviceWorker.getRegistration('/');
+            const subscription = registration ? await registration.pushManager.getSubscription() : null;
             if (subscription) {
                 const endpoint = subscription.endpoint;
                 await subscription.unsubscribe();

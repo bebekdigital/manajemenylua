@@ -79,22 +79,24 @@ export function usePwaInstall() {
 
         // 3. Register Service Worker & Auto-Update
         if ('serviceWorker' in navigator) {
-            // Bersihkan sisa cache lama agar browser segera sinkron
+            const CURRENT_SW_CACHE = 'ylua-pwa-v190';
+            const SW_SCRIPT_URL = '/sw.js?v=190';
+            const hadController = Boolean(navigator.serviceWorker.controller);
+
             if ('caches' in window) {
                 caches.keys().then((names) => {
                     for (const name of names) {
-                        if (name !== 'ylua-pwa-v20') {
+                        if (name !== CURRENT_SW_CACHE) {
                             caches.delete(name);
                         }
                     }
                 }).catch(() => {});
             }
 
-            window.addEventListener('load', () => {
+            const registerSwNow = () => {
                 navigator.serviceWorker
-                    .register('/sw.js?v=20', { scope: '/', updateViaCache: 'none' })
+                    .register(SW_SCRIPT_URL, { scope: '/', updateViaCache: 'none' })
                     .then((reg) => {
-                        // Periksa pembaruan Service Worker
                         reg.update().catch(() => {});
 
                         reg.onupdatefound = () => {
@@ -102,7 +104,6 @@ export function usePwaInstall() {
                             if (installingWorker) {
                                 installingWorker.onstatechange = () => {
                                     if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                                        // Kirim sinyal agar service worker baru langsung aktif
                                         installingWorker.postMessage({ type: 'SKIP_WAITING' });
                                     }
                                 };
@@ -112,12 +113,18 @@ export function usePwaInstall() {
                     .catch((err) => {
                         console.warn('[PWA] Service worker registration failed:', err);
                     });
-            });
+            };
 
-            // Saat service worker baru mengambil alih kontrol, reload otomatis agar aset terbaru langsung aktif
+            if (document.readyState === 'complete' || document.readyState === 'interactive') {
+                registerSwNow();
+            } else {
+                window.addEventListener('load', registerSwNow, { once: true });
+            }
+
+            // Reload otomatis hanya bila menggantikan controller lama (bukan klaim pertama kali)
             let refreshing = false;
             navigator.serviceWorker.addEventListener('controllerchange', () => {
-                if (!refreshing) {
+                if (hadController && !refreshing) {
                     refreshing = true;
                     window.location.reload();
                 }
