@@ -8,6 +8,7 @@ use App\Models\Employee;
 use App\Models\KbmJournal;
 use App\Models\Student;
 use App\Models\StudentAcademicRecord;
+use App\Models\Subject;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -115,8 +116,9 @@ class KbmJournalController extends Controller
                 ->pluck('mapel')
                 ->all();
 
-            $mapelSuggestions = array_values(array_unique(array_merge($dbMapel, $mapelSuggestions)));
-            sort($mapelSuggestions);
+            $mapelSuggestions = Subject::resolveMapelSuggestions($mapelSuggestions, $dbMapel);
+        } else {
+            $mapelSuggestions = Subject::resolveMapelSuggestions($mapelSuggestions);
         }
 
         $employees = Schema::hasTable('employees')

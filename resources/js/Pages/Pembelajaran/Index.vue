@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
-import { Head, usePage } from '@inertiajs/vue3';
+import { Head, Link, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { getUnitBadgeClass } from '@/Utils/studentBadges';
 import { downloadModulAjarAsDocx, downloadModulAjarAsPdf, openRppPrintWindow } from '@/Utils/rppExport';
@@ -32,6 +32,10 @@ const props = defineProps({
     mapelSuggestions: {
         type: Array,
         default: () => [],
+    },
+    subjectsByUnit: {
+        type: Object,
+        default: () => ({}),
     },
     recentKbmTopics: {
         type: Array,
@@ -207,13 +211,16 @@ const modelPembelajaranOptions = [
     'Talaqqi & Pembiasaan Islami',
 ];
 
-const alokasiOptions = [
+const baseAlokasiOptions = [
     '2 JP (2 x 35 menit)',
     '2 JP (2 x 40 menit)',
     '2 JP (2 x 45 menit)',
     '3 JP (3 x 35 menit)',
     '3 JP (3 x 40 menit)',
     '4 JP (4 x 35 menit)',
+    '4 JP (4 x 40 menit)',
+    '5 JP (5 x 40 menit)',
+    '6 JP (6 x 40 menit)',
 ];
 
 // ============================================================
@@ -295,10 +302,52 @@ function stopAiProgressRotation() {
 
 const currentAiStageText = computed(() => AI_PROGRESS_STAGES[aiProgressIndex.value] || AI_PROGRESS_STAGES[0]);
 
+const unitSubjects = computed(() => {
+    const unitName = modulForm.unit;
+    if (unitName && Array.isArray(props.subjectsByUnit?.[unitName]) && props.subjectsByUnit[unitName].length > 0) {
+        return props.subjectsByUnit[unitName];
+    }
+    return [];
+});
+
+const effectiveMapelSuggestions = computed(() => {
+    if (unitSubjects.value.length > 0) {
+        return unitSubjects.value.map((s) => s.name);
+    }
+    return props.mapelSuggestions;
+});
+
+const alokasiOptions = computed(() => {
+    const list = [...baseAlokasiOptions];
+    const matched = unitSubjects.value.find(
+        (s) => String(s.name).toLowerCase() === String(modulForm.mapel || '').trim().toLowerCase()
+    );
+    if (matched) {
+        const label = `${matched.jp_per_week} JP (${matched.jp_per_week} x ${matched.minutes_per_jp} menit)`;
+        if (!list.includes(label)) {
+            list.unshift(label);
+        }
+    }
+    return list;
+});
+
 const classroomsInSelectedUnit = computed(() => {
     if (!modulForm.unit) return props.classrooms;
     return props.classrooms.filter((c) => c.unit === modulForm.unit);
 });
+
+watch(
+    () => modulForm.mapel,
+    (newMapel) => {
+        if (modulForm.id) return;
+        const matched = unitSubjects.value.find(
+            (s) => String(s.name).toLowerCase() === String(newMapel || '').trim().toLowerCase()
+        );
+        if (matched) {
+            modulForm.alokasi_waktu = `${matched.jp_per_week} JP (${matched.jp_per_week} x ${matched.minutes_per_jp} menit)`;
+        }
+    }
+);
 
 watch(
     () => modulForm.unit,
@@ -1080,7 +1129,7 @@ onUnmounted(() => {
         <Head title="Pembelajaran - Susun Modul Ajar" />
 
         <datalist id="modul-mapel-list">
-            <option v-for="m in mapelSuggestions" :key="m" :value="m" />
+            <option v-for="m in effectiveMapelSuggestions" :key="m" :value="m" />
         </datalist>
 
         <datalist id="modul-alokasi-list">
@@ -1139,16 +1188,26 @@ onUnmounted(() => {
             </div>
 
             <!-- Page Header -->
-            <div class="pt-6 sm:pt-7 md:pt-0">
-                <h1 ref="mainTitleRef" class="text-2xl md:text-[26px] font-extrabold md:font-bold text-slate-900 tracking-tight leading-tight">
-                    Pembelajaran
-                </h1>
-                <p class="text-xs sm:text-[13.5px] text-slate-500 mt-1 font-medium">
-                    Penyusunan Modul Ajar kurikulum guru, arsip perangkat ajar, dan ekspor dokumen
-                    <template v-if="activeAcademicYear">
-                        • <strong class="text-slate-700">{{ activeAcademicYear.name }} ({{ activeAcademicYear.semester }})</strong>
-                    </template>
-                </p>
+            <div class="pt-6 sm:pt-7 md:pt-0 flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                    <h1 ref="mainTitleRef" class="text-2xl md:text-[26px] font-extrabold md:font-bold text-slate-900 tracking-tight leading-tight">
+                        Pembelajaran
+                    </h1>
+                    <p class="text-xs sm:text-[13.5px] text-slate-500 mt-1 font-medium">
+                        Penyusunan Modul Ajar kurikulum guru, arsip perangkat ajar, dan ekspor dokumen
+                        <template v-if="activeAcademicYear">
+                            • <strong class="text-slate-700">{{ activeAcademicYear.name }} ({{ activeAcademicYear.semester }})</strong>
+                        </template>
+                    </p>
+                </div>
+
+                <Link
+                    href="/pembelajaran/mapel"
+                    class="inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-yellow-200 font-bold text-xs sm:text-[13px] shadow-xs border border-emerald-950/30 transition-all cursor-pointer active:scale-95 shrink-0"
+                >
+                    <span class="material-symbols-outlined text-[18px]">library_books</span>
+                    <span>Atur Mapel</span>
+                </Link>
             </div>
 
             <!-- Segmented Tabs (Style Identik Submenu Lainnya) -->

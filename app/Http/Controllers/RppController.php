@@ -8,6 +8,7 @@ use App\Models\KbmJournal;
 use App\Models\RppAiSetting;
 use App\Models\RppAiUsageLog;
 use App\Models\RppLessonPlan;
+use App\Models\Subject;
 use App\Services\ModulAjarDocxService;
 use App\Services\ModulAjarImageService;
 use App\Services\ModulAjarPdfService;
@@ -82,8 +83,7 @@ class RppController extends Controller
                 ->pluck('mapel')
                 ->all();
 
-            $mapelSuggestions = array_values(array_unique(array_merge($dbMapel, $mapelSuggestions)));
-            sort($mapelSuggestions);
+            $mapelSuggestions = Subject::resolveMapelSuggestions($mapelSuggestions, $dbMapel);
 
             $recentKbmTopics = KbmJournal::with('classroom:id,name,unit')
                 ->orderByDesc('tanggal')
@@ -102,6 +102,8 @@ class RppController extends Controller
                 ])
                 ->values()
                 ->all();
+        } else {
+            $mapelSuggestions = Subject::resolveMapelSuggestions($mapelSuggestions);
         }
 
         $setting = $tablesReady ? RppAiSetting::query()->first() : null;
@@ -204,6 +206,7 @@ class RppController extends Controller
             ] : null,
             'classrooms' => $classrooms,
             'mapelSuggestions' => $mapelSuggestions,
+            'subjectsByUnit' => Subject::activeSubjectsByUnit(),
             'recentKbmTopics' => $recentKbmTopics,
             'lessonPlans' => $lessonPlans,
             'aiConfig' => $aiConfig,

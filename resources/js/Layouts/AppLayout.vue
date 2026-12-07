@@ -23,7 +23,7 @@ const activeRoute = computed(() => {
     if (url.startsWith('/staff')) return 'staff';
     if (url.startsWith('/portal')) return 'portal';
     if (url.startsWith('/activity-logs')) return 'activity-logs';
-    if (url.startsWith('/pembelajaran/perangkat')) return 'pembelajaran-perangkat';
+    if (url.startsWith('/pembelajaran/perangkat') || url.startsWith('/pembelajaran/mapel')) return 'pembelajaran-perangkat';
     if (url.startsWith('/pembelajaran/jurnal-kbm')) return 'pembelajaran-jurnal-kbm';
     if (url.startsWith('/pembelajaran/jurnal-halaqah')) return 'pembelajaran-jurnal-halaqah';
     if (url.startsWith('/pembelajaran/halaqah')) return 'pembelajaran-halaqah';

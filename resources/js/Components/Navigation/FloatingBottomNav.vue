@@ -233,7 +233,7 @@ const navItems = computed(() => {
                 label: 'Pembelajaran',
                 href: '/pembelajaran/perangkat',
                 icon: 'menu_book',
-                active: path.startsWith('/pembelajaran/perangkat'),
+                active: path.startsWith('/pembelajaran/perangkat') || path.startsWith('/pembelajaran/mapel'),
                 external: false,
             },
             {
