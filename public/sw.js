@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ylua-pwa-v191';
+const CACHE_NAME = 'ylua-pwa-v192';
 const CURRENT_CACHES = [CACHE_NAME];
 
 const PRECACHE_ASSETS = [
@@ -160,15 +160,24 @@ self.addEventListener('push', (event) => {
   }
 
   event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body,
-      icon: payload.icon,
-      badge: payload.badge,
-      tag: payload.tag,
-      renotify: true,
-      vibrate: [200, 100, 200],
-      data: { url: payload.url || '/agenda' },
-    })
+    Promise.all([
+      self.registration.showNotification(payload.title, {
+        body: payload.body,
+        icon: payload.icon,
+        badge: payload.badge,
+        tag: payload.tag,
+        renotify: true,
+        silent: false,
+        requireInteraction: true,
+        vibrate: [200, 100, 200],
+        data: { url: payload.url || '/agenda' },
+      }),
+      clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+        windowClients.forEach((client) => {
+          client.postMessage({ type: 'PUSH_RECEIVED', payload });
+        });
+      }),
+    ])
   );
 });
 

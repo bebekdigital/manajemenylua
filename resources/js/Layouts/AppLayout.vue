@@ -1,6 +1,6 @@
 <script setup>
-import { ref, computed } from 'vue';
-import { usePage } from '@inertiajs/vue3';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { router, usePage } from '@inertiajs/vue3';
 import SidebarNav from '@/Components/Sidebar/SidebarNav.vue';
 import TopNav from '@/Components/TopNav/TopNav.vue';
 import ForceChangePasswordModal from '@/Components/Shared/ForceChangePasswordModal.vue';
@@ -59,6 +59,47 @@ const activeRouteLabel = computed(() => {
     if (route === 'section') return 'Kategori Menu';
     return 'Beranda';
 });
+
+const pushBanner = ref(null);
+let pushBannerTimer = null;
+
+function dismissPushBanner() {
+    if (pushBannerTimer) {
+        clearTimeout(pushBannerTimer);
+        pushBannerTimer = null;
+    }
+    pushBanner.value = null;
+}
+
+function openPushBannerTarget() {
+    const target = pushBanner.value?.url || '/agenda';
+    dismissPushBanner();
+    router.visit(target);
+}
+
+function handleSwMessage(event) {
+    if (event?.data?.type !== 'PUSH_RECEIVED' || !event?.data?.payload) return;
+    pushBanner.value = event.data.payload;
+    if (pushBannerTimer) clearTimeout(pushBannerTimer);
+    pushBannerTimer = setTimeout(() => {
+        pushBanner.value = null;
+    }, 7000);
+}
+
+onMounted(() => {
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    }
+});
+
+onBeforeUnmount(() => {
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+    }
+    if (pushBannerTimer) {
+        clearTimeout(pushBannerTimer);
+    }
+});
 </script>
 
 <template>
@@ -86,6 +127,46 @@ const activeRouteLabel = computed(() => {
 
         <!-- PWA Install Guide Modal -->
         <PwaInstallModal />
+
+        <!-- In-App Animated Top-Down Push Notification Banner -->
+        <Transition
+            enter-active-class="transition duration-300 ease-out"
+            enter-from-class="-translate-y-full opacity-0"
+            enter-to-class="translate-y-0 opacity-100"
+            leave-active-class="transition duration-200 ease-in"
+            leave-from-class="translate-y-0 opacity-100"
+            leave-to-class="-translate-y-full opacity-0"
+        >
+            <div
+                v-if="pushBanner"
+                class="fixed top-[max(0.75rem,env(safe-area-inset-top))] inset-x-3 sm:left-auto sm:right-5 sm:w-96 z-[200]"
+            >
+                <div
+                    @click="openPushBannerTarget"
+                    class="rounded-2xl bg-emerald-950/95 backdrop-blur-md text-white border border-emerald-700/80 shadow-2xl p-3.5 flex items-start gap-3 cursor-pointer"
+                >
+                    <div class="w-9 h-9 rounded-xl bg-amber-400 text-emerald-950 flex items-center justify-center shrink-0 mt-0.5">
+                        <span class="material-symbols-outlined text-[20px]">notifications_active</span>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-xs font-extrabold text-yellow-200 leading-snug">
+                            {{ pushBanner.title }}
+                        </p>
+                        <p class="text-[11.5px] text-emerald-50/95 mt-0.5 leading-snug line-clamp-2">
+                            {{ pushBanner.body }}
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        @click.stop="dismissPushBanner"
+                        class="text-emerald-200/80 hover:text-white p-0.5 rounded-lg cursor-pointer shrink-0"
+                        aria-label="Tutup notifikasi"
+                    >
+                        <span class="material-symbols-outlined text-[18px]">close</span>
+                    </button>
+                </div>
+            </div>
+        </Transition>
     </div>
 </template>
 
