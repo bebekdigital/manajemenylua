@@ -706,27 +706,31 @@ const categoryOptions = ['Wajib', 'Muatan Lokal', 'Khas Unit'];
 
                     <div class="flex flex-wrap items-center gap-2">
                         <!-- Referensi Durasi / JP Seragam per Unit -->
-                        <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-slate-300 bg-white text-xs shadow-2xs">
-                            <span class="material-symbols-outlined text-[16px] text-emerald-700">schedule</span>
-                            <span class="font-bold text-slate-600">Durasi/JP:</span>
-                            <input
-                                v-model.number="uniformMinutesPerJp"
-                                type="number"
-                                min="15"
-                                max="120"
-                                class="w-12 text-center py-0.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-extrabold text-emerald-950 focus:outline-none focus:border-emerald-600 focus:bg-white"
-                                aria-label="Durasi menit per JP"
-                            />
-                            <span class="text-slate-500 font-semibold">mnt</span>
-                            <button
-                                v-if="isUniformMinutesDirty"
-                                type="button"
-                                :disabled="isSavingMinutes"
-                                @click="saveUniformMinutesForUnit"
-                                class="ml-1 px-2.5 py-0.5 rounded-full bg-emerald-900 hover:bg-emerald-800 text-yellow-200 text-[11px] font-bold cursor-pointer disabled:opacity-60"
-                            >
-                                {{ isSavingMinutes ? '...' : 'Terapkan' }}
-                            </button>
+                        <div class="inline-flex flex-wrap items-center justify-between sm:justify-start gap-2 w-full sm:w-auto px-3.5 py-1.5 rounded-2xl sm:rounded-full border border-slate-300 bg-white text-xs shadow-2xs">
+                            <div class="inline-flex items-center gap-1.5 shrink-0">
+                                <span class="material-symbols-outlined text-[16px] text-emerald-700">schedule</span>
+                                <span class="font-bold text-slate-600">Durasi/JP:</span>
+                            </div>
+                            <div class="inline-flex items-center gap-1.5 shrink-0">
+                                <input
+                                    v-model.number="uniformMinutesPerJp"
+                                    type="number"
+                                    min="15"
+                                    max="120"
+                                    class="no-spinner w-16 min-w-[4rem] text-center px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-xs font-extrabold text-emerald-950 focus:outline-none focus:border-emerald-600 focus:bg-white"
+                                    aria-label="Durasi menit per JP"
+                                />
+                                <span class="text-slate-500 font-semibold">mnt</span>
+                                <button
+                                    v-if="isUniformMinutesDirty"
+                                    type="button"
+                                    :disabled="isSavingMinutes"
+                                    @click="saveUniformMinutesForUnit"
+                                    class="ml-0.5 px-2.5 py-1 rounded-full bg-emerald-900 hover:bg-emerald-800 text-yellow-200 text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                                >
+                                    {{ isSavingMinutes ? '...' : 'Terapkan' }}
+                                </button>
+                            </div>
                         </div>
 
                         <button
@@ -858,7 +862,7 @@ const categoryOptions = ['Wajib', 'Muatan Lokal', 'Khas Unit'];
                                                     type="number"
                                                     min="1"
                                                     max="40"
-                                                    class="w-14 text-center py-1 rounded-lg border border-slate-200 bg-white text-[13px] font-extrabold text-emerald-950 focus:outline-none focus:border-emerald-600"
+                                                    class="no-spinner w-14 text-center px-2 py-1 rounded-lg border border-slate-200 bg-white text-[13px] font-extrabold text-emerald-950 focus:outline-none focus:border-emerald-600"
                                                 />
                                                 <button
                                                     type="button"
@@ -1010,7 +1014,7 @@ const categoryOptions = ['Wajib', 'Muatan Lokal', 'Khas Unit'];
                                             type="number"
                                             min="1"
                                             max="40"
-                                            class="flex-1 min-w-0 text-center py-2 rounded-xl border border-slate-300 text-xs font-extrabold text-emerald-950"
+                                            class="no-spinner flex-1 min-w-[3.25rem] text-center px-2 py-2 rounded-xl border border-slate-300 text-xs font-extrabold text-emerald-950"
                                         />
                                         <button
                                             type="button"
@@ -1060,3 +1064,16 @@ const categoryOptions = ['Wajib', 'Muatan Lokal', 'Khas Unit'];
         </div>
     </div>
 </template>
+
+<style scoped>
+.no-spinner::-webkit-outer-spin-button,
+.no-spinner::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.no-spinner {
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+</style>
