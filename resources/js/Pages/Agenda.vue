@@ -9,7 +9,53 @@ defineOptions({
 
 const searchQuery = ref('');
 const selectedCategory = ref('all');
-const selectedMonth = ref('all');
+const viewMode = ref('list'); // 'list' | 'calendar'
+
+const now = new Date();
+const activeYear = ref(now.getFullYear());
+const activeMonth = ref(now.getMonth()); // 0-indexed (11 = Des)
+const showAllDates = ref(false);
+const selectedCalendarDate = ref('');
+
+const MONTH_NAMES_FULL = [
+    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+];
+const MONTH_NAMES_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const WEEKDAY_LABELS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+
+const activeMonthLabel = computed(() => `${MONTH_NAMES_FULL[activeMonth.value]} ${activeYear.value}`);
+const activeYearMonthKey = computed(() => `${activeYear.value}-${String(activeMonth.value + 1).padStart(2, '0')}`);
+
+function shiftMonth(delta) {
+    showAllDates.value = false;
+    const next = new Date(activeYear.value, activeMonth.value + delta, 1);
+    activeYear.value = next.getFullYear();
+    activeMonth.value = next.getMonth();
+    selectedCalendarDate.value = '';
+}
+
+function goToTodayMonth() {
+    const today = new Date();
+    activeYear.value = today.getFullYear();
+    activeMonth.value = today.getMonth();
+    showAllDates.value = false;
+    selectedCalendarDate.value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+}
+
+function toggleAllDates() {
+    showAllDates.value = !showAllDates.value;
+    if (showAllDates.value && viewMode.value === 'calendar') {
+        viewMode.value = 'list';
+    }
+}
+
+function switchViewMode(mode) {
+    viewMode.value = mode;
+    if (mode === 'calendar') {
+        showAllDates.value = false;
+    }
+}
 
 // Mock initial agendas data
 const agendas = ref([
@@ -105,9 +151,61 @@ const filteredAgendas = computed(() => {
         const matchesCategory =
             selectedCategory.value === 'all' || item.category === selectedCategory.value;
 
-        return matchesQuery && matchesCategory;
+        const matchesMonth =
+            showAllDates.value || String(item.date || '').startsWith(activeYearMonthKey.value);
+
+        return matchesQuery && matchesCategory && matchesMonth;
     });
 });
+
+const calendarDays = computed(() => {
+    const year = activeYear.value;
+    const month = activeMonth.value;
+    const firstDay = new Date(year, month, 1);
+    const lastDate = new Date(year, month + 1, 0).getDate();
+    // Monday = 0 ... Sunday = 6
+    const startOffset = (firstDay.getDay() + 6) % 7;
+
+    const today = new Date();
+    const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+    const cells = [];
+    for (let i = 0; i < startOffset; i++) {
+        cells.push({ isEmpty: true, key: `empty-start-${i}` });
+    }
+
+    for (let day = 1; day <= lastDate; day++) {
+        const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const dayAgendas = filteredAgendas.value.filter((a) => a.date === dateKey);
+        cells.push({
+            isEmpty: false,
+            key: dateKey,
+            day,
+            dateKey,
+            isToday: dateKey === todayKey,
+            agendas: dayAgendas,
+        });
+    }
+
+    const remainder = cells.length % 7;
+    if (remainder !== 0) {
+        for (let i = 0; i < 7 - remainder; i++) {
+            cells.push({ isEmpty: true, key: `empty-end-${i}` });
+        }
+    }
+
+    return cells;
+});
+
+const calendarSelectedDayAgendas = computed(() => {
+    if (!selectedCalendarDate.value) return filteredAgendas.value;
+    return filteredAgendas.value.filter((a) => a.date === selectedCalendarDate.value);
+});
+
+function openAddModalWithDate(dateStr = '') {
+    newAgenda.value.date = dateStr || `${activeYearMonthKey.value}-01`;
+    showAddModal.value = true;
+}
 
 // Quick Add Modal placeholder
 const showAddModal = ref(false);
@@ -145,6 +243,11 @@ function handleSaveAgenda() {
         badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
     });
 
+    activeYear.value = d.getFullYear();
+    activeMonth.value = d.getMonth();
+    showAllDates.value = false;
+    selectedCalendarDate.value = newAgenda.value.date;
+
     showAddModal.value = false;
     newAgenda.value = {
         title: '',
@@ -160,9 +263,25 @@ function handleSaveAgenda() {
 <template>
     <Head title="Agenda Kegiatan - Yayasan Li Ulil Albab" />
 
-    <div class="p-4 md:p-margin-desktop max-w-7xl mx-auto space-y-6">
-        <!-- Header Banner -->
-        <div class="bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-900 rounded-3xl p-6 sm:p-8 text-white shadow-lg relative overflow-hidden">
+    <div class="p-4 md:p-margin-desktop max-w-7xl mx-auto space-y-5">
+        <!-- Mobile Compact Title Row (tanpa TopNav mobile seperti submenu lain) -->
+        <div class="md:hidden flex items-center justify-between gap-3 pt-4">
+            <div class="min-w-0">
+                <h1 class="text-xl font-extrabold text-slate-900 tracking-tight truncate">Agenda Kegiatan</h1>
+                <p class="text-[11px] text-slate-500 font-medium truncate">Kalender &amp; jadwal kegiatan Yayasan</p>
+            </div>
+            <button
+                type="button"
+                @click="openAddModalWithDate(selectedCalendarDate)"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-yellow-200 font-bold text-xs shadow-xs cursor-pointer shrink-0"
+            >
+                <span class="material-symbols-outlined text-[16px]">add_circle</span>
+                <span>Tambah</span>
+            </button>
+        </div>
+
+        <!-- Desktop Header Banner -->
+        <div class="hidden md:block bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-900 rounded-3xl p-6 sm:p-8 text-white shadow-lg relative overflow-hidden">
             <div class="absolute -right-10 -bottom-10 w-64 h-64 bg-emerald-700/30 rounded-full blur-3xl pointer-events-none"></div>
             <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div class="space-y-2">
@@ -180,7 +299,7 @@ function handleSaveAgenda() {
                 <div class="shrink-0 self-start md:self-auto">
                     <button
                         type="button"
-                        @click="showAddModal = true"
+                        @click="openAddModalWithDate(selectedCalendarDate)"
                         class="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-emerald-950 font-bold text-xs sm:text-sm shadow-md transition-all active:scale-95 cursor-pointer"
                     >
                         <span class="material-symbols-outlined text-[18px]">add_circle</span>
@@ -190,63 +309,256 @@ function handleSaveAgenda() {
             </div>
         </div>
 
-        <!-- Filter & Search Toolbar -->
-        <div class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs space-y-3">
-            <div class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+        <!-- Filter, Date Navigator & View Switcher Toolbar -->
+        <div class="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-2xs space-y-3">
+            <div class="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
                 <!-- Search -->
-                <div class="relative flex-1">
-                    <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-[20px]">
+                <div class="relative flex-1 min-w-0">
+                    <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-[19px]">
                         search
                     </span>
                     <input
                         v-model="searchQuery"
                         type="text"
                         placeholder="Cari judul agenda, lokasi, atau penyelenggara..."
-                        class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white transition-all"
+                        class="w-full pl-10 pr-8 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white transition-all"
                     />
                     <button
                         v-if="searchQuery"
+                        type="button"
                         @click="searchQuery = ''"
-                        class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-semibold"
+                        class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-semibold cursor-pointer"
                     >
                         ✕
                     </button>
                 </div>
 
-                <!-- Category Pills -->
-                <div class="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 no-scrollbar">
+                <!-- Controls Row: Date Arrow Navigator + Category Dropdown + View Mode Icon Toggle -->
+                <div class="flex flex-wrap items-center gap-2 sm:gap-2.5">
+                    <!-- Date Arrow Navigator (< Bulan Tahun >) -->
+                    <div class="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1 gap-1">
+                        <button
+                            type="button"
+                            @click="shiftMonth(-1)"
+                            class="w-8 h-8 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 text-slate-700 hover:text-emerald-900 flex items-center justify-center cursor-pointer transition-colors"
+                            title="Bulan Sebelumnya"
+                            aria-label="Bulan Sebelumnya"
+                        >
+                            <span class="material-symbols-outlined text-[18px]">chevron_left</span>
+                        </button>
+                        <button
+                            type="button"
+                            @click="goToTodayMonth"
+                            class="px-2.5 h-8 rounded-lg text-xs font-extrabold text-slate-800 hover:bg-white transition-colors cursor-pointer whitespace-nowrap min-w-[116px] text-center"
+                            title="Klik untuk kembali ke bulan ini"
+                        >
+                            {{ showAllDates ? 'Semua Tanggal' : activeMonthLabel }}
+                        </button>
+                        <button
+                            type="button"
+                            @click="shiftMonth(1)"
+                            class="w-8 h-8 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 text-slate-700 hover:text-emerald-900 flex items-center justify-center cursor-pointer transition-colors"
+                            title="Bulan Berikutnya"
+                            aria-label="Bulan Berikutnya"
+                        >
+                            <span class="material-symbols-outlined text-[18px]">chevron_right</span>
+                        </button>
+                    </div>
+
+                    <!-- Quick Toggle Semua Bulan (List mode) -->
                     <button
+                        v-if="viewMode === 'list'"
                         type="button"
-                        @click="selectedCategory = 'all'"
+                        @click="toggleAllDates"
                         :class="[
-                            'px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer',
-                            selectedCategory === 'all'
-                                ? 'bg-emerald-800 text-white shadow-2xs'
-                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                            'px-3 h-[42px] rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap',
+                            showAllDates
+                                ? 'bg-emerald-900 border-emerald-900 text-yellow-200'
+                                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50',
                         ]"
                     >
                         Semua
                     </button>
-                    <button
-                        v-for="cat in categories"
-                        :key="cat"
-                        type="button"
-                        @click="selectedCategory = cat"
-                        :class="[
-                            'px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer',
-                            selectedCategory === cat
-                                ? 'bg-emerald-800 text-white shadow-2xs'
-                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                        ]"
+
+                    <!-- Category Dropdown -->
+                    <select
+                        v-model="selectedCategory"
+                        aria-label="Filter Kategori Agenda"
+                        class="h-[42px] px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer flex-1 sm:flex-initial min-w-[140px]"
                     >
-                        {{ cat }}
-                    </button>
+                        <option value="all">Semua Kategori</option>
+                        <option v-for="cat in categories" :key="cat" :value="cat">
+                            {{ cat }}
+                        </option>
+                    </select>
+
+                    <!-- View Mode Switcher (Daftar / Kalender - Icon Only) -->
+                    <div class="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1 gap-1 shrink-0 ml-auto sm:ml-0">
+                        <button
+                            type="button"
+                            @click="switchViewMode('list')"
+                            :class="[
+                                'w-8 h-8 rounded-lg flex items-center justify-center transition-all cursor-pointer',
+                                viewMode === 'list'
+                                    ? 'bg-emerald-900 text-yellow-200 shadow-2xs'
+                                    : 'text-slate-500 hover:text-slate-900 hover:bg-white',
+                            ]"
+                            title="Tampilan Daftar"
+                            aria-label="Tampilan Daftar"
+                        >
+                            <span class="material-symbols-outlined text-[19px]">view_list</span>
+                        </button>
+                        <button
+                            type="button"
+                            @click="switchViewMode('calendar')"
+                            :class="[
+                                'w-8 h-8 rounded-lg flex items-center justify-center transition-all cursor-pointer',
+                                viewMode === 'calendar'
+                                    ? 'bg-emerald-900 text-yellow-200 shadow-2xs'
+                                    : 'text-slate-500 hover:text-slate-900 hover:bg-white',
+                            ]"
+                            title="Tampilan Kalender"
+                            aria-label="Tampilan Kalender"
+                        >
+                            <span class="material-symbols-outlined text-[19px]">calendar_month</span>
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
 
-        <!-- Agenda List -->
-        <div v-if="filteredAgendas.length > 0" class="space-y-3.5">
+        <!-- VIEW 1: CALENDAR GRID -->
+        <div v-if="viewMode === 'calendar'" class="space-y-4">
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+                <!-- Weekday Header -->
+                <div class="grid grid-cols-7 bg-slate-50 border-b border-slate-200">
+                    <div
+                        v-for="(wd, idx) in WEEKDAY_LABELS"
+                        :key="wd"
+                        :class="[
+                            'py-2.5 text-center text-[11px] font-extrabold uppercase tracking-wider',
+                            idx >= 5 ? 'text-rose-600' : 'text-slate-600',
+                        ]"
+                    >
+                        {{ wd }}
+                    </div>
+                </div>
+
+                <!-- Days Grid -->
+                <div class="grid grid-cols-7 divide-x divide-y divide-slate-100">
+                    <div
+                        v-for="cell in calendarDays"
+                        :key="cell.key"
+                        @click="!cell.isEmpty && (selectedCalendarDate = selectedCalendarDate === cell.dateKey ? '' : cell.dateKey)"
+                        :class="[
+                            'min-h-[68px] sm:min-h-[104px] p-1.5 sm:p-2 transition-colors relative',
+                            cell.isEmpty ? 'bg-slate-50/50' : 'cursor-pointer hover:bg-emerald-50/40',
+                            !cell.isEmpty && selectedCalendarDate === cell.dateKey ? 'bg-emerald-50/80 ring-2 ring-inset ring-emerald-700' : '',
+                        ]"
+                    >
+                        <template v-if="!cell.isEmpty">
+                            <div class="flex items-center justify-between gap-1">
+                                <span
+                                    :class="[
+                                        'w-6 h-6 rounded-full text-[11px] sm:text-xs font-extrabold flex items-center justify-center',
+                                        cell.isToday
+                                            ? 'bg-emerald-900 text-yellow-200'
+                                            : 'text-slate-700',
+                                    ]"
+                                >
+                                    {{ cell.day }}
+                                </span>
+                                <span
+                                    v-if="cell.agendas.length > 0"
+                                    class="sm:hidden px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[9px] font-extrabold leading-none"
+                                >
+                                    {{ cell.agendas.length }}
+                                </span>
+                            </div>
+
+                            <!-- Desktop event pills -->
+                            <div class="hidden sm:block mt-1 space-y-1">
+                                <div
+                                    v-for="ev in cell.agendas.slice(0, 2)"
+                                    :key="ev.id"
+                                    :class="['px-1.5 py-0.5 rounded-md text-[10px] font-bold border truncate', ev.badgeClass]"
+                                    :title="`${ev.title} (${ev.time})`"
+                                >
+                                    {{ ev.title }}
+                                </div>
+                                <div
+                                    v-if="cell.agendas.length > 2"
+                                    class="text-[10px] font-bold text-emerald-800 px-1"
+                                >
+                                    +{{ cell.agendas.length - 2 }} lagi
+                                </div>
+                            </div>
+
+                            <!-- Mobile dots -->
+                            <div v-if="cell.agendas.length > 0" class="sm:hidden flex flex-wrap gap-1 mt-1.5">
+                                <span
+                                    v-for="ev in cell.agendas.slice(0, 3)"
+                                    :key="`dot-${ev.id}`"
+                                    class="w-1.5 h-1.5 rounded-full bg-emerald-700"
+                                ></span>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Selected Date / Month Agendas below calendar -->
+            <div class="space-y-2.5">
+                <div class="flex items-center justify-between gap-2 px-1">
+                    <h2 class="text-xs sm:text-sm font-extrabold text-slate-800">
+                        <template v-if="selectedCalendarDate">
+                            Agenda Tanggal {{ selectedCalendarDate }}
+                        </template>
+                        <template v-else>
+                            Daftar Agenda Bulan {{ activeMonthLabel }} ({{ calendarSelectedDayAgendas.length }})
+                        </template>
+                    </h2>
+                    <button
+                        v-if="selectedCalendarDate"
+                        type="button"
+                        @click="selectedCalendarDate = ''"
+                        class="text-[11px] font-bold text-emerald-800 hover:underline cursor-pointer"
+                    >
+                        Tampilkan Sebulan
+                    </button>
+                </div>
+
+                <div v-if="calendarSelectedDayAgendas.length > 0" class="space-y-3">
+                    <div
+                        v-for="item in calendarSelectedDayAgendas"
+                        :key="`cal-item-${item.id}`"
+                        class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs flex items-start gap-3.5"
+                    >
+                        <div class="flex flex-col items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-50 to-amber-50/70 border border-emerald-200 text-center shrink-0">
+                            <span class="text-[9.5px] font-bold text-amber-600 uppercase">{{ item.month }}</span>
+                            <span class="text-xl font-black text-slate-900 leading-none">{{ item.day }}</span>
+                        </div>
+                        <div class="min-w-0 flex-1 space-y-1">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span :class="['px-2 py-0.5 rounded-lg text-[10.5px] font-bold border', item.badgeClass]">
+                                    {{ item.category }}
+                                </span>
+                                <h3 class="text-sm font-bold text-slate-900">{{ item.title }}</h3>
+                            </div>
+                            <p class="text-xs text-slate-500">
+                                {{ item.time }} • {{ item.location }}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+                <div v-else class="bg-white rounded-2xl border border-slate-200 p-6 text-center text-xs text-slate-500">
+                    Tidak ada agenda pada {{ selectedCalendarDate ? `tanggal ${selectedCalendarDate}` : `bulan ${activeMonthLabel}` }}.
+                </div>
+            </div>
+        </div>
+
+        <!-- VIEW 2: AGENDA LIST -->
+        <div v-else-if="filteredAgendas.length > 0" class="space-y-3.5">
             <div
                 v-for="item in filteredAgendas"
                 :key="item.id"

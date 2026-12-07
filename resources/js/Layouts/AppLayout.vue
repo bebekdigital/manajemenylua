@@ -72,7 +72,7 @@ const activeRouteLabel = computed(() => {
             <TopNav
                 :page-title="activeRouteLabel"
                 :is-home-overlay="activeRoute === 'overview'"
-                :hide-mobile="activeRoute === 'staff' || activeRoute === 'staff-statistics' || activeRoute === 'students' || activeRoute === 'student-verval' || activeRoute === 'student-statistics' || activeRoute === 'psb-summary' || activeRoute === 'pembelajaran-kelas' || activeRoute === 'pembelajaran-perangkat' || activeRoute === 'pembelajaran-halaqah' || activeRoute === 'pembelajaran-jurnal-kbm' || activeRoute === 'pembelajaran-jurnal-halaqah' || activeRoute === 'kesiswaan-prestasi'"
+                :hide-mobile="activeRoute === 'staff' || activeRoute === 'staff-statistics' || activeRoute === 'students' || activeRoute === 'student-verval' || activeRoute === 'student-statistics' || activeRoute === 'psb-summary' || activeRoute === 'pembelajaran-kelas' || activeRoute === 'pembelajaran-perangkat' || activeRoute === 'pembelajaran-halaqah' || activeRoute === 'pembelajaran-jurnal-kbm' || activeRoute === 'pembelajaran-jurnal-halaqah' || activeRoute === 'kesiswaan-prestasi' || activeRoute === 'agenda'"
             />
 
             <!-- Page Slot -->
