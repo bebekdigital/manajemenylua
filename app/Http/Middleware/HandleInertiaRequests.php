@@ -69,6 +69,10 @@ class HandleInertiaRequests extends Middleware
                 ],
             ],
             'pending_approvals_count' => fn () => $user ? $user->getPendingPermitApprovals()->count() : 0,
+            'webPush' => [
+                'vapidPublicKey' => (string) config('webpush.public_key', ''),
+                'enabled' => filled(config('webpush.public_key')) && filled(config('webpush.private_key')),
+            ],
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),

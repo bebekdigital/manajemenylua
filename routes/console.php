@@ -15,3 +15,4 @@ Artisan::command('activity-logs:prune', function () {
 })->purpose('Hapus otomatis log aktivitas user yang lebih dari 7 hari');
 
 Schedule::command('activity-logs:prune')->dailyAt('02:00');
+Schedule::command('agenda:send-reminders')->everyFiveMinutes()->withoutOverlapping();

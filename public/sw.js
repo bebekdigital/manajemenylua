@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ylua-pwa-v188';
+const CACHE_NAME = 'ylua-pwa-v189';
 const CURRENT_CACHES = [CACHE_NAME];
 
 const PRECACHE_ASSETS = [
@@ -134,4 +134,57 @@ self.addEventListener('message', (event) => {
     caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k))));
     self.skipWaiting();
   }
+});
+
+// Web Push Notification Handler
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'Pengingat Agenda YLUA',
+    body: 'Ada jadwal agenda yang akan segera dimulai.',
+    url: '/agenda',
+    tag: 'ylua-agenda',
+    icon: '/images/icons/icon-192x192.png',
+    badge: '/images/icons/icon-192x192.png',
+  };
+
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      payload = { ...payload, ...parsed };
+    } catch {
+      const text = event.data.text();
+      if (text) {
+        payload.body = text;
+      }
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: payload.icon,
+      badge: payload.badge,
+      tag: payload.tag,
+      renotify: true,
+      data: { url: payload.url || '/agenda' },
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = event.notification?.data?.url || '/agenda';
+
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+      for (const client of windowClients) {
+        if ('focus' in client && client.url.includes(targetUrl)) {
+          return client.focus();
+        }
+      }
+      if (clients.openWindow) {
+        return clients.openWindow(targetUrl);
+      }
+    })
+  );
 });

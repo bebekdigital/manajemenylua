@@ -154,6 +154,10 @@ class AgendaController extends Controller
         $timeStart = $isFullDay ? null : ($validated['time_start'] ?? null);
         $timeEnd = $isFullDay ? null : ($validated['time_end'] ?? null);
 
+        $scheduleChanged = $agenda->start_date?->format('Y-m-d') !== $startDate
+            || (string) ($agenda->time_start ?? '') !== (string) ($timeStart ?? '')
+            || (bool) $agenda->is_full_day !== $isFullDay;
+
         $agenda->update([
             'title' => trim($validated['title']),
             'category' => trim((string) ($validated['category'] ?? 'Rapat')) ?: 'Rapat',
@@ -166,6 +170,7 @@ class AgendaController extends Controller
             'location' => trim((string) ($validated['location'] ?? '')) ?: 'Kampus Ulil Albab',
             'organizer' => trim((string) ($validated['organizer'] ?? '')) ?: ($agenda->organizer ?: 'Yayasan Li Ulil Albab'),
             'description' => trim((string) ($validated['description'] ?? '')) ?: '-',
+            'reminded_30m_at' => $scheduleChanged ? null : $agenda->reminded_30m_at,
         ]);
 
         return response()->json([

@@ -23,6 +23,7 @@ class Agenda extends Model
         'attendees',
         'description',
         'created_by',
+        'reminded_30m_at',
     ];
 
     /**
@@ -34,6 +35,7 @@ class Agenda extends Model
             'start_date' => 'date:Y-m-d',
             'end_date' => 'date:Y-m-d',
             'is_full_day' => 'boolean',
+            'reminded_30m_at' => 'datetime',
         ];
     }
 }

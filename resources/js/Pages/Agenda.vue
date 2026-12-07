@@ -2,10 +2,24 @@
 import { ref, computed, watch } from 'vue';
 import { Head, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { useWebPush } from '@/Composables/useWebPush';
 
 defineOptions({
     layout: AppLayout,
 });
+
+const {
+    isSupported: isPushSupported,
+    serverEnabled: isPushServerEnabled,
+    isSubscribed: isPushSubscribed,
+    isBusy: isPushBusy,
+    isTesting: isPushTesting,
+    statusMessage: pushStatusMessage,
+    statusType: pushStatusType,
+    enablePush,
+    disablePush,
+    sendTestNotification,
+} = useWebPush();
 
 const props = defineProps({
     agendas: {
@@ -595,6 +609,62 @@ async function handleSaveAgenda() {
 
         <!-- Filter, Date Navigator & View Switcher Toolbar -->
         <div class="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-2xs space-y-3">
+            <!-- Web Push Notification Bar -->
+            <div
+                v-if="isPushSupported && isPushServerEnabled"
+                class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100"
+            >
+                <div class="flex items-center gap-2 text-[11px] sm:text-xs text-slate-600 min-w-0">
+                    <span class="material-symbols-outlined text-[17px] text-emerald-700 shrink-0">notifications_active</span>
+                    <span class="truncate">Pengingat otomatis <strong>30 menit sebelum agenda</strong> dimulai</span>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button
+                        v-if="!isPushSubscribed"
+                        type="button"
+                        :disabled="isPushBusy"
+                        @click="enablePush"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 disabled:opacity-60 text-yellow-200 text-[11px] font-bold cursor-pointer transition-colors"
+                    >
+                        <span class="material-symbols-outlined text-[15px]">notifications</span>
+                        <span>{{ isPushBusy ? 'Mengaktifkan...' : 'Aktifkan Notif' }}</span>
+                    </button>
+                    <template v-else>
+                        <button
+                            type="button"
+                            :disabled="isPushTesting"
+                            @click="sendTestNotification"
+                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                        >
+                            <span class="material-symbols-outlined text-[14px]">send</span>
+                            <span>{{ isPushTesting ? 'Mengirim...' : 'Tes Notif' }}</span>
+                        </button>
+                        <button
+                            type="button"
+                            :disabled="isPushBusy"
+                            @click="disablePush"
+                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-rose-50 border border-emerald-200 hover:border-rose-200 text-emerald-800 hover:text-rose-700 text-[11px] font-bold cursor-pointer transition-colors"
+                            title="Klik untuk menonaktifkan notifikasi di perangkat ini"
+                        >
+                            <span class="material-symbols-outlined text-[14px]">check_circle</span>
+                            <span>{{ isPushBusy ? '...' : 'Notif Aktif' }}</span>
+                        </button>
+                    </template>
+                </div>
+            </div>
+
+            <div
+                v-if="pushStatusMessage"
+                :class="[
+                    'px-3 py-2 rounded-xl text-[11.5px] font-semibold border',
+                    pushStatusType === 'error'
+                        ? 'bg-rose-50 border-rose-200 text-rose-800'
+                        : 'bg-emerald-50 border-emerald-200 text-emerald-900',
+                ]"
+            >
+                {{ pushStatusMessage }}
+            </div>
+
             <div class="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
                 <!-- Search -->
                 <div class="relative flex-1 min-w-0">

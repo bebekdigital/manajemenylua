@@ -17,6 +17,7 @@ use App\Http\Controllers\PembelajaranController;
 use App\Http\Controllers\PortalController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PsbController;
+use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\RolePermissionController;
 use App\Http\Controllers\RppController;
 use App\Http\Controllers\SchoolClassController;
@@ -121,6 +122,11 @@ Route::middleware('auth')->group(function () {
     Route::post('/agenda', [AgendaController::class, 'store'])->name('agenda.store');
     Route::put('/agenda/{agenda}', [AgendaController::class, 'update'])->name('agenda.update');
     Route::delete('/agenda/{agenda}', [AgendaController::class, 'destroy'])->name('agenda.destroy');
+
+    // Web Push Notifications
+    Route::post('/push-subscriptions', [PushSubscriptionController::class, 'store'])->name('push-subscriptions.store');
+    Route::delete('/push-subscriptions', [PushSubscriptionController::class, 'destroy'])->name('push-subscriptions.destroy');
+    Route::post('/push-subscriptions/test', [PushSubscriptionController::class, 'sendTest'])->name('push-subscriptions.test');
 
     Route::get('/info', function () {
         return Inertia::render('Info');
