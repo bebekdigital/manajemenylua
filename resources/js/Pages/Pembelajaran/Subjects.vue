@@ -140,6 +140,7 @@ const showReferencePanel = ref(false);
 const confirmDeleteId = ref(null);
 const isBulkSaving = ref(false);
 const isSeedingSmp = ref(false);
+const isSavingMinutes = ref(false);
 const savingRowId = ref(null);
 const deletingRowId = ref(null);
 
@@ -151,6 +152,24 @@ const activeUnitConfig = computed(() => {
         default_minutes: 40,
         count: 0,
     };
+});
+
+const savedUnitMinutes = computed(() => {
+    const unitRows = (props.subjects || []).filter((s) => s.unit === selectedUnit.value);
+    if (unitRows.length > 0) {
+        return Number(unitRows[0].minutes_per_jp ?? activeUnitConfig.value?.default_minutes ?? 40);
+    }
+    return Number(activeUnitConfig.value?.default_minutes ?? 40);
+});
+
+const uniformMinutesPerJp = ref(savedUnitMinutes.value);
+
+const isUniformMinutesDirty = computed(() => {
+    const val = Number(uniformMinutesPerJp.value);
+    if (!Number.isFinite(val) || val < 15 || val > 120) return false;
+    const unitRows = (props.subjects || []).filter((s) => s.unit === selectedUnit.value);
+    if (unitRows.length === 0) return false;
+    return unitRows.some((s) => Number(s.minutes_per_jp) !== val);
 });
 
 // Editable copy synced from props.subjects
@@ -249,35 +268,71 @@ const addForm = useForm({
     name: '',
     category: 'Wajib',
     jp_per_week: 2,
-    minutes_per_jp: activeUnitConfig.value?.default_minutes || 40,
+    minutes_per_jp: savedUnitMinutes.value || 40,
     is_active: true,
 });
 
 watch(
-    selectedUnit,
-    (unitName) => {
+    [selectedUnit, () => props.subjects],
+    ([unitName]) => {
         addForm.unit = unitName;
-        const cfg = props.unitTabs.find((u) => u.name === unitName);
-        if (cfg?.default_minutes) {
-            addForm.minutes_per_jp = cfg.default_minutes;
-        }
+        uniformMinutesPerJp.value = savedUnitMinutes.value;
+        addForm.minutes_per_jp = savedUnitMinutes.value;
         addForm.clearErrors();
     },
-    { immediate: true }
+    { immediate: true, deep: true }
 );
+
+watch(uniformMinutesPerJp, (val) => {
+    const parsed = Number(val);
+    if (Number.isFinite(parsed) && parsed >= 15 && parsed <= 120) {
+        addForm.minutes_per_jp = parsed;
+    }
+});
 
 function submitAddSubject() {
     addForm.unit = selectedUnit.value;
+    addForm.minutes_per_jp = Number(uniformMinutesPerJp.value) || savedUnitMinutes.value || 40;
     addForm.post('/pembelajaran/mapel', {
         preserveScroll: true,
         onSuccess: () => {
             addForm.reset('name');
             addForm.category = 'Wajib';
             addForm.jp_per_week = 2;
-            addForm.minutes_per_jp = activeUnitConfig.value?.default_minutes || 40;
+            addForm.minutes_per_jp = Number(uniformMinutesPerJp.value) || savedUnitMinutes.value || 40;
             addForm.is_active = true;
         },
     });
+}
+
+function saveUniformMinutesForUnit() {
+    const minutes = Math.max(15, Math.min(120, Number(uniformMinutesPerJp.value) || 40));
+    uniformMinutesPerJp.value = minutes;
+
+    if (rowsInSelectedUnit.value.length === 0 || isSavingMinutes.value) return;
+    isSavingMinutes.value = true;
+
+    router.put(
+        '/pembelajaran/mapel/bulk',
+        {
+            unit: selectedUnit.value,
+            items: rowsInSelectedUnit.value.map((r) => ({
+                id: r.id,
+                name: String(r.name || '').trim(),
+                category: r.category,
+                jp_per_week: Number(r.jp_per_week) || 1,
+                minutes_per_jp: minutes,
+                order: Number(r.order) || 0,
+                is_active: Boolean(r.is_active),
+            })),
+        },
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                isSavingMinutes.value = false;
+            },
+        }
+    );
 }
 
 // ============================================================
@@ -291,7 +346,7 @@ function saveSingleRow(row) {
             name: String(row.name || '').trim(),
             category: row.category,
             jp_per_week: Number(row.jp_per_week) || 1,
-            minutes_per_jp: Number(row.minutes_per_jp) || 40,
+            minutes_per_jp: Number(uniformMinutesPerJp.value) || Number(row.minutes_per_jp) || 40,
             order: Number(row.order) || 0,
             is_active: Boolean(row.is_active),
         },
@@ -317,7 +372,7 @@ function saveAllModifiedRows() {
                 name: String(r.name || '').trim(),
                 category: r.category,
                 jp_per_week: Number(r.jp_per_week) || 1,
-                minutes_per_jp: Number(r.minutes_per_jp) || 40,
+                minutes_per_jp: Number(uniformMinutesPerJp.value) || Number(r.minutes_per_jp) || 40,
                 order: Number(r.order) || 0,
                 is_active: Boolean(r.is_active),
             })),
@@ -385,7 +440,7 @@ const categoryOptions = ['Wajib', 'Muatan Lokal', 'Khas Unit'];
     <div class="font-display">
         <Head title="Atur Mata Pelajaran & JP" />
 
-        <div class="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-0 pb-10 space-y-5">
+        <div class="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 md:pt-6 pb-10 space-y-5">
             <!-- Floating Toast -->
             <Teleport to="body">
                 <Transition
@@ -453,18 +508,16 @@ const categoryOptions = ['Wajib', 'Muatan Lokal', 'Khas Unit'];
             </div>
 
             <!-- Page Header -->
-            <div class="pt-6 sm:pt-7 md:pt-0 flex flex-wrap items-start justify-between gap-3">
+            <div class="pt-4 sm:pt-5 md:pt-0 flex flex-wrap items-start justify-between gap-3">
                 <div class="min-w-0">
-                    <div class="flex items-center gap-2 mb-1.5">
+                    <div class="flex items-center gap-2 mb-3.5">
                         <Link
                             href="/pembelajaran/perangkat"
-                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-colors"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors"
                         >
                             <span class="material-symbols-outlined text-[15px]">arrow_back</span>
                             <span>Pembelajaran</span>
                         </Link>
-                        <span class="text-slate-300 text-xs">/</span>
-                        <span class="text-[11px] font-bold text-emerald-800 uppercase tracking-wider">Pengaturan Mapel &amp; JP</span>
                     </div>
                     <h1 ref="mainTitleRef" class="text-2xl md:text-[26px] font-extrabold md:font-bold text-slate-900 tracking-tight leading-tight">
                         Atur Mata Pelajaran &amp; Jumlah JP
@@ -568,7 +621,7 @@ const categoryOptions = ['Wajib', 'Muatan Lokal', 'Khas Unit'];
                     <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
                         <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Durasi Standar Unit</p>
                         <div class="mt-1 flex items-baseline gap-1.5">
-                            <span class="text-2xl font-extrabold text-slate-900">{{ activeUnitConfig.default_minutes }}</span>
+                            <span class="text-2xl font-extrabold text-slate-900">{{ uniformMinutesPerJp }}</span>
                             <span class="text-xs font-medium text-slate-500">menit / JP</span>
                         </div>
                     </div>
@@ -584,16 +637,6 @@ const categoryOptions = ['Wajib', 'Muatan Lokal', 'Khas Unit'];
                             <span class="material-symbols-outlined text-[19px] text-yellow-200">add_circle</span>
                             <h2 class="text-xs sm:text-[13px] font-bold uppercase tracking-wider">Tambah Mata Pelajaran Baru • {{ selectedUnit }}</h2>
                         </div>
-                        <button
-                            v-if="activeUnitConfig.is_smp"
-                            type="button"
-                            :disabled="isSeedingSmp"
-                            @click="loadSmpReferenceTemplate"
-                            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-yellow-200 hover:bg-yellow-300 text-emerald-950 font-bold text-[11px] transition-colors cursor-pointer disabled:opacity-60"
-                        >
-                            <span class="material-symbols-outlined text-[15px]">auto_fix_high</span>
-                            <span>{{ isSeedingSmp ? 'Memuat...' : 'Muat Referensi Mapel SMP' }}</span>
-                        </button>
                     </div>
 
                     <div class="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
@@ -636,23 +679,11 @@ const categoryOptions = ['Wajib', 'Muatan Lokal', 'Khas Unit'];
                             <p v-if="addForm.errors.jp_per_week" class="text-[11px] text-rose-600 font-semibold mt-1">{{ addForm.errors.jp_per_week }}</p>
                         </div>
 
-                        <div class="sm:col-span-2 flex items-end gap-2">
-                            <div class="w-20 sm:w-24 shrink-0">
-                                <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                                    Mnt/JP
-                                </label>
-                                <input
-                                    v-model.number="addForm.minutes_per_jp"
-                                    type="number"
-                                    min="15"
-                                    max="120"
-                                    class="w-full px-2.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
-                                />
-                            </div>
+                        <div class="sm:col-span-2 flex items-end">
                             <button
                                 type="submit"
                                 :disabled="addForm.processing"
-                                class="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-yellow-200 font-bold text-xs sm:text-[13px] shadow-xs transition-all cursor-pointer active:scale-95 disabled:opacity-60"
+                                class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-yellow-200 font-bold text-xs sm:text-[13px] shadow-xs transition-all cursor-pointer active:scale-95 disabled:opacity-60"
                             >
                                 <span class="material-symbols-outlined text-[18px]">add</span>
                                 <span>Tambah</span>
@@ -661,8 +692,8 @@ const categoryOptions = ['Wajib', 'Muatan Lokal', 'Khas Unit'];
                     </div>
                 </form>
 
-                <!-- Toolbar Search & Info Referensi -->
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <!-- Toolbar Search, Referensi Durasi/JP & Info Referensi -->
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
                     <div class="relative flex-1 max-w-md">
                         <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-[19px] pointer-events-none">search</span>
                         <input
@@ -674,6 +705,30 @@ const categoryOptions = ['Wajib', 'Muatan Lokal', 'Khas Unit'];
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2">
+                        <!-- Referensi Durasi / JP Seragam per Unit -->
+                        <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-slate-300 bg-white text-xs shadow-2xs">
+                            <span class="material-symbols-outlined text-[16px] text-emerald-700">schedule</span>
+                            <span class="font-bold text-slate-600">Durasi/JP:</span>
+                            <input
+                                v-model.number="uniformMinutesPerJp"
+                                type="number"
+                                min="15"
+                                max="120"
+                                class="w-12 text-center py-0.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-extrabold text-emerald-950 focus:outline-none focus:border-emerald-600 focus:bg-white"
+                                aria-label="Durasi menit per JP"
+                            />
+                            <span class="text-slate-500 font-semibold">mnt</span>
+                            <button
+                                v-if="isUniformMinutesDirty"
+                                type="button"
+                                :disabled="isSavingMinutes"
+                                @click="saveUniformMinutesForUnit"
+                                class="ml-1 px-2.5 py-0.5 rounded-full bg-emerald-900 hover:bg-emerald-800 text-yellow-200 text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                            >
+                                {{ isSavingMinutes ? '...' : 'Terapkan' }}
+                            </button>
+                        </div>
+
                         <button
                             type="button"
                             @click="showReferencePanel = !showReferencePanel"
@@ -737,7 +792,7 @@ const categoryOptions = ['Wajib', 'Muatan Lokal', 'Khas Unit'];
                         @click="loadSmpReferenceTemplate"
                         class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-yellow-200 font-bold text-xs cursor-pointer"
                     >
-                        <span class="material-symbols-outlined text-[18px]">auto_fix_high</span>
+                        <span class="material-symbols-outlined text-[18px]">playlist_add</span>
                         <span>Muat Template Mapel SMP (Permendikbudristek 12/2024)</span>
                     </button>
                 </div>
@@ -754,7 +809,6 @@ const categoryOptions = ['Wajib', 'Muatan Lokal', 'Khas Unit'];
                                         <th class="py-3 px-3 min-w-[240px]">Nama Mata Pelajaran</th>
                                         <th class="py-3 px-3 w-40">Kategori</th>
                                         <th class="py-3 px-3 w-40 text-center">Jumlah JP / Mg</th>
-                                        <th class="py-3 px-3 w-32 text-center">Durasi / JP</th>
                                         <th class="py-3 px-3 w-28 text-center">Status</th>
                                         <th class="py-3 pl-3 pr-4 w-44 text-right">Aksi</th>
                                     </tr>
@@ -816,20 +870,8 @@ const categoryOptions = ['Wajib', 'Muatan Lokal', 'Khas Unit'];
                                                 </button>
                                             </div>
                                             <p class="text-[10px] text-center text-slate-400 mt-0.5">
-                                                {{ (Number(row.jp_per_week) || 0) * (Number(row.minutes_per_jp) || 0) }} menit/mg
+                                                {{ (Number(row.jp_per_week) || 0) * (Number(uniformMinutesPerJp) || Number(row.minutes_per_jp) || 0) }} menit/mg
                                             </p>
-                                        </td>
-                                        <td class="py-2.5 px-3 text-center">
-                                            <div class="inline-flex items-center gap-1">
-                                                <input
-                                                    v-model.number="row.minutes_per_jp"
-                                                    type="number"
-                                                    min="15"
-                                                    max="120"
-                                                    class="w-14 text-center py-1 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-600"
-                                                />
-                                                <span class="text-[11px] text-slate-500 font-medium">mnt</span>
-                                            </div>
                                         </td>
                                         <td class="py-2.5 px-3 text-center">
                                             <button
@@ -939,8 +981,8 @@ const categoryOptions = ['Wajib', 'Muatan Lokal', 'Khas Unit'];
                                 />
                             </div>
 
-                            <div class="grid grid-cols-3 gap-2">
-                                <div class="col-span-3 sm:col-span-1">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <div>
                                     <label class="block text-[10.5px] font-bold uppercase tracking-wider text-slate-500 mb-1">Kategori</label>
                                     <select
                                         v-model="row.category"
@@ -951,8 +993,10 @@ const categoryOptions = ['Wajib', 'Muatan Lokal', 'Khas Unit'];
                                     </select>
                                 </div>
 
-                                <div class="col-span-2">
-                                    <label class="block text-[10.5px] font-bold uppercase tracking-wider text-slate-500 mb-1">JP / Minggu</label>
+                                <div>
+                                    <label class="block text-[10.5px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                                        JP / Minggu ({{ (Number(row.jp_per_week) || 0) * (Number(uniformMinutesPerJp) || Number(row.minutes_per_jp) || 0) }} mnt)
+                                    </label>
                                     <div class="flex items-center gap-1">
                                         <button
                                             type="button"
@@ -976,17 +1020,6 @@ const categoryOptions = ['Wajib', 'Muatan Lokal', 'Khas Unit'];
                                             +
                                         </button>
                                     </div>
-                                </div>
-
-                                <div>
-                                    <label class="block text-[10.5px] font-bold uppercase tracking-wider text-slate-500 mb-1">Mnt/JP</label>
-                                    <input
-                                        v-model.number="row.minutes_per_jp"
-                                        type="number"
-                                        min="15"
-                                        max="120"
-                                        class="w-full text-center py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-800"
-                                    />
                                 </div>
                             </div>
 
