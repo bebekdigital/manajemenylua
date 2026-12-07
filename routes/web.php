@@ -4,6 +4,7 @@ use App\Http\Controllers\AcademicYearClassController;
 use App\Http\Controllers\AcademicYearController;
 use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\AdministrationController;
+use App\Http\Controllers\AgendaController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\DepartmentPositionController;
@@ -116,9 +117,10 @@ Route::middleware('auth')->group(function () {
     })->name('dashboard');
 
     // Menu Topbar Utama (Agenda, Info, Persetujuan)
-    Route::get('/agenda', function () {
-        return Inertia::render('Agenda');
-    })->name('agenda');
+    Route::get('/agenda', [AgendaController::class, 'index'])->name('agenda');
+    Route::post('/agenda', [AgendaController::class, 'store'])->name('agenda.store');
+    Route::put('/agenda/{agenda}', [AgendaController::class, 'update'])->name('agenda.update');
+    Route::delete('/agenda/{agenda}', [AgendaController::class, 'destroy'])->name('agenda.destroy');
 
     Route::get('/info', function () {
         return Inertia::render('Info');

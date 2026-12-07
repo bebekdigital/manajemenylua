@@ -1,10 +1,17 @@
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { Head, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 
 defineOptions({
     layout: AppLayout,
+});
+
+const props = defineProps({
+    agendas: {
+        type: Array,
+        default: () => [],
+    },
 });
 
 const searchQuery = ref('');
@@ -77,85 +84,30 @@ function switchViewMode(mode) {
     }
 }
 
-// Mock initial agendas data
-const agendas = ref([
-    {
-        id: 1,
-        title: 'Rapat Koordinasi Awal Bulan November',
-        category: 'Rapat',
-        date: '2026-11-10',
-        day: '10',
-        month: 'Nov',
-        year: '2026',
-        time: '08:00 - 10:00 WIB',
-        location: 'Ruang Rapat Utama & Virtual Zoom',
-        organizer: 'Yayasan Li Ulil Albab',
-        attendees: 'Seluruh Pimpinan Unit, Kepala Sekolah, dan Koordinator Bidang',
-        description: 'Pembahasan evaluasi program kerja bulan Oktober dan sinkronisasi target kalender kegiatan November 2026.',
-        badgeClass: 'bg-blue-50 text-blue-800 border-blue-200',
-    },
-    {
-        id: 2,
-        title: 'Pelaksanaan Ujian Tengah Semester (UTS) Gasal',
-        category: 'Akademik',
-        date: '2026-11-15',
-        day: '15',
-        month: 'Nov',
-        year: '2026',
-        time: '07:30 - Selesai WIB',
-        location: 'Seluruh Ruang Kelas SDIT & SMPIT',
-        organizer: 'Bidang Kurikulum & Akademik',
-        attendees: 'Seluruh Santri & Dewan Guru Pengawas',
-        description: 'Penilaian Tengah Semester Gasal Tahun Ajaran 2026/2027 berlangsung serentak di unit pendidikan.',
-        badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-    },
-    {
-        id: 3,
-        title: 'Batas Akhir Input Nilai Rapor UTS ke Sistem',
-        category: 'Deadline',
-        date: '2026-11-25',
-        day: '25',
-        month: 'Nov',
-        year: '2026',
-        time: '23:59 WIB',
-        location: 'Portal Manajemen Ulil Albab',
-        organizer: 'Tim Data & Sistem Informasi',
-        attendees: 'Semua Guru Mata Pelajaran',
-        description: 'Batas akhir penginputan nilai capaian santri untuk diterbitkan dalam e-Rapor dan dibagikan kepada wali santri.',
-        badgeClass: 'bg-orange-50 text-orange-800 border-orange-200',
-    },
-    {
-        id: 4,
-        title: 'Kajian Bulanan & Parenting Akbar Wali Santri',
-        category: 'Kegiatan Yayasan',
-        date: '2026-12-05',
-        day: '05',
-        month: 'Des',
-        year: '2026',
-        time: '08:30 - 11:30 WIB',
-        location: 'Masjid Jami\' PPTQ Ulil Albab',
-        organizer: 'Bidang Dakwah & Sosial Yayasan',
-        attendees: 'Wali Santri TKIT, SDIT, SMPIT & PPTQ',
-        description: 'Silaturahmi berkala dan pembekalan sinergi pengasuhan santri di rumah dan pondok pesantren.',
-        badgeClass: 'bg-purple-50 text-purple-800 border-purple-200',
-    },
-    {
-        id: 5,
-        title: 'Libur Akhir Semester Gasal & Cuti Bersama',
-        category: 'Libur & Cuti',
-        date: '2026-12-21',
-        end_date: '2027-01-02',
-        day: '21',
-        month: 'Des',
-        year: '2026',
-        time: '1 Hari Penuh',
-        location: 'Seluruh Lingkungan Ulil Albab',
-        organizer: 'Sekretariat Yayasan',
-        attendees: 'Seluruh Pegawai & Santri',
-        description: 'Libur semester gasal bagi santri dan jadwal piket kepegawaian yayasan.',
-        badgeClass: 'bg-rose-50 text-rose-800 border-rose-200',
-    },
-]);
+const agendas = ref([...(props.agendas || [])]);
+
+watch(
+    () => props.agendas,
+    (val) => {
+        agendas.value = [...(val || [])];
+    }
+);
+
+function getRequestHeaders() {
+    const headers = {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+    };
+    const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+    if (match?.[1]) {
+        headers['X-XSRF-TOKEN'] = decodeURIComponent(match[1]);
+    }
+    return headers;
+}
+
+const isSaving = ref(false);
+const isDeleting = ref(false);
 
 const categories = ['Rapat', 'Akademik', 'Deadline', 'Kegiatan Yayasan', 'Libur & Cuti'];
 
@@ -422,10 +374,22 @@ function confirmDeleteAgenda(item) {
     deletingAgenda.value = item;
 }
 
-function executeDeleteAgenda() {
-    if (!deletingAgenda.value) return;
-    agendas.value = agendas.value.filter((a) => a.id !== deletingAgenda.value.id);
-    deletingAgenda.value = null;
+async function executeDeleteAgenda() {
+    if (!deletingAgenda.value || isDeleting.value) return;
+    isDeleting.value = true;
+    try {
+        const res = await fetch(`/agenda/${deletingAgenda.value.id}`, {
+            method: 'DELETE',
+            credentials: 'same-origin',
+            headers: getRequestHeaders(),
+        });
+        if (res.ok) {
+            agendas.value = agendas.value.filter((a) => a.id !== deletingAgenda.value.id);
+            deletingAgenda.value = null;
+        }
+    } finally {
+        isDeleting.value = false;
+    }
 }
 
 function addAgendaDraftRow() {
@@ -449,7 +413,8 @@ function formatDraftTimeLabel(row) {
     return '1 Hari Penuh';
 }
 
-function handleSaveAgenda() {
+async function handleSaveAgenda() {
+    if (isSaving.value) return;
     modalError.value = '';
     const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -491,48 +456,83 @@ function handleSaveAgenda() {
         }
     }
 
-    const createdItems = newAgendaRows.value.map((row, idx) => {
-        const d = new Date(row.date);
-        const endDate = row.end_date && row.end_date !== row.date ? row.end_date : row.date;
-        return {
-            id: editingAgendaId.value ?? Date.now() + idx,
-            title: row.title.trim(),
-            category: row.category,
-            date: row.date,
-            end_date: endDate,
-            day: String(d.getDate()).padStart(2, '0'),
-            month: MONTH_NAMES_SHORT[d.getMonth()],
-            year: String(d.getFullYear()),
-            time: formatDraftTimeLabel(row),
-            location: row.location.trim() || 'Kampus Ulil Albab',
-            organizer: 'Yayasan Li Ulil Albab',
-            attendees: 'Pihak Terkait',
-            description: row.description.trim() || '-',
-            badgeClass: CATEGORY_BADGE_MAP[row.category] || 'bg-emerald-50 text-emerald-800 border-emerald-200',
-        };
-    });
+    isSaving.value = true;
+    try {
+        if (editingAgendaId.value !== null) {
+            const row = newAgendaRows.value[0];
+            const res = await fetch(`/agenda/${editingAgendaId.value}`, {
+                method: 'PUT',
+                credentials: 'same-origin',
+                headers: getRequestHeaders(),
+                body: JSON.stringify({
+                    title: row.title.trim(),
+                    category: row.category,
+                    date: row.date,
+                    end_date: row.end_date || row.date,
+                    is_full_day: Boolean(row.is_full_day),
+                    time_start: row.is_full_day ? null : (row.time_start || null),
+                    time_end: row.is_full_day ? null : (row.time_end || null),
+                    location: row.location.trim(),
+                    description: row.description.trim(),
+                }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data?.agenda) {
+                modalError.value = data?.message || 'Gagal menyimpan perubahan agenda.';
+                return;
+            }
+            const targetIdx = agendas.value.findIndex((a) => a.id === editingAgendaId.value);
+            if (targetIdx !== -1) {
+                agendas.value[targetIdx] = data.agenda;
+            }
+            const d = new Date(data.agenda.date);
+            activeYear.value = d.getFullYear();
+            activeMonth.value = d.getMonth();
+            showAllDates.value = false;
+            selectedCalendarDate.value = data.agenda.date;
+        } else {
+            const payloadItems = newAgendaRows.value.map((row) => ({
+                title: row.title.trim(),
+                category: row.category,
+                date: row.date,
+                end_date: row.end_date || row.date,
+                is_full_day: Boolean(row.is_full_day),
+                time_start: row.is_full_day ? null : (row.time_start || null),
+                time_end: row.is_full_day ? null : (row.time_end || null),
+                location: row.location.trim(),
+                description: row.description.trim(),
+            }));
 
-    if (editingAgendaId.value !== null) {
-        const targetIdx = agendas.value.findIndex((a) => a.id === editingAgendaId.value);
-        if (targetIdx !== -1) {
-            agendas.value[targetIdx] = {
-                ...agendas.value[targetIdx],
-                ...createdItems[0],
-            };
+            const res = await fetch('/agenda', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: getRequestHeaders(),
+                body: JSON.stringify({ items: payloadItems }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !Array.isArray(data?.agendas)) {
+                modalError.value = data?.message || 'Gagal menyimpan agenda baru.';
+                return;
+            }
+            agendas.value.unshift(...data.agendas);
+
+            if (data.agendas.length > 0) {
+                const firstDate = new Date(data.agendas[0].date);
+                activeYear.value = firstDate.getFullYear();
+                activeMonth.value = firstDate.getMonth();
+                showAllDates.value = false;
+                selectedCalendarDate.value = data.agendas.length === 1 ? data.agendas[0].date : '';
+            }
         }
-    } else {
-        agendas.value.unshift(...createdItems);
+
+        editingAgendaId.value = null;
+        showAddModal.value = false;
+        newAgendaRows.value = [createBlankAgendaRow()];
+    } catch {
+        modalError.value = 'Koneksi terputus saat menyimpan agenda. Silakan coba lagi.';
+    } finally {
+        isSaving.value = false;
     }
-
-    const firstDate = new Date(createdItems[0].date);
-    activeYear.value = firstDate.getFullYear();
-    activeMonth.value = firstDate.getMonth();
-    showAllDates.value = false;
-    selectedCalendarDate.value = createdItems.length === 1 ? createdItems[0].date : '';
-
-    editingAgendaId.value = null;
-    showAddModal.value = false;
-    newAgendaRows.value = [createBlankAgendaRow()];
 }
 </script>
 
@@ -1254,10 +1254,14 @@ function handleSaveAgenda() {
                             </button>
                             <button
                                 type="button"
+                                :disabled="isSaving"
                                 @click="handleSaveAgenda"
-                                class="px-4 py-2 rounded-xl text-xs font-bold text-yellow-200 bg-emerald-900 hover:bg-emerald-800 transition-colors shadow-2xs cursor-pointer"
+                                class="px-4 py-2 rounded-xl text-xs font-bold text-yellow-200 bg-emerald-900 hover:bg-emerald-800 disabled:opacity-60 transition-colors shadow-2xs cursor-pointer"
                             >
-                                {{ editingAgendaId !== null ? 'Simpan Perubahan' : (newAgendaRows.length > 1 ? `Simpan ${newAgendaRows.length} Agenda` : 'Simpan Agenda') }}
+                                <template v-if="isSaving">Menyimpan...</template>
+                                <template v-else>
+                                    {{ editingAgendaId !== null ? 'Simpan Perubahan' : (newAgendaRows.length > 1 ? `Simpan ${newAgendaRows.length} Agenda` : 'Simpan Agenda') }}
+                                </template>
                             </button>
                         </div>
                     </div>
