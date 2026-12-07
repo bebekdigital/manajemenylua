@@ -269,13 +269,99 @@ const modalError = ref('');
 const editingAgendaId = ref(null);
 const deletingAgenda = ref(null);
 
+function isoToIdDate(iso) {
+    const m = String(iso || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return '';
+    return `${m[3]}/${m[2]}/${m[1]}`;
+}
+
+function idDateToIso(str) {
+    const m = String(str || '').trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    if (!m) return '';
+    const dd = Number(m[1]);
+    const mm = Number(m[2]);
+    const yyyy = Number(m[3]);
+    const dt = new Date(yyyy, mm - 1, dd);
+    if (dt.getFullYear() !== yyyy || dt.getMonth() !== mm - 1 || dt.getDate() !== dd) {
+        return '';
+    }
+    return `${m[3]}-${m[2]}-${m[1]}`;
+}
+
+function formatAutoDateTyping(val) {
+    const digits = String(val || '').replace(/\D/g, '').slice(0, 8);
+    if (digits.length <= 2) return digits;
+    if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+    return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+}
+
+function onDateTextInput(row, field, rawVal) {
+    const formatted = rawVal.includes('/') ? rawVal.slice(0, 10) : formatAutoDateTyping(rawVal);
+    row[`${field}_display`] = formatted;
+    if (formatted.trim() === '') {
+        row[field] = '';
+        return;
+    }
+    const iso = idDateToIso(formatted);
+    if (iso) {
+        row[field] = iso;
+    }
+}
+
+function onNativeDatePicked(row, field, isoVal) {
+    row[field] = isoVal || '';
+    row[`${field}_display`] = isoToIdDate(isoVal);
+}
+
+function triggerDatePicker(event) {
+    const input = event.currentTarget?.parentElement?.querySelector('input[type="date"]');
+    if (!input) return;
+    if (typeof input.showPicker === 'function') {
+        input.showPicker();
+    } else {
+        input.click();
+    }
+}
+
+function normalizeWibTime(row, field) {
+    const raw = String(row[field] || '').trim();
+    if (!raw) return;
+    const digits = raw.replace(/\D/g, '');
+    if (digits.length === 4) {
+        const hh = digits.slice(0, 2);
+        const mm = digits.slice(2, 4);
+        if (Number(hh) <= 23 && Number(mm) <= 59) {
+            row[field] = `${hh}:${mm}`;
+            return;
+        }
+    }
+    const colon = raw.match(/^(\d{1,2})[:.](\d{1,2})$/);
+    if (colon) {
+        const hh = String(colon[1]).padStart(2, '0');
+        const mm = String(colon[2]).padStart(2, '0');
+        if (Number(hh) <= 23 && Number(mm) <= 59) {
+            row[field] = `${hh}:${mm}`;
+        }
+    }
+}
+
+const WIB_TIME_OPTIONS = [
+    '06:00', '06:30', '07:00', '07:30', '08:00', '08:30', '09:00', '09:30',
+    '10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '13:00', '13:30',
+    '14:00', '14:30', '15:00', '15:30', '16:00', '16:30', '17:00', '18:00',
+    '19:00', '20:00', '21:00', '23:59',
+];
+
 function createBlankAgendaRow(dateStr = '') {
+    const initDate = dateStr || `${activeYearMonthKey.value}-01`;
     return {
         _key: `draft-${agendaRowUid++}`,
         title: '',
         category: 'Rapat',
-        date: dateStr || `${activeYearMonthKey.value}-01`,
+        date: initDate,
+        date_display: isoToIdDate(initDate),
         end_date: '',
+        end_date_display: '',
         is_full_day: false,
         time_start: '',
         time_end: '',
@@ -314,12 +400,15 @@ function openEditAgendaModal(item) {
     editingAgendaId.value = item.id;
     modalError.value = '';
     const parsedTime = parseTimeRangeFromLabel(item.time);
+    const endDate = item.end_date && item.end_date !== item.date ? item.end_date : '';
     newAgendaRows.value = [{
         _key: `edit-${item.id}`,
         title: item.title || '',
         category: item.category || 'Rapat',
         date: item.date || '',
-        end_date: item.end_date && item.end_date !== item.date ? item.end_date : '',
+        date_display: isoToIdDate(item.date || ''),
+        end_date: endDate,
+        end_date_display: isoToIdDate(endDate),
         is_full_day: parsedTime.is_full_day,
         time_start: parsedTime.time_start,
         time_end: parsedTime.time_end,
@@ -362,19 +451,43 @@ function formatDraftTimeLabel(row) {
 
 function handleSaveAgenda() {
     modalError.value = '';
+    const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+
     for (let i = 0; i < newAgendaRows.value.length; i++) {
         const row = newAgendaRows.value[i];
-        if (!String(row.title || '').trim() || !String(row.date || '').trim()) {
-            modalError.value = `Agenda #${i + 1} wajib diisi Judul Agenda dan Tanggal Mulai.`;
+        const startIso = row.date_display ? idDateToIso(row.date_display) : row.date;
+        const endIso = row.end_date_display ? idDateToIso(row.end_date_display) : '';
+
+        if (!String(row.title || '').trim() || !startIso) {
+            modalError.value = `Agenda #${i + 1} wajib diisi Judul Agenda dan Tanggal Mulai (format DD/MM/YYYY).`;
             return;
         }
+        if (row.end_date_display && !endIso) {
+            modalError.value = `Tanggal Selesai Agenda #${i + 1} harus berformat DD/MM/YYYY.`;
+            return;
+        }
+        row.date = startIso;
+        row.end_date = endIso;
+
         if (row.end_date && row.end_date < row.date) {
             modalError.value = `Tanggal Selesai Agenda #${i + 1} tidak boleh lebih awal dari Tanggal Mulai.`;
             return;
         }
-        if (!row.is_full_day && row.time_start && row.time_end && row.time_end < row.time_start) {
-            modalError.value = `Jam Selesai Agenda #${i + 1} tidak boleh lebih awal dari Jam Mulai.`;
-            return;
+        if (!row.is_full_day) {
+            normalizeWibTime(row, 'time_start');
+            normalizeWibTime(row, 'time_end');
+            if (row.time_start && !timePattern.test(row.time_start)) {
+                modalError.value = `Jam Mulai Agenda #${i + 1} harus berformat 24 jam (contoh 07:00).`;
+                return;
+            }
+            if (row.time_end && !timePattern.test(row.time_end)) {
+                modalError.value = `Jam Selesai Agenda #${i + 1} harus berformat 24 jam (contoh 12:00).`;
+                return;
+            }
+            if (row.time_start && row.time_end && row.time_end < row.time_start) {
+                modalError.value = `Jam Selesai Agenda #${i + 1} tidak boleh lebih awal dari Jam Mulai.`;
+                return;
+            }
         }
     }
 
@@ -745,7 +858,7 @@ function handleSaveAgenda() {
                 <div class="flex items-center justify-between gap-2 px-1">
                     <h2 class="text-xs sm:text-sm font-extrabold text-slate-800">
                         <template v-if="selectedCalendarDate">
-                            Agenda Tanggal {{ selectedCalendarDate }}
+                            Agenda Tanggal {{ isoToIdDate(selectedCalendarDate) }}
                         </template>
                         <template v-else>
                             Daftar Agenda Bulan {{ activeMonthLabel }} ({{ calendarSelectedDayAgendas.length }})
@@ -806,7 +919,7 @@ function handleSaveAgenda() {
                     </div>
                 </div>
                 <div v-else class="bg-white rounded-2xl border border-slate-200 p-6 text-center text-xs text-slate-500">
-                    Tidak ada agenda pada {{ selectedCalendarDate ? `tanggal ${selectedCalendarDate}` : `bulan ${activeMonthLabel}` }}.
+                    Tidak ada agenda pada {{ selectedCalendarDate ? `tanggal ${isoToIdDate(selectedCalendarDate)}` : `bulan ${activeMonthLabel}` }}.
                 </div>
             </div>
         </div>
@@ -990,26 +1103,68 @@ function handleSaveAgenda() {
                                 </div>
                                 <div>
                                     <label class="block text-[11px] font-semibold text-slate-700 mb-1">Tanggal Mulai <span class="text-rose-500">*</span></label>
-                                    <input
-                                        v-model="row.date"
-                                        type="date"
-                                        class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                                    />
+                                    <div class="relative flex items-center">
+                                        <input
+                                            :value="row.date_display"
+                                            @input="onDateTextInput(row, 'date', $event.target.value)"
+                                            type="text"
+                                            maxlength="10"
+                                            inputmode="numeric"
+                                            placeholder="DD/MM/YYYY"
+                                            class="w-full pl-3 pr-9 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                        />
+                                        <button
+                                            type="button"
+                                            @click="triggerDatePicker($event)"
+                                            class="absolute right-2.5 text-slate-400 hover:text-emerald-700 flex items-center cursor-pointer"
+                                            title="Pilih Tanggal Mulai"
+                                        >
+                                            <span class="material-symbols-outlined text-[17px]">calendar_today</span>
+                                        </button>
+                                        <input
+                                            :value="row.date"
+                                            @change="onNativeDatePicked(row, 'date', $event.target.value)"
+                                            type="date"
+                                            class="sr-only"
+                                            tabindex="-1"
+                                        />
+                                    </div>
                                 </div>
                                 <div>
                                     <label class="block text-[11px] font-semibold text-slate-700 mb-1">Tanggal Selesai <span class="text-slate-400 font-normal">(opsional)</span></label>
-                                    <input
-                                        v-model="row.end_date"
-                                        :min="row.date"
-                                        type="date"
-                                        class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                                    />
+                                    <div class="relative flex items-center">
+                                        <input
+                                            :value="row.end_date_display"
+                                            @input="onDateTextInput(row, 'end_date', $event.target.value)"
+                                            type="text"
+                                            maxlength="10"
+                                            inputmode="numeric"
+                                            placeholder="DD/MM/YYYY"
+                                            class="w-full pl-3 pr-9 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                        />
+                                        <button
+                                            type="button"
+                                            @click="triggerDatePicker($event)"
+                                            class="absolute right-2.5 text-slate-400 hover:text-emerald-700 flex items-center cursor-pointer"
+                                            title="Pilih Tanggal Selesai"
+                                        >
+                                            <span class="material-symbols-outlined text-[17px]">calendar_today</span>
+                                        </button>
+                                        <input
+                                            :value="row.end_date"
+                                            :min="row.date"
+                                            @change="onNativeDatePicked(row, 'end_date', $event.target.value)"
+                                            type="date"
+                                            class="sr-only"
+                                            tabindex="-1"
+                                        />
+                                    </div>
                                 </div>
                             </div>
 
                             <div class="space-y-2">
                                 <div class="flex items-center justify-between gap-2">
-                                    <label class="block text-[11px] font-semibold text-slate-700">Waktu Kegiatan</label>
+                                    <label class="block text-[11px] font-semibold text-slate-700">Waktu Kegiatan (Format 24 Jam WIB)</label>
                                     <label class="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-800 cursor-pointer select-none">
                                         <input
                                             v-model="row.is_full_day"
@@ -1020,22 +1175,31 @@ function handleSaveAgenda() {
                                     </label>
                                 </div>
                                 <div v-if="!row.is_full_day" class="grid grid-cols-2 gap-2.5">
-                                    <div>
+                                    <div class="relative flex items-center">
                                         <input
                                             v-model="row.time_start"
-                                            type="time"
-                                            aria-label="Jam Mulai"
-                                            class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                            @blur="normalizeWibTime(row, 'time_start')"
+                                            type="text"
+                                            maxlength="5"
+                                            list="agenda-wib-times"
+                                            aria-label="Jam Mulai (WIB)"
+                                            placeholder="07:00"
+                                            class="w-full pl-3 pr-11 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
                                         />
+                                        <span class="absolute right-3 text-[10.5px] font-bold text-emerald-800 pointer-events-none">WIB</span>
                                     </div>
-                                    <div>
+                                    <div class="relative flex items-center">
                                         <input
                                             v-model="row.time_end"
-                                            :min="row.time_start"
-                                            type="time"
-                                            aria-label="Jam Selesai"
-                                            class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                            @blur="normalizeWibTime(row, 'time_end')"
+                                            type="text"
+                                            maxlength="5"
+                                            list="agenda-wib-times"
+                                            aria-label="Jam Selesai (WIB)"
+                                            placeholder="12:00"
+                                            class="w-full pl-3 pr-11 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
                                         />
+                                        <span class="absolute right-3 text-[10.5px] font-bold text-emerald-800 pointer-events-none">WIB</span>
                                     </div>
                                 </div>
                                 <div v-else class="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-900">
@@ -1146,6 +1310,9 @@ function handleSaveAgenda() {
                 </div>
             </div>
         </Transition>
+        <datalist id="agenda-wib-times">
+            <option v-for="t in WIB_TIME_OPTIONS" :key="t" :value="t" />
+        </datalist>
     </div>
 </template>
 
