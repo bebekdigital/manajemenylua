@@ -434,6 +434,24 @@ function getCategoryBadgeClass(cat) {
 }
 
 const categoryOptions = ['Wajib', 'Muatan Lokal', 'Khas Unit'];
+
+const vAutoResize = {
+    mounted(el) {
+        el.style.height = 'auto';
+        el.style.height = `${el.scrollHeight}px`;
+    },
+    updated(el) {
+        el.style.height = 'auto';
+        el.style.height = `${el.scrollHeight}px`;
+    },
+};
+
+function handleTextareaResize(event) {
+    const el = event?.target;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+}
 </script>
 
 <template>
@@ -809,12 +827,12 @@ const categoryOptions = ['Wajib', 'Muatan Lokal', 'Khas Unit'];
                             <table class="w-full text-left border-collapse">
                                 <thead>
                                     <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-                                        <th class="py-3 pl-4 pr-2 w-14 text-center">No</th>
-                                        <th class="py-3 px-3 min-w-[240px]">Nama Mata Pelajaran</th>
-                                        <th class="py-3 px-3 w-40">Kategori</th>
-                                        <th class="py-3 px-3 w-40 text-center">Jumlah JP / Mg</th>
-                                        <th class="py-3 px-3 w-28 text-center">Status</th>
-                                        <th class="py-3 pl-3 pr-4 w-44 text-right">Aksi</th>
+                                        <th class="py-3 pl-4 pr-2 w-12 text-center">No</th>
+                                        <th class="py-3 px-3 min-w-[280px]">Nama Mata Pelajaran</th>
+                                        <th class="py-3 px-2.5 w-36">Kategori</th>
+                                        <th class="py-3 px-2.5 w-36 text-center">Jumlah JP / Mg</th>
+                                        <th class="py-3 px-2.5 w-24 text-center">Status</th>
+                                        <th class="py-3 pl-2.5 pr-4 w-36 text-right">Aksi</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-100 text-xs">
@@ -830,13 +848,16 @@ const categoryOptions = ['Wajib', 'Muatan Lokal', 'Khas Unit'];
                                         <td class="py-2.5 pl-4 pr-2 text-center font-bold text-slate-400">
                                             {{ idx + 1 }}
                                         </td>
-                                        <td class="py-2.5 px-3">
-                                            <input
+                                        <td class="py-2.5 px-3 align-middle">
+                                            <textarea
                                                 v-model="row.name"
-                                                type="text"
-                                                class="w-full px-3 py-1.5 rounded-lg border bg-white text-[13px] font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                                v-auto-resize
+                                                rows="1"
+                                                @input="handleTextareaResize"
+                                                @keydown.enter.prevent
+                                                class="auto-wrap-input block w-full px-3 py-1.5 rounded-lg border bg-white text-[13px] leading-snug font-semibold text-slate-800 focus:outline-none focus:border-emerald-600 resize-none overflow-hidden"
                                                 :class="isRowDirty(row) ? 'border-amber-400' : 'border-slate-200'"
-                                            />
+                                            ></textarea>
                                         </td>
                                         <td class="py-2.5 px-3">
                                             <select
@@ -978,11 +999,14 @@ const categoryOptions = ['Wajib', 'Muatan Lokal', 'Khas Unit'];
 
                             <div>
                                 <label class="block text-[10.5px] font-bold uppercase tracking-wider text-slate-500 mb-1">Nama Mapel</label>
-                                <input
+                                <textarea
                                     v-model="row.name"
-                                    type="text"
-                                    class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800"
-                                />
+                                    v-auto-resize
+                                    rows="1"
+                                    @input="handleTextareaResize"
+                                    @keydown.enter.prevent
+                                    class="auto-wrap-input block w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs leading-snug font-bold text-slate-800 focus:outline-none focus:border-emerald-600 resize-none overflow-hidden"
+                                ></textarea>
                             </div>
 
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1075,5 +1099,9 @@ const categoryOptions = ['Wajib', 'Muatan Lokal', 'Khas Unit'];
 .no-spinner {
     -moz-appearance: textfield;
     appearance: textfield;
+}
+
+.auto-wrap-input {
+    field-sizing: content;
 }
 </style>
