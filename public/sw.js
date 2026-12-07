@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ylua-pwa-v190';
+const CACHE_NAME = 'ylua-pwa-v191';
 const CURRENT_CACHES = [CACHE_NAME];
 
 const PRECACHE_ASSETS = [
@@ -166,6 +166,7 @@ self.addEventListener('push', (event) => {
       badge: payload.badge,
       tag: payload.tag,
       renotify: true,
+      vibrate: [200, 100, 200],
       data: { url: payload.url || '/agenda' },
     })
   );

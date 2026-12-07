@@ -1,7 +1,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { usePage } from '@inertiajs/vue3';
 
-const SW_SCRIPT_URL = '/sw.js?v=190';
+const SW_SCRIPT_URL = '/sw.js?v=191';
 
 function urlBase64ToUint8Array(base64String) {
     const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
@@ -38,17 +38,19 @@ function withTimeout(promise, ms, timeoutMessage) {
 }
 
 async function ensureActiveServiceWorker() {
-    let reg = await navigator.serviceWorker.getRegistration('/');
-    if (!reg) {
-        reg = await navigator.serviceWorker.register(SW_SCRIPT_URL, {
-            scope: '/',
-            updateViaCache: 'none',
-        });
-    } else if (reg.waiting) {
+    const reg = await navigator.serviceWorker.register(SW_SCRIPT_URL, {
+        scope: '/',
+        updateViaCache: 'none',
+    });
+
+    await reg.update().catch(() => {});
+
+    if (reg.waiting) {
         reg.waiting.postMessage({ type: 'SKIP_WAITING' });
     }
 
-    if (reg.active) {
+    const activeMatchesVersion = reg.active && String(reg.active.scriptURL || '').includes('v=191');
+    if (activeMatchesVersion && !reg.installing && !reg.waiting) {
         return reg;
     }
 
@@ -57,7 +59,8 @@ async function ensureActiveServiceWorker() {
         await withTimeout(
             new Promise((resolve, reject) => {
                 const check = () => {
-                    if (worker.state === 'activated' || reg.active) {
+                    const currentActive = reg.active && String(reg.active.scriptURL || '').includes('v=191');
+                    if (worker.state === 'activated' || currentActive) {
                         worker.removeEventListener('statechange', check);
                         resolve(reg);
                     } else if (worker.state === 'redundant') {
@@ -71,6 +74,10 @@ async function ensureActiveServiceWorker() {
             10000,
             'Waktu tunggu aktivasi Service Worker habis. Silakan refresh halaman lalu klik Aktifkan Notif lagi.'
         );
+        return reg;
+    }
+
+    if (reg.active) {
         return reg;
     }
 
@@ -230,6 +237,28 @@ export function useWebPush() {
         statusType.value = '';
         isTesting.value = true;
         try {
+            const registration = await ensureActiveServiceWorker();
+            let subscription = await registration.pushManager.getSubscription();
+            if (!subscription && serverEnabled.value) {
+                subscription = await registration.pushManager.subscribe({
+                    userVisibleOnly: true,
+                    applicationServerKey: urlBase64ToUint8Array(vapidPublicKey.value),
+                });
+            }
+            if (subscription) {
+                const subJson = subscription.toJSON();
+                await fetch('/push-subscriptions', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: getJsonHeaders(),
+                    body: JSON.stringify({
+                        endpoint: subJson.endpoint,
+                        keys: subJson.keys,
+                        notify_agenda: true,
+                    }),
+                });
+            }
+
             const res = await fetch('/push-subscriptions/test', {
                 method: 'POST',
                 credentials: 'same-origin',
@@ -242,11 +271,11 @@ export function useWebPush() {
                 return false;
             }
             statusType.value = 'success';
-            statusMessage.value = data?.message || 'Notifikasi uji terkirim!';
+            statusMessage.value = `${data?.message || 'Notifikasi uji terkirim!'} (Jika popup belum muncul di HP, pastikan Notifikasi browser aktif di Setelan Android & mode Jangan Ganggu mati).`;
             return true;
-        } catch {
+        } catch (err) {
             statusType.value = 'error';
-            statusMessage.value = 'Koneksi terputus saat mengirim notifikasi uji.';
+            statusMessage.value = err?.message || 'Koneksi terputus saat mengirim notifikasi uji.';
             return false;
         } finally {
             isTesting.value = false;
