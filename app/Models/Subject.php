@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Schema;
 
 class Subject extends Model
@@ -41,6 +42,66 @@ class Subject extends Model
                     ->update(['subject_name' => $subject->name]);
             }
         });
+    }
+
+    /**
+     * @return HasMany<SubjectMaterial, $this>
+     */
+    public function materials(): HasMany
+    {
+        return $this->hasMany(SubjectMaterial::class)
+            ->orderBy('grade_level')
+            ->orderBy('chapter_number')
+            ->orderBy('id');
+    }
+
+    /**
+     * Tentukan daftar tingkat kelas valid untuk suatu unit (mis. SMP -> ['7', '8', '9']).
+     *
+     * @param  array<int, string>  $levels
+     * @return array<int, string>
+     */
+    public static function resolveGradeOptionsForUnit(string $unit, array $levels = []): array
+    {
+        $upperLevels = array_map(fn (string $l): string => strtoupper(trim($l)), $levels);
+        $upperUnit = strtoupper($unit);
+        $grades = [];
+
+        if (in_array('TK', $upperLevels, true) || in_array('PAUD', $upperLevels, true) || in_array('KB', $upperLevels, true) || str_contains($upperUnit, 'TK') || str_contains($upperUnit, 'KB')) {
+            $grades = array_merge($grades, ['A', 'B']);
+        }
+        if (in_array('SD', $upperLevels, true) || str_contains($upperUnit, 'SDIT') || str_contains($upperUnit, 'SD ')) {
+            $grades = array_merge($grades, ['1', '2', '3', '4', '5', '6']);
+        }
+        if (in_array('SMP', $upperLevels, true) || str_contains($upperUnit, 'SMP')) {
+            $grades = array_merge($grades, ['7', '8', '9']);
+        }
+        if (in_array('SMA', $upperLevels, true) || in_array('SMK', $upperLevels, true) || str_contains($upperUnit, 'SMA') || str_contains($upperUnit, 'SMK')) {
+            $grades = array_merge($grades, ['10', '11', '12']);
+        }
+
+        if (Schema::hasTable('classrooms')) {
+            $dbGrades = Classroom::query()
+                ->where('unit', $unit)
+                ->whereNotNull('grade')
+                ->distinct()
+                ->orderBy('grade')
+                ->pluck('grade')
+                ->map(fn ($g): string => (string) $g)
+                ->all();
+
+            foreach ($dbGrades as $g) {
+                if ($g !== '' && ! in_array($g, $grades, true)) {
+                    $grades[] = $g;
+                }
+            }
+        }
+
+        if (empty($grades)) {
+            return ['7', '8', '9'];
+        }
+
+        return array_values(array_unique($grades));
     }
 
     /**

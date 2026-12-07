@@ -2,11 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Models\RppAiSetting;
 use App\Models\SchoolLevel;
 use App\Models\SchoolUnit;
 use App\Models\Subject;
+use App\Models\SubjectMaterial;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -158,5 +161,112 @@ class PembelajaranSubjectTest extends TestCase
             ->assertRedirect();
 
         $this->assertNull(Subject::find($subject->id));
+    }
+
+    public function test_subject_materials_can_be_saved_and_generated_from_government_regulation_or_ai(): void
+    {
+        $user = User::factory()->create(['role' => 'guru']);
+        $unitName = 'SMP IT TQ Ulil Albab';
+        $smpUnit = SchoolUnit::create(['name' => $unitName]);
+        $smpLevel = SchoolLevel::create(['name' => 'SMP', 'order' => 1]);
+        $smpUnit->levels()->attach($smpLevel->id);
+
+        $mtk = Subject::create([
+            'unit' => $unitName,
+            'name' => 'Matematika',
+            'category' => 'Wajib',
+            'jp_per_week' => 5,
+            'minutes_per_jp' => 40,
+            'order' => 1,
+            'is_active' => true,
+        ]);
+
+        // 1. Halaman Atur Mapel mengirim opsi tingkat unit SMP (7, 8, 9)
+        $this->actingAs($user)
+            ->get('/pembelajaran/mapel')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Pembelajaran/Subjects')
+                ->where("gradeOptionsByUnit.{$unitName}", ['7', '8', '9'])
+            );
+
+        // 2. Generate materi Kelas 7 berdasarkan peraturan pemerintah (built-in katalog Kurikulum Merdeka)
+        $this->actingAs($user)
+            ->postJson("/pembelajaran/mapel/{$mtk->id}/materials/generate", [
+                'grade_level' => '7',
+                'mode' => 'replace',
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('source', 'government_ref');
+
+        $this->assertGreaterThanOrEqual(5, SubjectMaterial::where('subject_id', $mtk->id)->where('grade_level', '7')->count());
+
+        // 3. Simpan edit manual materi Kelas 8
+        $this->actingAs($user)
+            ->postJson("/pembelajaran/mapel/{$mtk->id}/materials/save", [
+                'grade_level' => '8',
+                'items' => [
+                    [
+                        'chapter_number' => 1,
+                        'topic' => 'Bilangan Berpangkat',
+                        'subtopics' => "- Eksponen positif & negatif\n- Bentuk akar",
+                    ],
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+
+        $this->assertDatabaseHas('subject_materials', [
+            'subject_id' => $mtk->id,
+            'grade_level' => '8',
+            'chapter_number' => 1,
+            'topic' => 'Bilangan Berpangkat',
+        ]);
+
+        // 4. Generate via AI (prefer_ai = true) menggunakan fake AI response
+        $setting = RppAiSetting::create([
+            'is_enabled' => true,
+            'provider' => 'groq',
+            'model' => 'llama-3.3-70b-versatile',
+        ]);
+        $setting->setPlainApiKey('gsk-fake-test-key');
+        $setting->save();
+
+        Http::fake([
+            'api.groq.com/*' => Http::response([
+                'choices' => [
+                    [
+                        'message' => [
+                            'content' => json_encode([
+                                'materials' => [
+                                    [
+                                        'chapter_number' => 1,
+                                        'topic' => 'SPLDV Kontekstual',
+                                        'subtopics' => "- Metode Grafik\n- Metode Eliminasi",
+                                    ],
+                                ],
+                            ]),
+                        ],
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $this->actingAs($user)
+            ->postJson("/pembelajaran/mapel/{$mtk->id}/materials/generate", [
+                'grade_level' => '9',
+                'mode' => 'replace',
+                'prefer_ai' => true,
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('source', 'ai_government_ref');
+
+        $this->assertDatabaseHas('subject_materials', [
+            'subject_id' => $mtk->id,
+            'grade_level' => '9',
+            'topic' => 'SPLDV Kontekstual',
+        ]);
     }
 }

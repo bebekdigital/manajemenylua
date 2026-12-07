@@ -240,6 +240,15 @@ Route::middleware('auth')->group(function () {
     Route::post('/pembelajaran/mapel/seed-smp', [SubjectController::class, 'seedSmpTemplate'])->name('pembelajaran.subjects.seed-smp');
     Route::put('/pembelajaran/mapel/{subject}', [SubjectController::class, 'update'])->name('pembelajaran.subjects.update');
     Route::delete('/pembelajaran/mapel/{subject}', [SubjectController::class, 'destroy'])->name('pembelajaran.subjects.destroy');
+    Route::get('/pembelajaran/mapel/{subject}/materials', [SubjectController::class, 'materialsIndex'])
+        ->whereNumber('subject')
+        ->name('pembelajaran.subjects.materials.index');
+    Route::post('/pembelajaran/mapel/{subject}/materials/save', [SubjectController::class, 'saveMaterials'])
+        ->whereNumber('subject')
+        ->name('pembelajaran.subjects.materials.save');
+    Route::post('/pembelajaran/mapel/{subject}/materials/generate', [SubjectController::class, 'generateMaterials'])
+        ->whereNumber('subject')
+        ->name('pembelajaran.subjects.materials.generate');
     Route::post('/pembelajaran/pembagian-jp/save', [TeachingAssignmentController::class, 'bulkSave'])->name('pembelajaran.pembagian-jp.save');
     Route::delete('/pembelajaran/pembagian-jp/{teachingAssignment}', [TeachingAssignmentController::class, 'destroy'])
         ->whereNumber('teachingAssignment')

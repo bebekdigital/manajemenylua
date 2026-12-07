@@ -40,6 +40,40 @@ class RppAiService
     }
 
     /**
+     * Eksekusi prompt JSON bebas (mis. untuk generator materi kurikulum) menggunakan primary/fallback provider.
+     *
+     * @return array<string, mixed>
+     */
+    public function generateCustomJson(RppAiSetting $setting, string $prompt, int $timeoutSeconds = 30): array
+    {
+        $primaryKey = $setting->getDecryptedApiKey();
+        if (empty($primaryKey)) {
+            throw new RuntimeException('API Key AI belum diatur pada tab Pengaturan AI.');
+        }
+
+        $primaryProvider = $setting->provider ?: 'gemini';
+        $primaryModel = $this->resolveModel($primaryProvider, $setting->model);
+
+        try {
+            $raw = $this->requestRawText($primaryProvider, $primaryModel, $primaryKey, $prompt, $timeoutSeconds);
+
+            return $this->extractJsonObject($raw);
+        } catch (RuntimeException $primaryException) {
+            $fallbackKey = $setting->getDecryptedFallbackApiKey();
+            $fallbackProvider = $setting->fallback_provider;
+
+            if (! empty($fallbackProvider) && ! empty($fallbackKey)) {
+                $fallbackModel = $this->resolveModel($fallbackProvider, $setting->fallback_model);
+                $raw = $this->requestRawText($fallbackProvider, $fallbackModel, $fallbackKey, $prompt, $timeoutSeconds);
+
+                return $this->extractJsonObject($raw);
+            }
+
+            throw $primaryException;
+        }
+    }
+
+    /**
      * @param  array<string, mixed>  $params
      * @return array{data: array<string, string>, illustration: ?array{prompt: string, caption: string, target: string}, provider: string, model: string}
      */

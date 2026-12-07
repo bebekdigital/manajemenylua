@@ -3,7 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\AcademicYear;
+use App\Models\RppAiSetting;
 use App\Models\Subject;
+use App\Models\SubjectMaterial;
+use App\Services\SubjectMaterialGeneratorService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -11,6 +15,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use RuntimeException;
 
 class SubjectController extends Controller
 {
@@ -28,16 +33,34 @@ class SubjectController extends Controller
 
         $subjects = [];
         $unitCounts = [];
+        $materialsBySubject = [];
 
         if ($tableReady) {
-            $allSubjects = Subject::query()
+            $hasMaterialsTable = Schema::hasTable('subject_materials');
+            $query = Subject::query()
                 ->orderBy('unit')
                 ->orderBy('order')
-                ->orderBy('id')
-                ->get();
+                ->orderBy('id');
+
+            if ($hasMaterialsTable) {
+                $query->with('materials');
+            }
+
+            $allSubjects = $query->get();
 
             foreach ($allSubjects as $sub) {
                 $unitCounts[$sub->unit] = ($unitCounts[$sub->unit] ?? 0) + 1;
+                if ($hasMaterialsTable && $sub->relationLoaded('materials')) {
+                    $materialsBySubject[$sub->id] = $sub->materials->map(fn (SubjectMaterial $m): array => [
+                        'id' => (int) $m->id,
+                        'subject_id' => (int) $m->subject_id,
+                        'grade_level' => (string) $m->grade_level,
+                        'chapter_number' => (int) $m->chapter_number,
+                        'topic' => $m->topic,
+                        'subtopics' => $m->subtopics ?? '',
+                        'source' => $m->source ?: 'manual',
+                    ])->values()->all();
+                }
             }
 
             $subjects = $allSubjects
@@ -50,29 +73,46 @@ class SubjectController extends Controller
                     'minutes_per_jp' => (int) $s->minutes_per_jp,
                     'order' => (int) $s->order,
                     'is_active' => (bool) $s->is_active,
+                    'materials_count' => count($materialsBySubject[$s->id] ?? []),
                 ])
                 ->values()
                 ->all();
         }
 
-        $unitTabs = array_map(fn (array $cfg): array => [
-            'name' => $cfg['name'],
-            'levels' => $cfg['levels'],
-            'is_smp' => $cfg['is_smp'],
-            'default_minutes' => $cfg['default_minutes'],
-            'count' => (int) ($unitCounts[$cfg['name']] ?? 0),
-        ], $unitConfigs);
+        $unitTabs = [];
+        $gradeOptionsByUnit = [];
+        foreach ($unitConfigs as $cfg) {
+            $unitName = $cfg['name'];
+            $gradeOptionsByUnit[$unitName] = Subject::resolveGradeOptionsForUnit($unitName, $cfg['levels']);
+            $unitTabs[] = [
+                'name' => $unitName,
+                'levels' => $cfg['levels'],
+                'is_smp' => $cfg['is_smp'],
+                'default_minutes' => $cfg['default_minutes'],
+                'count' => (int) ($unitCounts[$unitName] ?? 0),
+            ];
+        }
+
+        $aiReady = false;
+        if (Schema::hasTable('rpp_ai_settings')) {
+            $aiSetting = RppAiSetting::query()->first();
+            $aiReady = (bool) ($aiSetting && $aiSetting->is_enabled && ! empty($aiSetting->getDecryptedApiKey()));
+        }
 
         return Inertia::render('Pembelajaran/Subjects', [
             'tableReady' => $tableReady,
+            'materialsTableReady' => Schema::hasTable('subject_materials'),
+            'aiReady' => $aiReady,
             'activeAcademicYear' => $activeYear ? [
                 'id' => (int) $activeYear->id,
                 'name' => $activeYear->name,
                 'semester' => $activeYear->semester,
             ] : null,
             'unitTabs' => $unitTabs,
+            'gradeOptionsByUnit' => $gradeOptionsByUnit,
             'initialUnit' => $selectedUnit,
             'subjects' => $subjects,
+            'materialsBySubject' => $materialsBySubject,
             'smpReferenceMeta' => [
                 'regulation' => 'Permendikbudristek No. 12 Tahun 2024 (Kurikulum Merdeka Fase D — SMP)',
                 'jp_minutes' => 40,
@@ -294,5 +334,169 @@ class SubjectController extends Controller
         $subject->delete();
 
         return back()->with('success', "Mata pelajaran \"{$name}\" berhasil dihapus.");
+    }
+
+    public function materialsIndex(Subject $subject): JsonResponse
+    {
+        $rows = $subject->materials()
+            ->get()
+            ->map(fn (SubjectMaterial $m): array => [
+                'id' => (int) $m->id,
+                'subject_id' => (int) $m->subject_id,
+                'grade_level' => (string) $m->grade_level,
+                'chapter_number' => (int) $m->chapter_number,
+                'topic' => $m->topic,
+                'subtopics' => $m->subtopics ?? '',
+                'source' => $m->source ?: 'manual',
+            ])
+            ->values()
+            ->all();
+
+        return response()->json([
+            'ok' => true,
+            'subject_id' => (int) $subject->id,
+            'materials' => $rows,
+        ]);
+    }
+
+    public function saveMaterials(Request $request, Subject $subject): JsonResponse
+    {
+        $validated = $request->validate([
+            'grade_level' => ['required', 'string', 'max:20'],
+            'items' => ['present', 'array'],
+            'items.*.chapter_number' => ['required', 'integer', 'min:1', 'max:99'],
+            'items.*.topic' => ['required', 'string', 'max:255'],
+            'items.*.subtopics' => ['nullable', 'string', 'max:5000'],
+            'items.*.source' => ['nullable', 'string', 'max:60'],
+        ], [
+            'grade_level.required' => 'Tingkat kelas wajib dipilih.',
+            'items.*.chapter_number.required' => 'Nomor Bab wajib diisi.',
+            'items.*.chapter_number.min' => 'Nomor Bab minimal 1.',
+            'items.*.topic.required' => 'Topik materi wajib diisi.',
+        ]);
+
+        $grade = trim($validated['grade_level']);
+
+        DB::transaction(function () use ($subject, $grade, $validated): void {
+            SubjectMaterial::query()
+                ->where('subject_id', $subject->id)
+                ->where('grade_level', $grade)
+                ->delete();
+
+            foreach ($validated['items'] as $idx => $item) {
+                $topic = trim((string) $item['topic']);
+                if ($topic === '') {
+                    continue;
+                }
+
+                SubjectMaterial::create([
+                    'subject_id' => $subject->id,
+                    'grade_level' => $grade,
+                    'chapter_number' => (int) ($item['chapter_number'] ?? ($idx + 1)),
+                    'topic' => $topic,
+                    'subtopics' => trim((string) ($item['subtopics'] ?? '')) ?: null,
+                    'source' => ! empty($item['source']) ? (string) $item['source'] : 'manual',
+                ]);
+            }
+        });
+
+        $allMaterials = $subject->materials()
+            ->get()
+            ->map(fn (SubjectMaterial $m): array => [
+                'id' => (int) $m->id,
+                'subject_id' => (int) $m->subject_id,
+                'grade_level' => (string) $m->grade_level,
+                'chapter_number' => (int) $m->chapter_number,
+                'topic' => $m->topic,
+                'subtopics' => $m->subtopics ?? '',
+                'source' => $m->source ?: 'manual',
+            ])
+            ->values()
+            ->all();
+
+        return response()->json([
+            'ok' => true,
+            'message' => "Daftar materi {$subject->name} (Kelas {$grade}) berhasil disimpan.",
+            'materials' => $allMaterials,
+            'materials_count' => count($allMaterials),
+        ]);
+    }
+
+    public function generateMaterials(
+        Request $request,
+        Subject $subject,
+        SubjectMaterialGeneratorService $generator
+    ): JsonResponse {
+        $validated = $request->validate([
+            'grade_level' => ['required', 'string', 'max:20'],
+            'mode' => ['nullable', 'string', 'in:replace,append'],
+            'prefer_ai' => ['nullable', 'boolean'],
+        ], [
+            'grade_level.required' => 'Tingkat kelas wajib dipilih sebelum generate materi.',
+        ]);
+
+        $grade = trim($validated['grade_level']);
+        $mode = $validated['mode'] ?? 'replace';
+        $preferAi = (bool) ($validated['prefer_ai'] ?? false);
+
+        try {
+            $result = $generator->generate($subject, $grade, $preferAi);
+        } catch (RuntimeException $e) {
+            return response()->json([
+                'ok' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
+
+        DB::transaction(function () use ($subject, $grade, $mode, $result): void {
+            $chapterOffset = 0;
+            if ($mode === 'replace') {
+                SubjectMaterial::query()
+                    ->where('subject_id', $subject->id)
+                    ->where('grade_level', $grade)
+                    ->delete();
+            } else {
+                $chapterOffset = (int) SubjectMaterial::query()
+                    ->where('subject_id', $subject->id)
+                    ->where('grade_level', $grade)
+                    ->max('chapter_number');
+            }
+
+            foreach ($result['items'] as $idx => $item) {
+                SubjectMaterial::create([
+                    'subject_id' => $subject->id,
+                    'grade_level' => $grade,
+                    'chapter_number' => $chapterOffset + (int) ($item['chapter_number'] ?: ($idx + 1)),
+                    'topic' => $item['topic'],
+                    'subtopics' => $item['subtopics'] ?? null,
+                    'source' => $result['source'],
+                ]);
+            }
+        });
+
+        $allMaterials = $subject->materials()
+            ->get()
+            ->map(fn (SubjectMaterial $m): array => [
+                'id' => (int) $m->id,
+                'subject_id' => (int) $m->subject_id,
+                'grade_level' => (string) $m->grade_level,
+                'chapter_number' => (int) $m->chapter_number,
+                'topic' => $m->topic,
+                'subtopics' => $m->subtopics ?? '',
+                'source' => $m->source ?: 'government_ref',
+            ])
+            ->values()
+            ->all();
+
+        $gradeCount = count(array_filter($allMaterials, fn (array $m): bool => $m['grade_level'] === $grade));
+
+        return response()->json([
+            'ok' => true,
+            'message' => "Berhasil generate {$gradeCount} Bab materi {$subject->name} (Kelas {$grade}) sesuai {$result['regulation_label']}.",
+            'regulation_label' => $result['regulation_label'],
+            'source' => $result['source'],
+            'materials' => $allMaterials,
+            'materials_count' => count($allMaterials),
+        ]);
     }
 }

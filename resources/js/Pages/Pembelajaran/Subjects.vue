@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import SubjectMaterialModal from '@/Pages/Pembelajaran/Partials/SubjectMaterialModal.vue';
 
 defineOptions({
     layout: AppLayout,
@@ -12,6 +13,14 @@ const props = defineProps({
         type: Boolean,
         default: true,
     },
+    materialsTableReady: {
+        type: Boolean,
+        default: true,
+    },
+    aiReady: {
+        type: Boolean,
+        default: false,
+    },
     activeAcademicYear: {
         type: Object,
         default: null,
@@ -20,6 +29,10 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    gradeOptionsByUnit: {
+        type: Object,
+        default: () => ({}),
+    },
     initialUnit: {
         type: String,
         default: '',
@@ -27,6 +40,10 @@ const props = defineProps({
     subjects: {
         type: Array,
         default: () => [],
+    },
+    materialsBySubject: {
+        type: Object,
+        default: () => ({}),
     },
     smpReferenceMeta: {
         type: Object,
@@ -452,6 +469,52 @@ function handleTextareaResize(event) {
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight}px`;
 }
+
+// ============================================================
+// Modal Materi Mapel per Tingkat
+// ============================================================
+const isMaterialModalOpen = ref(false);
+const activeMaterialSubject = ref(null);
+const localMaterialsMap = ref({ ...(props.materialsBySubject || {}) });
+
+watch(
+    () => props.materialsBySubject,
+    (val) => {
+        localMaterialsMap.value = { ...(val || {}) };
+    },
+    { deep: true }
+);
+
+function getSubjectMaterialCount(subjectId) {
+    const list = localMaterialsMap.value?.[subjectId];
+    if (Array.isArray(list)) return list.length;
+    const found = props.subjects.find((s) => Number(s.id) === Number(subjectId));
+    return Number(found?.materials_count || 0);
+}
+
+function openMaterialModal(row) {
+    activeMaterialSubject.value = {
+        id: row.id,
+        unit: row.unit,
+        name: row.name,
+        category: row.category,
+        jp_per_week: row.jp_per_week,
+    };
+    isMaterialModalOpen.value = true;
+}
+
+function handleMaterialsUpdated({ subjectId, materials }) {
+    localMaterialsMap.value = {
+        ...localMaterialsMap.value,
+        [subjectId]: materials,
+    };
+}
+
+const activeMaterialGradeOptions = computed(() => {
+    const unitName = activeMaterialSubject.value?.unit || selectedUnit.value;
+    const opts = props.gradeOptionsByUnit?.[unitName];
+    return Array.isArray(opts) && opts.length > 0 ? opts : ['7', '8', '9'];
+});
 </script>
 
 <template>
@@ -832,7 +895,7 @@ function handleTextareaResize(event) {
                                         <th class="py-3 px-2.5 w-36">Kategori</th>
                                         <th class="py-3 px-2.5 w-36 text-center">Jumlah JP / Mg</th>
                                         <th class="py-3 px-2.5 w-24 text-center">Status</th>
-                                        <th class="py-3 pl-2.5 pr-4 w-36 text-right">Aksi</th>
+                                        <th class="py-3 pl-2.5 pr-4 w-52 text-right">Aksi</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-100 text-xs">
@@ -932,6 +995,21 @@ function handleTextareaResize(event) {
                                             </div>
                                             <div v-else class="inline-flex items-center gap-1.5">
                                                 <button
+                                                    type="button"
+                                                    @click="openMaterialModal(row)"
+                                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 text-[11px] font-bold cursor-pointer transition-colors"
+                                                    title="Kelola Bab, Topik, dan Sub-topik Materi per Tingkat"
+                                                >
+                                                    <span class="material-symbols-outlined text-[15px]">menu_book</span>
+                                                    <span>Materi</span>
+                                                    <span
+                                                        v-if="getSubjectMaterialCount(row.id) > 0"
+                                                        class="px-1.5 py-0.5 rounded-full bg-emerald-900 text-yellow-200 text-[9.5px] leading-none font-extrabold"
+                                                    >
+                                                        {{ getSubjectMaterialCount(row.id) }}
+                                                    </span>
+                                                </button>
+                                                <button
                                                     v-if="isRowDirty(row)"
                                                     type="button"
                                                     :disabled="savingRowId === row.id"
@@ -985,6 +1063,20 @@ function handleTextareaResize(event) {
                                         ]"
                                     >
                                         {{ row.is_active ? 'Aktif' : 'Nonaktif' }}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="openMaterialModal(row)"
+                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11px] font-bold cursor-pointer"
+                                    >
+                                        <span class="material-symbols-outlined text-[14px]">menu_book</span>
+                                        <span>Materi</span>
+                                        <span
+                                            v-if="getSubjectMaterialCount(row.id) > 0"
+                                            class="px-1.5 py-0.5 rounded-full bg-emerald-900 text-yellow-200 text-[9.5px] leading-none font-extrabold"
+                                        >
+                                            {{ getSubjectMaterialCount(row.id) }}
+                                        </span>
                                     </button>
                                     <button
                                         v-if="confirmDeleteId !== row.id"
@@ -1085,6 +1177,18 @@ function handleTextareaResize(event) {
                     </div>
                 </template>
             </template>
+
+            <!-- Pop-up Modal Materi (Tingkat + Bab ke- + Topik + Sub-topik + Generate Pemerintah) -->
+            <SubjectMaterialModal
+                :open="isMaterialModalOpen"
+                :subject="activeMaterialSubject"
+                :grade-options="activeMaterialGradeOptions"
+                :initial-materials="activeMaterialSubject ? (localMaterialsMap[activeMaterialSubject.id] || []) : []"
+                :ai-ready="aiReady"
+                @close="isMaterialModalOpen = false"
+                @updated="handleMaterialsUpdated"
+                @notify="showToast"
+            />
         </div>
     </div>
 </template>
