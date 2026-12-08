@@ -1616,7 +1616,7 @@ watch(
             'bg-white overflow-hidden transition-colors',
             isFullscreen
                 ? 'fixed inset-0 z-[900] w-screen h-screen p-3 sm:p-5 flex flex-col'
-                : 'rounded-3xl border border-slate-200/90 p-4 sm:p-6 shadow-xs w-full max-w-full min-w-0',
+                : 'rounded-3xl border-[1.5px] border-slate-300/85 p-4 sm:p-6 shadow-xs w-full max-w-full min-w-0',
         ]"
     >
         <!-- Header: Identik dengan Peta Domisili Stat Siswa -->

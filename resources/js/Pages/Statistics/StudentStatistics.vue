@@ -1179,7 +1179,7 @@ const displayedNewStudents = computed(() => {
             <!-- ============================================================ -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mb-5">
                 <!-- Card 1: Siswa Aktif / Total All Time -->
-                <div class="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex items-center gap-4">
+                <div class="p-4 sm:p-5 rounded-2xl bg-white border-[1.5px] border-slate-300/85 shadow-xs flex items-center gap-4">
                     <div class="w-12 h-12 rounded-2xl bg-yellow-200 border border-yellow-300/80 flex items-center justify-center text-emerald-950 shadow-2xs shrink-0">
                         <span class="material-symbols-outlined text-[24px] filled-icon">groups</span>
                     </div>
@@ -1199,7 +1199,7 @@ const displayedNewStudents = computed(() => {
                 </div>
 
                 <!-- Card 2: Siswa Baru & Mutasi -->
-                <div class="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex items-center gap-4">
+                <div class="p-4 sm:p-5 rounded-2xl bg-white border-[1.5px] border-slate-300/85 shadow-xs flex items-center gap-4">
                     <div class="w-12 h-12 rounded-2xl bg-yellow-200 border border-yellow-300/80 flex items-center justify-center text-emerald-950 shadow-2xs shrink-0">
                         <span class="material-symbols-outlined text-[24px]">person_add</span>
                     </div>
@@ -1220,7 +1220,7 @@ const displayedNewStudents = computed(() => {
             <!-- ============================================================ -->
             <!-- GRAFIK BATANG JUMLAH SISWA BARU (x = TA, y = Jumlah Siswa)   -->
             <!-- ============================================================ -->
-            <div class="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-6 shadow-xs mb-5">
+            <div class="bg-white rounded-3xl border-[1.5px] border-slate-300/85 p-4 sm:p-6 shadow-xs mb-5">
                 <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100 flex-wrap gap-2">
                     <div class="flex items-center gap-2">
                         <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>
@@ -1561,7 +1561,7 @@ const displayedNewStudents = computed(() => {
                             <div
                                 v-for="(st, idx) in displayedNewStudents"
                                 :key="st.id || idx"
-                                class="p-3 rounded-xl bg-slate-50/80 border border-slate-200/80 flex items-center justify-between gap-3"
+                                class="p-3 rounded-xl bg-white border-[1.5px] border-slate-300/85 shadow-2xs flex items-center justify-between gap-3"
                             >
                                 <div class="flex items-center gap-2.5 min-w-0">
                                     <span
@@ -1592,7 +1592,7 @@ const displayedNewStudents = computed(() => {
                         </div>
 
                         <!-- Desktop Table -->
-                        <div class="hidden md:block overflow-hidden rounded-xl border border-slate-200/90 shadow-2xs max-h-[380px] overflow-y-auto">
+                        <div class="hidden md:block overflow-hidden rounded-xl border-[1.5px] border-slate-300/85 shadow-2xs max-h-[380px] overflow-y-auto">
                             <table class="w-full text-left border-collapse text-xs">
                                 <thead class="sticky top-0 bg-slate-100 text-slate-700 border-b border-slate-200 uppercase text-[10.5px] font-bold tracking-wider">
                                     <tr>
@@ -1653,7 +1653,7 @@ const displayedNewStudents = computed(() => {
                 <!-- ============================================================ -->
                 <!-- GENDER SISWA (BAR LAKI-LAKI & PEREMPUAN)                     -->
                 <!-- ============================================================ -->
-                <div class="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-6 shadow-xs flex flex-col justify-between">
+                <div class="bg-white rounded-3xl border-[1.5px] border-slate-300/85 p-4 sm:p-6 shadow-xs flex flex-col justify-between">
                     <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
                         <div class="flex items-center gap-2">
                             <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>
@@ -1666,7 +1666,7 @@ const displayedNewStudents = computed(() => {
                         </span>
                     </div>
 
-                    <div class="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs">
+                    <div class="p-4 sm:p-5 rounded-2xl bg-white border-[1.5px] border-slate-300/85 shadow-xs">
                         <!-- Baris Atas: [L] Laki-laki ... Perempuan [P] -->
                         <div class="flex items-center justify-between text-xs sm:text-[13.5px] font-bold mb-2.5 sm:mb-3">
                             <div class="flex items-center gap-2 text-cyan-950">
@@ -1706,7 +1706,7 @@ const displayedNewStudents = computed(() => {
                 <!-- ============================================================ -->
                 <!-- PROGRAM SISWA (BAR UMUM & BOARDING)                          -->
                 <!-- ============================================================ -->
-                <div class="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-6 shadow-xs flex flex-col justify-between">
+                <div class="bg-white rounded-3xl border-[1.5px] border-slate-300/85 p-4 sm:p-6 shadow-xs flex flex-col justify-between">
                     <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
                         <div class="flex items-center gap-2">
                             <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>
@@ -1720,7 +1720,7 @@ const displayedNewStudents = computed(() => {
                     </div>
 
                     <!-- Box Sesuai Style Gender Bar -->
-                    <div class="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs">
+                    <div class="p-4 sm:p-5 rounded-2xl bg-white border-[1.5px] border-slate-300/85 shadow-xs">
                         <!-- Baris Atas: [U] Umum ... (Opsional [F] Fullday) ... Boarding [B] -->
                         <div class="flex items-center justify-between text-xs sm:text-[13.5px] font-bold mb-2.5 sm:mb-3">
                             <div class="flex items-center gap-2 text-slate-800">

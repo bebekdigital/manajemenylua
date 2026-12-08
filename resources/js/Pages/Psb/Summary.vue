@@ -924,7 +924,7 @@ function exportExcel() {
             </div>
 
             <!-- Baris Filter Utama -->
-            <div class="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-5 shadow-xs mb-5 space-y-3.5">
+            <div class="bg-white rounded-3xl border-[1.5px] border-slate-300/85 p-4 sm:p-5 shadow-xs mb-5 space-y-3.5">
                 <!-- Baris 1: Unit Tujuan & Periode -->
                 <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <!-- Unit Tabs (Pil Aktif Hijau Muda, Container Netral) -->
@@ -1135,7 +1135,7 @@ function exportExcel() {
                     <button
                         type="button"
                         @click="jumpToTier('all')"
-                        class="text-left p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 hover:border-slate-300 shadow-2xs flex items-center gap-3.5 transition-all cursor-pointer"
+                        class="text-left p-4 sm:p-5 rounded-2xl bg-white border-[1.5px] border-slate-300/85 hover:border-slate-400 shadow-xs flex items-center gap-3.5 transition-all cursor-pointer"
                     >
                         <div class="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-700 shrink-0">
                             <span class="material-symbols-outlined text-[24px]">holiday_village</span>
@@ -1149,7 +1149,7 @@ function exportExcel() {
                         </div>
                     </button>
 
-                    <div class="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex items-center gap-3.5">
+                    <div class="p-4 sm:p-5 rounded-2xl bg-white border-[1.5px] border-slate-300/85 shadow-xs flex items-center gap-3.5">
                         <div class="w-12 h-12 rounded-2xl bg-emerald-100 border border-emerald-200 flex items-center justify-center text-emerald-900 shrink-0">
                             <span class="material-symbols-outlined text-[24px]">home_pin</span>
                         </div>
@@ -1168,7 +1168,7 @@ function exportExcel() {
                     <button
                         type="button"
                         @click="jumpToTier('sejahtera_basis')"
-                        class="text-left p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 hover:border-emerald-300 shadow-2xs flex items-center gap-3.5 transition-all cursor-pointer"
+                        class="text-left p-4 sm:p-5 rounded-2xl bg-white border-[1.5px] border-slate-300/85 hover:border-emerald-400 shadow-xs flex items-center gap-3.5 transition-all cursor-pointer"
                     >
                         <div class="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-800 shrink-0">
                             <span class="material-symbols-outlined text-[24px]">workspace_premium</span>
@@ -1185,7 +1185,7 @@ function exportExcel() {
                     <button
                         type="button"
                         @click="jumpToTier('sejahtera_potensial')"
-                        class="text-left p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 hover:border-amber-300 shadow-2xs flex items-center gap-3.5 transition-all cursor-pointer group"
+                        class="text-left p-4 sm:p-5 rounded-2xl bg-white border-[1.5px] border-slate-300/85 hover:border-amber-400 shadow-xs flex items-center gap-3.5 transition-all cursor-pointer group"
                     >
                         <div class="w-12 h-12 rounded-2xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-800 group-hover:bg-amber-200 transition-colors shrink-0">
                             <span class="material-symbols-outlined text-[24px]">travel_explore</span>
@@ -1209,7 +1209,7 @@ function exportExcel() {
                     <button
                         type="button"
                         @click="jumpToTier('all')"
-                        class="text-left p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 hover:border-slate-300 shadow-2xs flex items-center gap-3.5 transition-all cursor-pointer"
+                        class="text-left p-4 sm:p-5 rounded-2xl bg-white border-[1.5px] border-slate-300/85 hover:border-slate-400 shadow-xs flex items-center gap-3.5 transition-all cursor-pointer"
                     >
                         <div class="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-700 shrink-0">
                             <span class="material-symbols-outlined text-[24px]">account_balance</span>
@@ -1224,7 +1224,7 @@ function exportExcel() {
                     </button>
 
                     <!-- Card 2: Sekolah Terjangkau (> 0) -->
-                    <div class="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex items-center gap-3.5">
+                    <div class="p-4 sm:p-5 rounded-2xl bg-white border-[1.5px] border-slate-300/85 shadow-xs flex items-center gap-3.5">
                         <div class="w-12 h-12 rounded-2xl bg-emerald-100 border border-emerald-200 flex items-center justify-center text-emerald-900 shrink-0">
                             <span class="material-symbols-outlined text-[24px]">school</span>
                         </div>
@@ -1244,7 +1244,7 @@ function exportExcel() {
                     <button
                         type="button"
                         @click="jumpToTier('basis_utama')"
-                        class="text-left p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 hover:border-emerald-300 shadow-2xs flex items-center gap-3.5 transition-all cursor-pointer"
+                        class="text-left p-4 sm:p-5 rounded-2xl bg-white border-[1.5px] border-slate-300/85 hover:border-emerald-400 shadow-xs flex items-center gap-3.5 transition-all cursor-pointer"
                     >
                         <div class="w-12 h-12 rounded-2xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-900 shrink-0">
                             <span class="material-symbols-outlined text-[24px]">trending_up</span>
@@ -1262,7 +1262,7 @@ function exportExcel() {
                     <button
                         type="button"
                         @click="jumpToTier('belum_tergarap')"
-                        class="text-left p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 hover:border-slate-400 shadow-2xs flex items-center gap-3.5 transition-all cursor-pointer group"
+                        class="text-left p-4 sm:p-5 rounded-2xl bg-white border-[1.5px] border-slate-300/85 hover:border-slate-500 shadow-xs flex items-center gap-3.5 transition-all cursor-pointer group"
                     >
                         <div class="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-300 flex items-center justify-center text-slate-600 group-hover:bg-slate-200 transition-colors shrink-0">
                             <span class="material-symbols-outlined text-[24px]">explore</span>
@@ -1281,7 +1281,7 @@ function exportExcel() {
                 </div>
 
                 <!-- Rekap Penetrasi 7 Kabupaten/Kota Solo Raya -->
-                <div class="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-5 shadow-xs mb-5">
+                <div class="bg-white rounded-3xl border-[1.5px] border-slate-300/85 p-4 sm:p-5 shadow-xs mb-5">
                     <div class="flex items-center justify-between mb-3 pb-2.5 border-b border-slate-100">
                         <div class="flex items-center gap-2">
                             <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>
@@ -1394,7 +1394,7 @@ function exportExcel() {
                 </div>
 
                 <!-- Tabel & Kartu Sandingan Sekolah / Desa Kesejahteraan -->
-                <div ref="tableSectionRef" class="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-6 shadow-xs scroll-mt-16">
+                <div ref="tableSectionRef" class="bg-white rounded-3xl border-[1.5px] border-slate-300/85 p-4 sm:p-6 shadow-xs scroll-mt-16">
                     <!-- Header Tab Tiering -->
                     <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-100">
                         <div v-if="isWelfareMode" class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 overflow-x-auto no-scrollbar max-w-full border border-slate-200/90">
@@ -1530,7 +1530,7 @@ function exportExcel() {
                                 :key="grp.key"
                                 type="button"
                                 @click="openUnmatchedModal(grp)"
-                                class="w-full text-left p-3.5 rounded-2xl border border-slate-200/90 bg-slate-50/70 hover:border-emerald-300 hover:bg-emerald-50/40 active:scale-[0.99] transition-all cursor-pointer flex items-center justify-between gap-3 group"
+                                class="w-full text-left p-3.5 rounded-2xl border-[1.5px] border-slate-300/85 bg-white hover:border-emerald-400 hover:bg-emerald-50/40 active:scale-[0.99] shadow-2xs transition-all cursor-pointer flex items-center justify-between gap-3 group"
                             >
                                 <div class="min-w-0">
                                     <p class="text-xs font-bold text-slate-900 group-hover:text-emerald-950 break-words">{{ isWelfareMode ? `Ds. ${grp.desa}` : grp.name }}</p>
@@ -1590,7 +1590,7 @@ function exportExcel() {
                         </div>
 
                         <!-- Desktop Table -->
-                        <div class="hidden md:block overflow-x-auto rounded-2xl border border-slate-200/90">
+                        <div class="hidden md:block overflow-x-auto rounded-2xl border-[1.5px] border-slate-300/85">
                             <table class="w-full text-left border-collapse text-xs">
                                 <thead class="bg-slate-50 text-slate-600 border-b border-slate-200 uppercase text-[10.5px] font-bold tracking-wider">
                                     <tr>
@@ -1705,7 +1705,7 @@ function exportExcel() {
                         </div>
 
                         <!-- Desktop Table -->
-                        <div class="hidden md:block overflow-x-auto rounded-2xl border border-slate-200/90">
+                        <div class="hidden md:block overflow-x-auto rounded-2xl border-[1.5px] border-slate-300/85">
                             <table class="w-full text-left border-collapse text-xs">
                                 <thead class="bg-slate-50 text-slate-600 border-b border-slate-200 uppercase text-[10.5px] font-bold tracking-wider">
                                     <tr>
@@ -1854,7 +1854,7 @@ function exportExcel() {
                             :key="v.kode"
                             type="button"
                             @click="selectedVillageModal = v; quadrantGroupModal = null"
-                            class="w-full text-left p-3 rounded-2xl border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/40 transition-all flex items-center justify-between gap-3 cursor-pointer"
+                            class="w-full text-left p-3 rounded-2xl bg-white border-[1.5px] border-slate-300/85 hover:border-emerald-400 hover:bg-emerald-50/40 shadow-2xs transition-all flex items-center justify-between gap-3 cursor-pointer"
                         >
                             <div class="min-w-0">
                                 <p class="text-xs font-bold text-slate-900">{{ v.desa }}</p>
@@ -1871,7 +1871,7 @@ function exportExcel() {
                             :key="sc.npsn"
                             type="button"
                             @click="selectedSchoolModal = sc; quadrantGroupModal = null"
-                            class="w-full text-left p-3 rounded-2xl border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/40 transition-all flex items-center justify-between gap-3 cursor-pointer"
+                            class="w-full text-left p-3 rounded-2xl bg-white border-[1.5px] border-slate-300/85 hover:border-emerald-400 hover:bg-emerald-50/40 shadow-2xs transition-all flex items-center justify-between gap-3 cursor-pointer"
                         >
                             <div class="min-w-0">
                                 <p class="text-xs font-bold text-slate-900">{{ sc.nama }}</p>

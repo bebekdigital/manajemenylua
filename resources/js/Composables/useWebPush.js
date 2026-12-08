@@ -1,7 +1,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { usePage } from '@inertiajs/vue3';
 
-const SW_SCRIPT_URL = '/sw.js?v=194';
+const SW_SCRIPT_URL = '/sw.js?v=195';
 
 function urlBase64ToUint8Array(base64String) {
     const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
@@ -49,7 +49,7 @@ async function ensureActiveServiceWorker() {
         reg.waiting.postMessage({ type: 'SKIP_WAITING' });
     }
 
-    const activeMatchesVersion = reg.active && String(reg.active.scriptURL || '').includes('v=194');
+    const activeMatchesVersion = reg.active && String(reg.active.scriptURL || '').includes('v=195');
     if (activeMatchesVersion && !reg.installing && !reg.waiting) {
         return reg;
     }
@@ -59,7 +59,7 @@ async function ensureActiveServiceWorker() {
         await withTimeout(
             new Promise((resolve, reject) => {
                 const check = () => {
-                    const currentActive = reg.active && String(reg.active.scriptURL || '').includes('v=194');
+                    const currentActive = reg.active && String(reg.active.scriptURL || '').includes('v=195');
                     if (worker.state === 'activated' || currentActive) {
                         worker.removeEventListener('statechange', check);
                         resolve(reg);

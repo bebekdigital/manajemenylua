@@ -1412,7 +1412,7 @@ onBeforeUnmount(() => {
             'bg-white overflow-hidden transition-colors',
             isFullscreen
                 ? 'fixed inset-0 z-[900] w-screen h-screen p-3 sm:p-5 flex flex-col'
-                : 'rounded-3xl border border-slate-200/90 p-4 sm:p-6 shadow-xs mb-5 w-full max-w-full min-w-0',
+                : 'rounded-3xl border-[1.5px] border-slate-300/85 p-4 sm:p-6 shadow-xs mb-5 w-full max-w-full min-w-0',
         ]"
     >
         <!-- Header: Judul, Tab Switcher [Peta | Bar] + Badge Ringkasan + Fullscreen -->
@@ -1807,7 +1807,7 @@ onBeforeUnmount(() => {
         <!-- ============================================================ -->
         <!-- VIEW 2: TAMPILAN GRAFIK HORIZONTAL BAR                       -->
         <!-- ============================================================ -->
-        <div v-show="activeView === 'bar'" class="w-full h-[380px] sm:h-[460px] rounded-2xl border border-slate-200/90 bg-white p-3 sm:p-4 flex flex-col">
+        <div v-show="activeView === 'bar'" class="w-full h-[380px] sm:h-[460px] rounded-2xl border-[1.5px] border-slate-300/85 bg-white p-3 sm:p-4 flex flex-col">
             <!-- Toolbar: Pencarian Cepat & Filter Jumlah Top -->
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 mb-2 border-b border-slate-100 shrink-0">
                 <div class="relative w-full sm:w-72">
@@ -1867,7 +1867,7 @@ onBeforeUnmount(() => {
                         v-for="(item, idx) in displayedDesas"
                         :key="item.key"
                         @click="openDesaModal(item)"
-                        class="group p-3 sm:p-3.5 rounded-2xl bg-slate-50/70 hover:bg-emerald-50/40 border border-slate-200/80 hover:border-emerald-200 transition-all cursor-pointer space-y-2"
+                        class="group p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-emerald-50/40 border-[1.5px] border-slate-300/85 hover:border-emerald-400 shadow-2xs transition-all cursor-pointer space-y-2"
                         :title="`Klik untuk melihat daftar ${item.count} siswa dari Desa ${item.desa} (Kec. ${item.kecamatan})`"
                     >
                         <div class="flex items-start justify-between gap-3">
@@ -1932,7 +1932,7 @@ onBeforeUnmount(() => {
                         v-for="(item, idx) in displayedKecamatans"
                         :key="item.key"
                         @click="openKecamatanModal(item)"
-                        class="group p-3 sm:p-3.5 rounded-2xl bg-slate-50/70 hover:bg-emerald-50/40 border border-slate-200/80 hover:border-emerald-200 transition-all cursor-pointer space-y-2"
+                        class="group p-3 sm:p-3.5 rounded-2xl bg-white hover:bg-emerald-50/40 border-[1.5px] border-slate-300/85 hover:border-emerald-400 shadow-2xs transition-all cursor-pointer space-y-2"
                         :title="`Klik untuk melihat daftar ${item.count} siswa dari Kec. ${item.kecamatan} (${item.kabupaten})`"
                     >
                         <div class="flex items-start justify-between gap-3">

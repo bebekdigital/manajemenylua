@@ -768,7 +768,7 @@ const maxEducationCount = computed(() => Math.max(...educationBreakdown.value.ma
             <!-- ============================================================ -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mb-5">
                 <!-- Card 1: Pegawai Aktif / Total -->
-                <div class="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex items-center gap-4">
+                <div class="p-4 sm:p-5 rounded-2xl bg-white border-[1.5px] border-slate-300/85 shadow-xs flex items-center gap-4">
                     <div class="w-12 h-12 rounded-2xl bg-yellow-200 border border-yellow-300/80 flex items-center justify-center text-emerald-950 shadow-2xs shrink-0">
                         <span class="material-symbols-outlined text-[24px] filled-icon">groups</span>
                     </div>
@@ -788,7 +788,7 @@ const maxEducationCount = computed(() => Math.max(...educationBreakdown.value.ma
                 </div>
 
                 <!-- Card 2: Komposisi Tugas (Pendidik & Kependidikan) -->
-                <div class="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex items-center gap-4">
+                <div class="p-4 sm:p-5 rounded-2xl bg-white border-[1.5px] border-slate-300/85 shadow-xs flex items-center gap-4">
                     <div class="w-12 h-12 rounded-2xl bg-yellow-200 border border-yellow-300/80 flex items-center justify-center text-emerald-950 shadow-2xs shrink-0">
                         <span class="material-symbols-outlined text-[24px]">work</span>
                     </div>
@@ -809,7 +809,7 @@ const maxEducationCount = computed(() => Math.max(...educationBreakdown.value.ma
             <!-- ============================================================ -->
             <!-- GRAFIK BATANG SEBARAN PEGAWAI & LIST INTERAKTIF              -->
             <!-- ============================================================ -->
-            <div class="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-6 shadow-xs mb-5">
+            <div class="bg-white rounded-3xl border-[1.5px] border-slate-300/85 p-4 sm:p-6 shadow-xs mb-5">
                 <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100 flex-wrap gap-2">
                     <div class="flex items-center gap-2">
                         <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>
@@ -1015,7 +1015,7 @@ const maxEducationCount = computed(() => Math.max(...educationBreakdown.value.ma
                                 v-for="(emp, idx) in displayedEmployees"
                                 :key="emp.id || idx"
                                 :href="`/staff/${emp.id}`"
-                                class="p-3 rounded-xl bg-slate-50/80 border border-slate-200/80 flex items-center justify-between gap-3 hover:border-emerald-300 transition-colors"
+                                class="p-3 rounded-xl bg-white border-[1.5px] border-slate-300/85 shadow-2xs flex items-center justify-between gap-3 hover:border-emerald-400 transition-colors"
                             >
                                 <div class="flex items-center gap-2.5 min-w-0">
                                     <span
@@ -1041,7 +1041,7 @@ const maxEducationCount = computed(() => Math.max(...educationBreakdown.value.ma
                         </div>
 
                         <!-- Desktop Table -->
-                        <div class="hidden md:block overflow-hidden rounded-xl border border-slate-200/90 shadow-2xs max-h-[380px] overflow-y-auto">
+                        <div class="hidden md:block overflow-hidden rounded-xl border-[1.5px] border-slate-300/85 shadow-2xs max-h-[380px] overflow-y-auto">
                             <table class="w-full text-left border-collapse text-xs">
                                 <thead class="sticky top-0 bg-slate-100 text-slate-700 border-b border-slate-200 uppercase text-[10.5px] font-bold tracking-wider">
                                     <tr>
@@ -1099,7 +1099,7 @@ const maxEducationCount = computed(() => Math.max(...educationBreakdown.value.ma
             <!-- ============================================================ -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5 mb-5">
                 <!-- Gender Pegawai -->
-                <div class="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-6 shadow-xs flex flex-col justify-between">
+                <div class="bg-white rounded-3xl border-[1.5px] border-slate-300/85 p-4 sm:p-6 shadow-xs flex flex-col justify-between">
                     <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
                         <div class="flex items-center gap-2">
                             <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>
@@ -1112,7 +1112,7 @@ const maxEducationCount = computed(() => Math.max(...educationBreakdown.value.ma
                         </span>
                     </div>
 
-                    <div class="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs">
+                    <div class="p-4 sm:p-5 rounded-2xl bg-white border-[1.5px] border-slate-300/85 shadow-xs">
                         <div class="flex items-center justify-between text-xs sm:text-[13.5px] font-bold mb-2.5 sm:mb-3">
                             <div class="flex items-center gap-2 text-cyan-950">
                                 <span :class="['inline-flex items-center justify-center w-6 h-6 rounded-lg text-[11px] font-bold border shadow-2xs', getGenderBadgeClass('L')]">L</span>
@@ -1147,7 +1147,7 @@ const maxEducationCount = computed(() => Math.max(...educationBreakdown.value.ma
                 </div>
 
                 <!-- Jenis Kepegawaian (Pendidik / Kependidikan / Lainnya) -->
-                <div class="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-6 shadow-xs flex flex-col justify-between">
+                <div class="bg-white rounded-3xl border-[1.5px] border-slate-300/85 p-4 sm:p-6 shadow-xs flex flex-col justify-between">
                     <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
                         <div class="flex items-center gap-2">
                             <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>
@@ -1160,7 +1160,7 @@ const maxEducationCount = computed(() => Math.max(...educationBreakdown.value.ma
                         </span>
                     </div>
 
-                    <div class="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs">
+                    <div class="p-4 sm:p-5 rounded-2xl bg-white border-[1.5px] border-slate-300/85 shadow-xs">
                         <div class="flex items-center justify-between text-xs sm:text-[13.5px] font-bold mb-2.5 sm:mb-3 gap-2 flex-wrap">
                             <div class="flex items-center gap-2 text-emerald-950">
                                 <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg text-[11px] font-bold border shadow-2xs bg-emerald-50 text-emerald-800 border-emerald-200">P</span>
@@ -1208,7 +1208,7 @@ const maxEducationCount = computed(() => Math.max(...educationBreakdown.value.ma
             <!-- ============================================================ -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
                 <!-- Jenjang Kepegawaian -->
-                <div class="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-6 shadow-xs">
+                <div class="bg-white rounded-3xl border-[1.5px] border-slate-300/85 p-4 sm:p-6 shadow-xs">
                     <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
                         <div class="flex items-center gap-2">
                             <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>
@@ -1245,7 +1245,7 @@ const maxEducationCount = computed(() => Math.max(...educationBreakdown.value.ma
                 </div>
 
                 <!-- Pendidikan Terakhir -->
-                <div class="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-6 shadow-xs">
+                <div class="bg-white rounded-3xl border-[1.5px] border-slate-300/85 p-4 sm:p-6 shadow-xs">
                     <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
                         <div class="flex items-center gap-2">
                             <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>

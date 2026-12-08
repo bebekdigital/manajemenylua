@@ -32,7 +32,7 @@ defineProps({
 <template>
     <Link
         :href="`/students/${student.nisn || student.id}`"
-        class="p-3 rounded-2xl border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/40 transition-all flex items-center justify-between gap-3 group"
+        class="p-3 rounded-2xl bg-white border-[1.5px] border-slate-300/85 hover:border-emerald-400 hover:bg-emerald-50/40 shadow-2xs transition-all flex items-center justify-between gap-3 group"
     >
         <div class="flex items-center gap-2.5 min-w-0 flex-1">
             <span class="w-6 h-6 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-bold flex items-center justify-center shrink-0">

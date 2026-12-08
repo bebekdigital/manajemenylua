@@ -315,7 +315,7 @@ const modalFilteredStudents = computed(() => {
 </script>
 
 <template>
-    <div class="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-6 shadow-xs mb-5">
+    <div class="bg-white rounded-3xl border-[1.5px] border-slate-300/85 p-4 sm:p-6 shadow-xs mb-5">
         <!-- Header: Judul & Ringkasan -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-100">
             <div class="flex items-center gap-2">
