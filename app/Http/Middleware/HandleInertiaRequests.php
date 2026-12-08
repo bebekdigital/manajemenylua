@@ -37,25 +37,47 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         $user = $request->user();
-        $canViewEmployee = $user ? RolePermission::canAccess($user, 'employee_detail_history', 'view') : false;
-        $emp = $user ? $user->employeeProfile() : null;
+        if (! $user) {
+            return [
+                ...parent::share($request),
+                'auth' => [
+                    'user' => null,
+                    'permissions' => [
+                        'can_view_employee' => false,
+                    ],
+                ],
+                'pending_approvals_count' => 0,
+                'webPush' => [
+                    'vapidPublicKey' => '',
+                    'enabled' => false,
+                ],
+                'flash' => [
+                    'success' => fn () => $request->session()->get('success'),
+                    'error' => fn () => $request->session()->get('error'),
+                    'import_summary' => fn () => $request->session()->get('import_summary'),
+                ],
+            ];
+        }
+
+        $canViewEmployee = RolePermission::canAccess($user, 'employee_detail_history', 'view');
+        $emp = $user->employeeProfile();
         if ($emp) {
             $emp->loadMissing(['positions', 'currentPosition']);
         }
         $activePositions = $emp ? $emp->activePositions() : collect([]);
         $currentPos = $activePositions->first() ?? ($emp ? ($emp->currentPosition ?? $emp->positions()->orderByDesc('tmt_jabatan')->first()) : null);
         $activeRoleNames = $emp ? $emp->activeRoleNames() : [];
-        $unitKerja = $currentPos?->unit_kerja ?: ($emp?->unit_keaktifan_dapodik ?: ($user?->unit ?? ''));
-        $rawJk = strtoupper(trim((string) ($emp?->jk ?: ($user?->jk ?: 'L'))));
+        $unitKerja = $currentPos?->unit_kerja ?: ($emp?->unit_keaktifan_dapodik ?: ($user->unit ?? ''));
+        $rawJk = strtoupper(trim((string) ($emp?->jk ?: ($user->jk ?: 'L'))));
         $normalizedJk = (str_starts_with($rawJk, 'P') || str_starts_with($rawJk, 'W')) ? 'P' : 'L';
         $resolvedJabatan = $activeRoleNames !== []
             ? implode(', ', $activeRoleNames)
-            : ($currentPos?->jabatan ?: ($user?->jabatan ?? ''));
+            : ($currentPos?->jabatan ?: ($user->jabatan ?? ''));
 
         return [
             ...parent::share($request),
             'auth' => [
-                'user' => $user ? [
+                'user' => [
                     'id' => $user->id,
                     'name' => $emp?->nama ?: $user->name,
                     'username' => $user->username,
@@ -66,12 +88,12 @@ class HandleInertiaRequests extends Middleware
                     'jabatan' => $resolvedJabatan,
                     'must_change_password' => (bool) ($user->must_change_password ?? false),
                     'can_view_employee' => $canViewEmployee,
-                ] : null,
+                ],
                 'permissions' => [
                     'can_view_employee' => $canViewEmployee,
                 ],
             ],
-            'pending_approvals_count' => fn () => $user ? $user->getPendingPermitApprovals()->count() : 0,
+            'pending_approvals_count' => fn () => $user->getPendingPermitApprovals()->count(),
             'webPush' => [
                 'vapidPublicKey' => (string) config('webpush.public_key', ''),
                 'enabled' => filled(config('webpush.public_key')) && filled(config('webpush.private_key')),

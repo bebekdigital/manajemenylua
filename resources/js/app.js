@@ -14,6 +14,20 @@ router.on('navigate', () => {
     }
 });
 
+const MATERIAL_SYMBOLS_HREF =
+    'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0..1,0&display=swap';
+
+function ensureMaterialSymbolsLoaded() {
+    if (typeof document === 'undefined') return;
+    if (document.getElementById('material-symbols-font')) return;
+
+    const link = document.createElement('link');
+    link.id = 'material-symbols-font';
+    link.rel = 'stylesheet';
+    link.href = MATERIAL_SYMBOLS_HREF;
+    document.head.appendChild(link);
+}
+
 const pages = import.meta.glob('./Pages/**/*.vue');
 
 createInertiaApp({
@@ -22,6 +36,8 @@ createInertiaApp({
         if (name === 'Auth/Login') {
             return Login;
         }
+
+        ensureMaterialSymbolsLoaded();
 
         const page = await pages[`./Pages/${name}.vue`]();
 
