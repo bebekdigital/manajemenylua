@@ -143,47 +143,56 @@ class User extends Authenticatable
 
         $this->hasResolvedEmployeeProfile = true;
 
-        if (! empty($this->nipy)) {
-            $emp = Employee::where('nipy', $this->nipy)->first();
-            if ($emp) {
-                return $this->cachedEmployeeProfile = $emp;
+        $cacheKey = 'user_emp_profile_id_'.$this->id.'_v'.Employee::cacheVersion();
+        $resolvedId = Cache::remember($cacheKey, 300, function (): int {
+            if (! empty($this->nipy)) {
+                $empId = Employee::where('nipy', $this->nipy)->value('id');
+                if ($empId) {
+                    return (int) $empId;
+                }
             }
-        }
 
-        if (! empty($this->username)) {
-            $emp = Employee::where('nipy', $this->username)->first();
-            if ($emp) {
-                return $this->cachedEmployeeProfile = $emp;
+            if (! empty($this->username)) {
+                $empId = Employee::where('nipy', $this->username)->value('id');
+                if ($empId) {
+                    return (int) $empId;
+                }
             }
-        }
 
-        if (! empty($this->email)) {
-            $emp = Employee::where('email', $this->email)->first();
-            if ($emp) {
-                return $this->cachedEmployeeProfile = $emp;
+            if (! empty($this->email)) {
+                $empId = Employee::where('email', $this->email)->value('id');
+                if ($empId) {
+                    return (int) $empId;
+                }
             }
-        }
 
-        $emp = Employee::where('nama', $this->name)->first();
-        if ($emp) {
-            return $this->cachedEmployeeProfile = $emp;
-        }
-
-        $nameParts = preg_split('/\s+/', trim((string) $this->name)) ?: [];
-        $keyword = $nameParts[0] ?? '';
-        if (mb_strlen($keyword) >= 3) {
-            $candidates = Employee::query()
-                ->select(['id', 'nipy', 'nama', 'gelar_depan', 'gelar_belakang', 'email', 'jk', 'unit_kerja', 'jabatan', 'tanggal_lahir'])
-                ->where('nama', 'like', '%'.$keyword.'%')
-                ->limit(25)
-                ->get();
-
-            $matched = $candidates->first(function (Employee $e) {
-                return $e->nama_lengkap_gelar === $this->name || $e->nama === $this->name;
-            });
-            if ($matched) {
-                return $this->cachedEmployeeProfile = $matched;
+            $empId = Employee::where('nama', $this->name)->value('id');
+            if ($empId) {
+                return (int) $empId;
             }
+
+            $nameParts = preg_split('/\s+/', trim((string) $this->name)) ?: [];
+            $keyword = $nameParts[0] ?? '';
+            if (mb_strlen($keyword) >= 3) {
+                $candidates = Employee::query()
+                    ->select(['id', 'nama', 'gelar_depan', 'gelar_belakang'])
+                    ->where('nama', 'like', '%'.$keyword.'%')
+                    ->limit(25)
+                    ->get();
+
+                $matched = $candidates->first(function (Employee $e) {
+                    return $e->nama_lengkap_gelar === $this->name || $e->nama === $this->name;
+                });
+                if ($matched) {
+                    return (int) $matched->id;
+                }
+            }
+
+            return 0;
+        });
+
+        if ($resolvedId > 0) {
+            return $this->cachedEmployeeProfile = Employee::find($resolvedId);
         }
 
         return $this->cachedEmployeeProfile = null;
