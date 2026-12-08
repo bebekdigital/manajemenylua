@@ -10,6 +10,7 @@ use App\Models\RolePermission;
 use App\Models\Student;
 use App\Models\StudentAcademicRecord;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
@@ -22,9 +23,12 @@ class StatisticsController extends Controller
      */
     public function index(Request $request): Response
     {
-        // Auto-fix for any incorrect jenjang in classrooms table
-        Classroom::where('unit', 'LIKE', '%SMP%')->where('jenjang', 'SD')->update(['jenjang' => 'SMP']);
-        Classroom::where('unit', 'LIKE', '%SD%')->where('jenjang', 'SMP')->update(['jenjang' => 'SD']);
+        Cache::remember('classroom_jenjang_autofix_v1', 3600, function (): bool {
+            Classroom::where('unit', 'LIKE', '%SMP%')->where('jenjang', 'SD')->update(['jenjang' => 'SMP']);
+            Classroom::where('unit', 'LIKE', '%SD%')->where('jenjang', 'SMP')->update(['jenjang' => 'SD']);
+
+            return true;
+        });
 
         // 1. Ambil seluruh data tahun ajaran dari DB (database-agnostic)
         $allAcademicYears = AcademicYear::all(['id', 'name', 'semester', 'start_date', 'end_date'])
@@ -93,6 +97,77 @@ class StatisticsController extends Controller
             'end_date' => $matchingYears->max('end_date') ? (is_string($matchingYears->max('end_date')) ? $matchingYears->max('end_date') : $matchingYears->max('end_date')->format('Y-m-d')) : null,
         ];
 
+        $studentCacheVersion = Student::cacheVersion();
+        $cacheKeyPeriod = 'stats_period_v'.$studentCacheVersion.'_'.md5($selectedYearName.'|'.$selectedSemester);
+        $cacheKeyChart = 'stats_all_chart_v'.$studentCacheVersion;
+
+        $cachedPeriod = null;
+        $resolvePeriodData = function () use (&$cachedPeriod, $cacheKeyPeriod, $matchingYearIds, $selectedYearData): array {
+            if ($cachedPeriod !== null) {
+                return $cachedPeriod;
+            }
+
+            return $cachedPeriod = Cache::remember($cacheKeyPeriod, 180, fn (): array => $this->buildPeriodStudentStats($matchingYearIds, $selectedYearData));
+        };
+
+        $resolveAllStudentsChart = function () use ($cacheKeyChart): array {
+            return Cache::remember($cacheKeyChart, 180, function (): array {
+                return Student::query()
+                    ->with('currentRecord:id,student_id,program')
+                    ->select(['id', 'nama', 'jk', 'status_keaktifan', 'status_registrasi', 'unit', 'unit_pesantren', 'jenjang', 'angkatan', 'tanggal_diterima'])
+                    ->get()
+                    ->map(function ($s) {
+                        return [
+                            'id' => $s->id,
+                            'nama' => $s->nama,
+                            'jk' => strtoupper(trim((string) ($s->jk ?? ''))),
+                            'status_keaktifan' => $s->status_keaktifan,
+                            'status_registrasi' => $s->status_registrasi ?: 'Siswa Baru',
+                            'unit' => $s->unit,
+                            'unit_pesantren' => $s->unit_pesantren,
+                            'program' => $s->currentRecord?->program,
+                            'jenjang' => $s->jenjang,
+                            'angkatan' => $s->angkatan,
+                            'tanggal_diterima' => $s->tanggal_diterima ? $s->tanggal_diterima->format('Y-m-d') : null,
+                        ];
+                    })
+                    ->toArray();
+            });
+        };
+
+        return Inertia::render('Statistics/StudentStatistics', [
+            'students' => Inertia::defer(fn (): array => $resolvePeriodData()['students']),
+            'allStudents' => Inertia::defer($resolveAllStudentsChart),
+            'studentsPerClass' => Inertia::defer(fn (): array => $resolvePeriodData()['studentsPerClass']),
+            'educationUnits' => fn () => Department::satuanPendidikanUnits(),
+            'selectedAcademicYear' => $selectedYearData,
+            'currentAcademicYear' => $currentYear ? [
+                'id' => $currentYear->id,
+                'name' => $currentYear->name,
+                'semester' => $currentYear->semester,
+                'start_date' => $currentYear->start_date ? (is_string($currentYear->start_date) ? $currentYear->start_date : $currentYear->start_date->format('Y-m-d')) : null,
+                'end_date' => $currentYear->end_date ? (is_string($currentYear->end_date) ? $currentYear->end_date : $currentYear->end_date->format('Y-m-d')) : null,
+            ] : null,
+            'availableAcademicYears' => $availableYearNames,
+            'allAcademicYears' => $allAcademicYears->map(fn ($y) => [
+                'id' => $y->id,
+                'name' => $y->name,
+                'semester' => $y->semester,
+                'start_date' => $y->start_date ? (is_string($y->start_date) ? $y->start_date : $y->start_date->format('Y-m-d')) : null,
+                'end_date' => $y->end_date ? (is_string($y->end_date) ? $y->end_date : $y->end_date->format('Y-m-d')) : null,
+            ])->values()->toArray(),
+        ]);
+    }
+
+    /**
+     * Build cached student and classroom statistics for a given academic period.
+     *
+     * @param  array<int, int>  $matchingYearIds
+     * @param  array<string, mixed>  $selectedYearData
+     * @return array{students: array<int, array<string, mixed>>, studentsPerClass: array<int, array<string, mixed>>}
+     */
+    private function buildPeriodStudentStats(array $matchingYearIds, array $selectedYearData): array
+    {
         $studentsPerClass = [];
 
         if (! empty($matchingYearIds)) {
@@ -259,49 +334,10 @@ class StatisticsController extends Controller
             ->values()
             ->toArray();
 
-        $allStudentsForChart = Student::query()
-            ->with('currentRecord:id,student_id,program')
-            ->select(['id', 'nama', 'jk', 'status_keaktifan', 'status_registrasi', 'unit', 'unit_pesantren', 'jenjang', 'angkatan', 'tanggal_diterima'])
-            ->get()
-            ->map(function ($s) {
-                return [
-                    'id' => $s->id,
-                    'nama' => $s->nama,
-                    'jk' => strtoupper(trim((string) ($s->jk ?? ''))),
-                    'status_keaktifan' => $s->status_keaktifan,
-                    'status_registrasi' => $s->status_registrasi ?: 'Siswa Baru',
-                    'unit' => $s->unit,
-                    'unit_pesantren' => $s->unit_pesantren,
-                    'program' => $s->currentRecord?->program,
-                    'jenjang' => $s->jenjang,
-                    'angkatan' => $s->angkatan,
-                    'tanggal_diterima' => $s->tanggal_diterima ? $s->tanggal_diterima->format('Y-m-d') : null,
-                ];
-            })
-            ->toArray();
-
-        return Inertia::render('Statistics/StudentStatistics', [
+        return [
             'students' => $students,
-            'allStudents' => $allStudentsForChart,
             'studentsPerClass' => $studentsPerClass,
-            'educationUnits' => fn () => Department::satuanPendidikanUnits(),
-            'selectedAcademicYear' => $selectedYearData,
-            'currentAcademicYear' => $currentYear ? [
-                'id' => $currentYear->id,
-                'name' => $currentYear->name,
-                'semester' => $currentYear->semester,
-                'start_date' => $currentYear->start_date ? (is_string($currentYear->start_date) ? $currentYear->start_date : $currentYear->start_date->format('Y-m-d')) : null,
-                'end_date' => $currentYear->end_date ? (is_string($currentYear->end_date) ? $currentYear->end_date : $currentYear->end_date->format('Y-m-d')) : null,
-            ] : null,
-            'availableAcademicYears' => $availableYearNames,
-            'allAcademicYears' => $allAcademicYears->map(fn ($y) => [
-                'id' => $y->id,
-                'name' => $y->name,
-                'semester' => $y->semester,
-                'start_date' => $y->start_date ? (is_string($y->start_date) ? $y->start_date : $y->start_date->format('Y-m-d')) : null,
-                'end_date' => $y->end_date ? (is_string($y->end_date) ? $y->end_date : $y->end_date->format('Y-m-d')) : null,
-            ])->values()->toArray(),
-        ]);
+        ];
     }
 
     /**
@@ -317,6 +353,32 @@ class StatisticsController extends Controller
         if (! $canView) {
             abort(403, 'Akses ditolak: Anda tidak memiliki izin untuk melihat statistik pegawai.');
         }
+
+        $empCacheKey = 'stats_staff_page_v'.Employee::cacheVersion();
+        $cachedStaffData = null;
+        $resolveStaffData = function () use (&$cachedStaffData, $empCacheKey): array {
+            if ($cachedStaffData !== null) {
+                return $cachedStaffData;
+            }
+
+            return $cachedStaffData = Cache::remember($empCacheKey, 180, fn (): array => $this->buildStaffStatisticsPayload());
+        };
+
+        return Inertia::render('Statistics/EmployeeStatistics', [
+            'employees' => Inertia::defer(fn (): array => $resolveStaffData()['employees']),
+            'metrics' => Inertia::defer(fn (): array => $resolveStaffData()['metrics']),
+            'unitStats' => Inertia::defer(fn (): array => $resolveStaffData()['unitStats']),
+            'employmentTypeStats' => Inertia::defer(fn (): array => $resolveStaffData()['employmentTypeStats']),
+        ]);
+    }
+
+    /**
+     * Build cached employee statistics payload for StaffStatistics page.
+     *
+     * @return array{employees: array<int, array<string, mixed>>, metrics: array<string, int>, unitStats: array<int, array<string, mixed>>, employmentTypeStats: array<int, array<string, mixed>>}
+     */
+    private function buildStaffStatisticsPayload(): array
+    {
 
         $with = [];
         if (Schema::hasTable('employee_positions')) {
@@ -415,7 +477,7 @@ class StatisticsController extends Controller
             ->values()
             ->all();
 
-        return Inertia::render('Statistics/EmployeeStatistics', [
+        return [
             'employees' => $employees,
             'metrics' => [
                 'total' => $totalEmployees,
@@ -424,9 +486,9 @@ class StatisticsController extends Controller
                 'male' => $genderL,
                 'female' => $genderP,
             ],
-            'unitStats' => $unitPositions,
-            'employmentTypeStats' => $employmentTypes,
-        ]);
+            'unitStats' => $unitPositions->values()->all(),
+            'employmentTypeStats' => $employmentTypes->values()->all(),
+        ];
     }
 
     /**

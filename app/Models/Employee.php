@@ -15,6 +15,25 @@ class Employee extends Model
 {
     use HasFactory;
 
+    public const CACHE_VERSION_KEY = 'employees_data_cache_version';
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => self::bumpCacheVersion());
+        static::deleted(fn () => self::bumpCacheVersion());
+    }
+
+    public static function cacheVersion(): int
+    {
+        return (int) Cache::get(self::CACHE_VERSION_KEY, 1);
+    }
+
+    public static function bumpCacheVersion(): void
+    {
+        Cache::put(self::CACHE_VERSION_KEY, self::cacheVersion() + 1, now()->addDay());
+        Cache::forget('dashboard_employee_stats');
+    }
+
     protected $fillable = [
         'nipy',
         'nama',

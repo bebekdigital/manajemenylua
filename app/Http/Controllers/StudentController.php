@@ -21,6 +21,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -94,101 +95,104 @@ class StudentController extends Controller
             'can_import' => RolePermission::canAccess($user, 'student_data', 'import'),
         ];
 
-        $students = Student::with([
-            'siblings',
-            'currentRecord.classroom',
-        ])
-            ->orderBy('unit')
-            ->orderBy('nama')
-            ->get()
-            ->map(function (Student $student) {
-                $record = $student->currentRecord;
-                $masterKeaktifan = $student->status_keaktifan ?: 'Aktif';
-                $normKeaktifan = strtolower(trim((string) $masterKeaktifan));
-                $isInactive = str_contains($normKeaktifan, 'tidak');
-                $isLulus = $normKeaktifan === 'lulus';
-
-                return [
-                    'nisn' => $student->nisn,
-                    'nama' => $student->nama,
-                    'nipd' => $student->nipd,
-                    'jk' => $student->jk,
-                    'ttl' => $student->ttl,
-                    'nik' => $student->nik,
-                    'no_kk' => $student->no_kk,
-                    'agama' => $student->agama,
-                    'unit' => $student->unit,
-                    'unit_pesantren' => $student->unit_pesantren ?? $record?->unit_pesantren,
-                    'program' => $student->program ?? $record?->program,
-                    'tingkat' => $record?->tingkat,
-                    'kelas' => $record?->classroom?->name,
-                    'angkatan' => $student->angkatan,
-                    'photo_url' => $student->photo_url,
-                    'jenjang' => $student->jenjang ?? $record?->classroom?->jenjang,
-                    'student_status' => $isInactive ? 'tidak_aktif' : ($isLulus ? 'lulus' : 'aktif'),
-                    'status_keaktifan' => $masterKeaktifan,
-                    'status_per_semester' => $record?->student_status ?: 'Aktif',
-                    'keterangan_tidak_aktif' => $isInactive ? ($student->keterangan_tidak_aktif ?? $record?->ket_tidak_aktif) : null,
-                    'tanggal_tidak_aktif' => $isInactive ? ($student->tanggal_tidak_aktif ? $student->tanggal_tidak_aktif->format('Y-m-d') : ($record?->tanggal_tidak_aktif?->format('Y-m-d'))) : null,
-                    'tanggal_lulus' => $isLulus ? ($student->tanggal_lulus ? $student->tanggal_lulus->format('Y-m-d') : null) : null,
-                    'formatted_tanggal_lulus' => $isLulus && $student->tanggal_lulus ? $student->tanggal_lulus->translatedFormat('d F Y') : null,
-                    'no_wa' => $student->no_wa,
-                    'sekolah_asal' => $student->sekolah_asal,
-                    'npsn' => $student->npsn,
-                    'status_keluarga' => $student->status_keluarga,
-                    'anak_ke' => $student->anak_ke,
-                    'diterima_di_jenjang' => $student->diterima_di_jenjang,
-                    'tanggal_diterima' => $student->tanggal_diterima ? $student->tanggal_diterima->format('Y-m-d') : null,
-                    'formatted_tanggal_diterima' => $student->tanggal_diterima ? $student->tanggal_diterima->translatedFormat('d F Y') : null,
-                    'info_psb' => $student->info_psb,
-                    'jalan' => $student->jalan,
-                    'rt' => $student->rt,
-                    'rw' => $student->rw,
-                    'dusun' => $student->dusun,
-                    'desa' => $student->desa,
-                    'kecamatan' => $student->kecamatan,
-                    'kabupaten' => $student->kabupaten,
-                    'provinsi' => $student->provinsi,
-                    'ayah' => [
-                        'nama' => $student->ayah_nama,
-                        'tahun_lahir' => $student->ayah_tahun_lahir,
-                        'pekerjaan' => $student->ayah_pekerjaan,
-                        'penghasilan' => $student->ayah_penghasilan,
-                        'status' => $student->ayah_status ?? 'Hidup',
-                    ],
-                    'ibu' => [
-                        'nama' => $student->ibu_nama,
-                        'tahun_lahir' => $student->ibu_tahun_lahir,
-                        'pekerjaan' => $student->ibu_pekerjaan,
-                        'penghasilan' => $student->ibu_penghasilan,
-                        'status' => $student->ibu_status ?? 'Hidup',
-                    ],
-                    'bisnis' => [
-                        'has_bisnis' => $student->has_bisnis ?? false,
-                        'jenis_bisnis' => $student->jenis_bisnis,
-                    ],
-                    'wali' => [
-                        'nama' => $student->wali_nama,
-                        'hubungan' => $student->wali_hubungan,
-                        'pekerjaan' => $student->wali_pekerjaan,
-                        'penghasilan' => $student->wali_penghasilan,
-                    ],
-                    'saudara' => $student->siblings->map(fn ($s) => [
-                        'nama' => $s->nama,
-                        'tanggal_lahir' => $s->tanggal_lahir?->format('Y-m-d'),
-                    ])->toArray(),
-                    'bantuan' => [
-                        'desil' => $student->desil ?? $record?->desil,
-                        'pip' => (bool) ($student->status_pip ?? $record?->status_pip ?? false),
-                        'pip_keterangan' => $student->pip_keterangan ?? $record?->pip_keterangan,
-                        'kip' => (bool) ($student->status_kip ?? $record?->status_kip ?? false),
-                        'no_kip' => $student->no_kip ?? $record?->no_kip,
-                    ],
-                ];
-            });
+        $cacheKey = 'students_directory_list_v'.Student::cacheVersion();
 
         return Inertia::render('Students', [
-            'students' => $students,
+            'students' => Inertia::defer(fn (): array => Cache::remember($cacheKey, 180, fn (): array => Student::with([
+                'siblings',
+                'currentRecord.classroom',
+            ])
+                ->orderBy('unit')
+                ->orderBy('nama')
+                ->get()
+                ->map(function (Student $student): array {
+                    $record = $student->currentRecord;
+                    $masterKeaktifan = $student->status_keaktifan ?: 'Aktif';
+                    $normKeaktifan = strtolower(trim((string) $masterKeaktifan));
+                    $isInactive = str_contains($normKeaktifan, 'tidak');
+                    $isLulus = $normKeaktifan === 'lulus';
+
+                    return [
+                        'id' => $student->id,
+                        'nisn' => $student->nisn,
+                        'nama' => $student->nama,
+                        'nipd' => $student->nipd,
+                        'jk' => $student->jk,
+                        'ttl' => $student->ttl,
+                        'nik' => $student->nik,
+                        'no_kk' => $student->no_kk,
+                        'agama' => $student->agama,
+                        'unit' => $student->unit,
+                        'unit_pesantren' => $student->unit_pesantren ?? $record?->unit_pesantren,
+                        'program' => $student->program ?? $record?->program,
+                        'tingkat' => $record?->tingkat,
+                        'kelas' => $record?->classroom?->name,
+                        'angkatan' => $student->angkatan,
+                        'photo_url' => $student->photo_url,
+                        'jenjang' => $student->jenjang ?? $record?->classroom?->jenjang,
+                        'student_status' => $isInactive ? 'tidak_aktif' : ($isLulus ? 'lulus' : 'aktif'),
+                        'status_keaktifan' => $masterKeaktifan,
+                        'status_per_semester' => $record?->student_status ?: 'Aktif',
+                        'keterangan_tidak_aktif' => $isInactive ? ($student->keterangan_tidak_aktif ?? $record?->ket_tidak_aktif) : null,
+                        'tanggal_tidak_aktif' => $isInactive ? ($student->tanggal_tidak_aktif ? $student->tanggal_tidak_aktif->format('Y-m-d') : ($record?->tanggal_tidak_aktif?->format('Y-m-d'))) : null,
+                        'tanggal_lulus' => $isLulus ? ($student->tanggal_lulus ? $student->tanggal_lulus->format('Y-m-d') : null) : null,
+                        'formatted_tanggal_lulus' => $isLulus && $student->tanggal_lulus ? $student->tanggal_lulus->translatedFormat('d F Y') : null,
+                        'no_wa' => $student->no_wa,
+                        'sekolah_asal' => $student->sekolah_asal,
+                        'npsn' => $student->npsn,
+                        'status_keluarga' => $student->status_keluarga,
+                        'anak_ke' => $student->anak_ke,
+                        'diterima_di_jenjang' => $student->diterima_di_jenjang,
+                        'tanggal_diterima' => $student->tanggal_diterima ? $student->tanggal_diterima->format('Y-m-d') : null,
+                        'formatted_tanggal_diterima' => $student->tanggal_diterima ? $student->tanggal_diterima->translatedFormat('d F Y') : null,
+                        'info_psb' => $student->info_psb,
+                        'jalan' => $student->jalan,
+                        'rt' => $student->rt,
+                        'rw' => $student->rw,
+                        'dusun' => $student->dusun,
+                        'desa' => $student->desa,
+                        'kecamatan' => $student->kecamatan,
+                        'kabupaten' => $student->kabupaten,
+                        'provinsi' => $student->provinsi,
+                        'ayah' => [
+                            'nama' => $student->ayah_nama,
+                            'tahun_lahir' => $student->ayah_tahun_lahir,
+                            'pekerjaan' => $student->ayah_pekerjaan,
+                            'penghasilan' => $student->ayah_penghasilan,
+                            'status' => $student->ayah_status ?? 'Hidup',
+                        ],
+                        'ibu' => [
+                            'nama' => $student->ibu_nama,
+                            'tahun_lahir' => $student->ibu_tahun_lahir,
+                            'pekerjaan' => $student->ibu_pekerjaan,
+                            'penghasilan' => $student->ibu_penghasilan,
+                            'status' => $student->ibu_status ?? 'Hidup',
+                        ],
+                        'bisnis' => [
+                            'has_bisnis' => $student->has_bisnis ?? false,
+                            'jenis_bisnis' => $student->jenis_bisnis,
+                        ],
+                        'wali' => [
+                            'nama' => $student->wali_nama,
+                            'hubungan' => $student->wali_hubungan,
+                            'pekerjaan' => $student->wali_pekerjaan,
+                            'penghasilan' => $student->wali_penghasilan,
+                        ],
+                        'saudara' => $student->siblings->map(fn ($s) => [
+                            'nama' => $s->nama,
+                            'tanggal_lahir' => $s->tanggal_lahir?->format('Y-m-d'),
+                        ])->toArray(),
+                        'bantuan' => [
+                            'desil' => $student->desil ?? $record?->desil,
+                            'pip' => (bool) ($student->status_pip ?? $record?->status_pip ?? false),
+                            'pip_keterangan' => $student->pip_keterangan ?? $record?->pip_keterangan,
+                            'kip' => (bool) ($student->status_kip ?? $record?->status_kip ?? false),
+                            'no_kip' => $student->no_kip ?? $record?->no_kip,
+                        ],
+                    ];
+                })
+                ->values()
+                ->all())),
             'permissions' => $permissions,
             'educationUnits' => fn () => Department::satuanPendidikanUnits(),
         ]);

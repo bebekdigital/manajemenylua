@@ -56,29 +56,50 @@ class EmployeeController extends Controller
             ? AcademicYear::find($selectedYearId)
             : (AcademicYear::current() ?? AcademicYear::first());
 
-        $query = Employee::with([
-            'records',
-            'positions',
-            'educationHistories',
-            'trainingHistories',
-            'documents',
-        ])->orderBy('nama');
+        $employeesResolver = function () use ($user, $dataScope, $myEmployee, $userUnits): array {
+            if ($dataScope === RolePermission::SCOPE_ALL) {
+                $cacheKey = 'staff_directory_all_v'.Employee::cacheVersion();
 
-        $employeeCollection = $query->get();
+                return Cache::remember($cacheKey, 180, function (): array {
+                    return Employee::with([
+                        'records',
+                        'positions',
+                        'educationHistories',
+                        'trainingHistories',
+                        'documents',
+                    ])
+                        ->orderBy('nama')
+                        ->get()
+                        ->map(fn (Employee $employee): array => $this->mapEmployeeForList($employee))
+                        ->values()
+                        ->all();
+                });
+            }
 
-        if ($user && $dataScope !== RolePermission::SCOPE_ALL) {
-            $employeeCollection = $employeeCollection
-                ->filter(fn (Employee $emp): bool => RolePermission::canAccessEmployee($user, $emp, $dataScope, $myEmployee, $userUnits))
-                ->values();
-        }
+            $employeeCollection = Employee::with([
+                'records',
+                'positions',
+                'educationHistories',
+                'trainingHistories',
+                'documents',
+            ])
+                ->orderBy('nama')
+                ->get();
 
-        $employees = $employeeCollection
-            ->map(function (Employee $employee) {
-                return $this->mapEmployeeForList($employee);
-            });
+            if ($user) {
+                $employeeCollection = $employeeCollection
+                    ->filter(fn (Employee $emp): bool => RolePermission::canAccessEmployee($user, $emp, $dataScope, $myEmployee, $userUnits))
+                    ->values();
+            }
+
+            return $employeeCollection
+                ->map(fn (Employee $employee): array => $this->mapEmployeeForList($employee))
+                ->values()
+                ->all();
+        };
 
         return Inertia::render('Staff', [
-            'employees' => $employees,
+            'employees' => Inertia::defer($employeesResolver),
             'isTeacher' => $isSelfScope,
             'dataScope' => $dataScope,
             'permissions' => [
