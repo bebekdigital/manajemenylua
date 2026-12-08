@@ -49,6 +49,10 @@ const props = defineProps({
         type: Object,
         default: () => ({}),
     },
+    referenceMetaByLevel: {
+        type: Object,
+        default: () => ({}),
+    },
 });
 
 const page = usePage();
@@ -153,7 +157,9 @@ onUnmounted(() => {
 // ============================================================
 const selectedUnit = ref(props.initialUnit || props.unitTabs?.[0]?.name || '');
 const searchQuery = ref('');
+const showAddForm = ref(false);
 const showReferencePanel = ref(false);
+const isReferenceConfirmOpen = ref(false);
 const confirmDeleteId = ref(null);
 const isBulkSaving = ref(false);
 const isSeedingSmp = ref(false);
@@ -165,10 +171,50 @@ const activeUnitConfig = computed(() => {
     return props.unitTabs.find((u) => u.name === selectedUnit.value) || props.unitTabs[0] || {
         name: selectedUnit.value,
         levels: [],
+        level_key: 'SMP',
         is_smp: false,
         default_minutes: 40,
         count: 0,
     };
+});
+
+const activeUnitLevelKey = computed(() => {
+    if (activeUnitConfig.value?.level_key) {
+        return String(activeUnitConfig.value.level_key).toUpperCase();
+    }
+    const upper = String(selectedUnit.value || '').toUpperCase();
+    if (upper.includes('SDIT') || upper.includes('SD ')) return 'SD';
+    if (upper.includes('SMA') || upper.includes('SMK')) return 'SMA';
+    return 'SMP';
+});
+
+const activeReferenceMeta = computed(() => {
+    const byLevel = props.referenceMetaByLevel || {};
+    return byLevel[activeUnitLevelKey.value] || props.smpReferenceMeta || {
+        level_key: activeUnitLevelKey.value,
+        level_label: activeUnitLevelKey.value,
+        regulation: 'Permendikbudristek No. 12 Tahun 2024 (Kurikulum Merdeka)',
+        jp_minutes: savedUnitMinutes.value || 40,
+        mandatory_intra_jp: 0,
+        mandatory_p5_jp: 0,
+        mandatory_total_jp: 0,
+        mulok_max_jp: 2,
+        template_items: [],
+    };
+});
+
+const referencePreviewItems = computed(() => {
+    const existingNames = new Set(
+        rowsInSelectedUnit.value.map((r) => String(r.name || '').trim().toLowerCase())
+    );
+    return (activeReferenceMeta.value?.template_items || []).map((item) => ({
+        ...item,
+        alreadyExists: existingNames.has(String(item.name || '').trim().toLowerCase()),
+    }));
+});
+
+const referencePendingCount = computed(() => {
+    return referencePreviewItems.value.filter((item) => !item.alreadyExists).length;
 });
 
 const savedUnitMinutes = computed(() => {
@@ -413,6 +459,10 @@ function resetDirtyChanges() {
     editableRows.value = buildEditableRows(props.subjects);
 }
 
+function openReferencePreviewModal() {
+    isReferenceConfirmOpen.value = true;
+}
+
 function loadSmpReferenceTemplate() {
     if (isSeedingSmp.value) return;
     isSeedingSmp.value = true;
@@ -423,6 +473,7 @@ function loadSmpReferenceTemplate() {
             preserveScroll: true,
             onFinish: () => {
                 isSeedingSmp.value = false;
+                isReferenceConfirmOpen.value = false;
             },
         }
     );
@@ -642,9 +693,9 @@ const activeMaterialGradeOptions = computed(() => {
             </div>
 
             <template v-else>
-                <!-- Segmented Unit Tabs -->
-                <div class="overflow-x-auto no-scrollbar max-w-full -mx-4 px-4 sm:mx-0 sm:px-0">
-                    <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 border border-slate-200/90 shrink-0">
+                <!-- Segmented Unit Tabs (Style Identik Daftar Kelas) -->
+                <div>
+                    <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 overflow-x-auto no-scrollbar max-w-full border border-slate-200/90">
                         <button
                             v-for="tab in unitTabs"
                             :key="tab.name"
@@ -670,57 +721,31 @@ const activeMaterialGradeOptions = computed(() => {
                     </div>
                 </div>
 
-                <!-- Ringkasan Beban Belajar Unit -->
-                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                    <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-                        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Mapel Aktif</p>
-                        <div class="mt-1 flex items-baseline gap-1.5">
-                            <span class="text-2xl font-extrabold text-slate-900">{{ unitStats.activeCount }}</span>
-                            <span class="text-xs font-medium text-slate-500">dari {{ unitStats.totalCount }} mapel</span>
-                        </div>
-                    </div>
-
-                    <div class="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-2xs">
-                        <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-800">Total Beban JP</p>
-                        <div class="mt-1 flex items-baseline gap-1.5">
-                            <span class="text-2xl font-extrabold text-emerald-950">{{ unitStats.totalJp }}</span>
-                            <span class="text-xs font-semibold text-emerald-800">JP / minggu</span>
-                        </div>
-                    </div>
-
-                    <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-                        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Wajib vs Mulok/Khas</p>
-                        <div class="mt-1 flex items-baseline gap-1.5">
-                            <span class="text-xl font-extrabold text-slate-900">{{ unitStats.wajibJp }}</span>
-                            <span class="text-xs font-medium text-slate-500">Wajib</span>
-                            <span class="text-slate-300">•</span>
-                            <span class="text-xl font-extrabold text-amber-800">{{ unitStats.mulokKhasJp }}</span>
-                            <span class="text-xs font-medium text-slate-500">Mulok/Khas</span>
-                        </div>
-                    </div>
-
-                    <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-                        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Durasi Standar Unit</p>
-                        <div class="mt-1 flex items-baseline gap-1.5">
-                            <span class="text-2xl font-extrabold text-slate-900">{{ uniformMinutesPerJp }}</span>
-                            <span class="text-xs font-medium text-slate-500">menit / JP</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Inline Card: Tambah Mata Pelajaran Baru (Bukan Pop-Up) -->
+                <!-- Inline Card Dropdown (Collapsible): Tambah Mata Pelajaran Baru -->
                 <form
                     @submit.prevent="submitAddSubject"
-                    class="rounded-2xl border border-emerald-800/30 bg-white shadow-[0_4px_20px_rgba(0,40,20,0.05)] overflow-hidden"
+                    class="rounded-2xl border-[1.5px] border-emerald-800/30 bg-white shadow-[0_4px_20px_rgba(0,40,20,0.05)] overflow-hidden"
                 >
-                    <div class="bg-emerald-900 text-white px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2">
-                        <div class="flex items-center gap-2">
-                            <span class="material-symbols-outlined text-[19px] text-yellow-200">add_circle</span>
-                            <h2 class="text-xs sm:text-[13px] font-bold uppercase tracking-wider">Tambah Mata Pelajaran Baru • {{ selectedUnit }}</h2>
+                    <button
+                        type="button"
+                        @click="showAddForm = !showAddForm"
+                        class="w-full bg-emerald-900 hover:bg-emerald-800/95 text-white px-4 sm:px-5 py-3 flex items-center justify-between gap-2 transition-colors cursor-pointer text-left"
+                    >
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="material-symbols-outlined text-[19px] text-yellow-200 shrink-0">add_circle</span>
+                            <h2 class="text-xs sm:text-[13px] font-bold uppercase tracking-wider truncate">
+                                Tambah Mata Pelajaran Baru • {{ selectedUnit }}
+                            </h2>
                         </div>
-                    </div>
+                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-950/60 border border-emerald-700/60 text-[11px] font-bold text-yellow-200 shrink-0">
+                            <span>{{ showAddForm ? 'Sembunyikan' : 'Tampilkan' }}</span>
+                            <span class="material-symbols-outlined text-[16px] transition-transform duration-200" :class="{ 'rotate-180': showAddForm }">
+                                expand_more
+                            </span>
+                        </span>
+                    </button>
 
-                    <div class="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                    <div v-show="showAddForm" class="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end border-t border-emerald-950/10">
                         <div class="sm:col-span-5">
                             <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
                                 Nama Mata Pelajaran <span class="text-rose-500">*</span>
@@ -785,31 +810,31 @@ const activeMaterialGradeOptions = computed(() => {
                         />
                     </div>
 
-                    <div class="flex flex-wrap items-center gap-2">
+                    <div class="grid grid-cols-[minmax(0,1fr)_auto] sm:flex sm:flex-wrap items-center gap-2">
                         <!-- Referensi Durasi / JP Seragam per Unit -->
-                        <div class="inline-flex flex-wrap items-center justify-between sm:justify-start gap-2 w-full sm:w-auto px-3.5 py-1.5 rounded-2xl sm:rounded-full border border-slate-300 bg-white text-xs shadow-2xs">
-                            <div class="inline-flex items-center gap-1.5 shrink-0">
-                                <span class="material-symbols-outlined text-[16px] text-emerald-700">schedule</span>
-                                <span class="font-bold text-slate-600">Durasi/JP:</span>
+                        <div class="inline-flex items-center justify-between sm:justify-start gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full border border-slate-300 bg-white text-xs shadow-2xs min-w-0">
+                            <div class="inline-flex items-center gap-1 shrink-0">
+                                <span class="material-symbols-outlined text-[15px] sm:text-[16px] text-emerald-700">schedule</span>
+                                <span class="font-bold text-slate-600 text-[11px] sm:text-xs">Durasi JP:</span>
                             </div>
-                            <div class="inline-flex items-center gap-1.5 shrink-0">
+                            <div class="inline-flex items-center gap-1 shrink-0">
                                 <input
                                     v-model.number="uniformMinutesPerJp"
                                     type="number"
                                     min="15"
                                     max="120"
-                                    class="no-spinner w-16 min-w-[4rem] text-center px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-xs font-extrabold text-emerald-950 focus:outline-none focus:border-emerald-600 focus:bg-white"
+                                    class="no-spinner w-11 sm:w-14 text-center px-1 sm:px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-xs font-extrabold text-emerald-950 focus:outline-none focus:border-emerald-600 focus:bg-white"
                                     aria-label="Durasi menit per JP"
                                 />
-                                <span class="text-slate-500 font-semibold">mnt</span>
+                                <span class="text-slate-500 font-semibold text-[11px] sm:text-xs">mnt</span>
                                 <button
                                     v-if="isUniformMinutesDirty"
                                     type="button"
                                     :disabled="isSavingMinutes"
                                     @click="saveUniformMinutesForUnit"
-                                    class="ml-0.5 px-2.5 py-1 rounded-full bg-emerald-900 hover:bg-emerald-800 text-yellow-200 text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                                    class="ml-0.5 px-2 py-1 rounded-full bg-emerald-900 hover:bg-emerald-800 text-yellow-200 text-[10.5px] font-bold cursor-pointer disabled:opacity-60"
                                 >
-                                    {{ isSavingMinutes ? '...' : 'Terapkan' }}
+                                    {{ isSavingMinutes ? '...' : 'Simpan' }}
                                 </button>
                             </div>
                         </div>
@@ -817,16 +842,17 @@ const activeMaterialGradeOptions = computed(() => {
                         <button
                             type="button"
                             @click="showReferencePanel = !showReferencePanel"
-                            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-bold transition-colors cursor-pointer"
+                            class="inline-flex items-center justify-center gap-1 px-3 sm:px-3.5 py-2 rounded-full border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
                             :class="showReferencePanel ? 'bg-amber-100 border-amber-300 text-amber-950' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'"
                         >
                             <span class="material-symbols-outlined text-[16px]">menu_book</span>
-                            <span>{{ showReferencePanel ? 'Tutup Referensi JP SMP' : 'Lihat Referensi JP SMP (Kemendikbud)' }}</span>
+                            <span class="sm:hidden">{{ showReferencePanel ? 'Tutup Ref.' : `Referensi ${activeUnitLevelKey}` }}</span>
+                            <span class="hidden sm:inline">{{ showReferencePanel ? `Tutup Referensi JP ${activeUnitLevelKey}` : `Lihat Referensi JP ${activeUnitLevelKey} (Kemendikbud)` }}</span>
                         </button>
                     </div>
                 </div>
 
-                <!-- Referensi Permendikbudristek 12/2024 Panel (Inline Toggle) -->
+                <!-- Referensi Permendikbudristek 12/2024 Panel (Inline Toggle Sesuai Jenjang Unit) -->
                 <div
                     v-if="showReferencePanel"
                     class="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 sm:p-5 space-y-3"
@@ -834,24 +860,47 @@ const activeMaterialGradeOptions = computed(() => {
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
                             <h3 class="text-sm font-extrabold text-amber-950">
-                                Referensi Struktur Kurikulum SMP ({{ smpReferenceMeta.regulation }})
+                                Referensi Struktur Kurikulum {{ activeUnitLevelKey }} ({{ activeReferenceMeta.regulation }})
                             </h3>
                             <p class="text-xs text-amber-900/80 mt-0.5">
-                                Asumsi 1 JP = <strong>{{ smpReferenceMeta.jp_minutes }} menit</strong>. Total Mapel Wajib:
-                                <strong>{{ smpReferenceMeta.mandatory_total_jp }} JP/minggu</strong>
-                                ({{ smpReferenceMeta.mandatory_intra_jp }} JP Intrakurikuler + {{ smpReferenceMeta.mandatory_p5_jp }} JP P5),
-                                ditambah Muatan Lokal maksimal <strong>{{ smpReferenceMeta.mulok_max_jp }} JP</strong> dan Mapel Khas Sekolah/SIT.
+                                Asumsi 1 JP = <strong>{{ activeReferenceMeta.jp_minutes }} menit</strong>. Total Mapel Wajib:
+                                <strong>{{ activeReferenceMeta.mandatory_total_jp }} JP/minggu</strong>
+                                ({{ activeReferenceMeta.mandatory_intra_jp }} JP Intrakurikuler + {{ activeReferenceMeta.mandatory_p5_jp }} JP P5),
+                                ditambah Muatan Lokal maksimal <strong>{{ activeReferenceMeta.mulok_max_jp }} JP</strong> dan Mapel Khas Sekolah/SIT.
                             </p>
                         </div>
                         <button
                             type="button"
                             :disabled="isSeedingSmp"
-                            @click="loadSmpReferenceTemplate"
+                            @click="openReferencePreviewModal"
                             class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-900 hover:bg-amber-800 text-yellow-100 font-bold text-xs cursor-pointer disabled:opacity-60"
                         >
                             <span class="material-symbols-outlined text-[16px]">playlist_add</span>
-                            <span>Salin yang Belum Ada ke {{ selectedUnit }}</span>
+                            <span>Generate Referensi {{ activeUnitLevelKey }} ke {{ selectedUnit }}</span>
                         </button>
+                    </div>
+                </div>
+
+                <!-- Banner Ringkasan Jumlah Mapel & Total JP (Di Atas Tabel) -->
+                <div class="rounded-2xl border-[1.5px] border-slate-300/85 bg-white px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-2.5">
+                    <div class="flex flex-wrap items-center gap-2 sm:gap-3 text-xs">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 font-bold text-slate-800">
+                            <span class="material-symbols-outlined text-[15px] text-emerald-700">library_books</span>
+                            <span>{{ unitStats.activeCount }} Aktif</span>
+                            <span class="text-slate-400 font-medium">/ {{ unitStats.totalCount }} Mapel</span>
+                        </span>
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 font-extrabold text-emerald-900">
+                            <span class="material-symbols-outlined text-[15px] text-emerald-700">schedule</span>
+                            <span>{{ unitStats.totalJp }} JP / minggu</span>
+                        </span>
+                        <span class="inline-flex items-center gap-1.5 text-slate-600 font-medium">
+                            <span>Wajib: <strong class="text-slate-900">{{ unitStats.wajibJp }} JP</strong></span>
+                            <span class="text-slate-300">•</span>
+                            <span>Mulok/Khas: <strong class="text-amber-800">{{ unitStats.mulokKhasJp }} JP</strong></span>
+                        </span>
+                    </div>
+                    <div class="text-[11px] font-bold text-slate-500">
+                        Standar Durasi: <span class="text-slate-800">{{ uniformMinutesPerJp }} menit / JP</span>
                     </div>
                 </div>
 
@@ -864,28 +913,25 @@ const activeMaterialGradeOptions = computed(() => {
                     <div>
                         <p class="text-sm font-extrabold text-slate-800">Belum ada mata pelajaran untuk unit {{ selectedUnit }}</p>
                         <p class="text-xs text-slate-500 mt-1">
-                            Tambahkan mata pelajaran secara manual melalui form di atas
-                            <template v-if="activeUnitConfig.is_smp">
-                                atau muat langsung daftar mapel &amp; JP referensi SMP (Kurikulum Merdeka).
-                            </template>
+                            Tambahkan mata pelajaran secara manual melalui form Tambah Mapel di atas
+                            atau muat langsung daftar mapel &amp; JP referensi {{ activeUnitLevelKey }} (Kurikulum Merdeka).
                         </p>
                     </div>
                     <button
-                        v-if="activeUnitConfig.is_smp"
                         type="button"
                         :disabled="isSeedingSmp"
-                        @click="loadSmpReferenceTemplate"
+                        @click="openReferencePreviewModal"
                         class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-yellow-200 font-bold text-xs cursor-pointer"
                     >
                         <span class="material-symbols-outlined text-[18px]">playlist_add</span>
-                        <span>Muat Template Mapel SMP (Permendikbudristek 12/2024)</span>
+                        <span>Muat Template Mapel {{ activeUnitLevelKey }} (Permendikbudristek 12/2024)</span>
                     </button>
                 </div>
 
                 <!-- Daftar Mapel (Desktop Table + Mobile Cards) -->
                 <template v-else>
                     <!-- Desktop Editable Table -->
-                    <div class="hidden md:block bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+                    <div class="hidden md:block bg-white rounded-2xl border-[1.5px] border-slate-300/85 shadow-2xs overflow-hidden">
                         <div class="overflow-x-auto">
                             <table class="w-full text-left border-collapse">
                                 <thead>
@@ -1177,6 +1223,88 @@ const activeMaterialGradeOptions = computed(() => {
                     </div>
                 </template>
             </template>
+
+            <!-- Pop-up Modal Konfirmasi Daftar Mapel Referensi -->
+            <Teleport to="body">
+                <div
+                    v-if="isReferenceConfirmOpen"
+                    class="fixed inset-0 z-[9998] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+                    @click.self="isReferenceConfirmOpen = false"
+                >
+                    <div class="bg-white rounded-3xl border-[1.5px] border-slate-300/85 shadow-2xl w-full max-w-xl max-h-[85vh] flex flex-col overflow-hidden">
+                        <div class="px-5 py-4 bg-emerald-900 text-white flex items-start justify-between gap-3 shrink-0">
+                            <div>
+                                <h3 class="text-sm font-extrabold text-yellow-200">
+                                    Konfirmasi Daftar Mapel Referensi {{ activeUnitLevelKey }}
+                                </h3>
+                                <p class="text-xs text-emerald-100/90 mt-0.5">
+                                    Target unit: <strong>{{ selectedUnit }}</strong> • {{ activeReferenceMeta.regulation }}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                @click="isReferenceConfirmOpen = false"
+                                class="text-emerald-200 hover:text-white cursor-pointer"
+                            >
+                                <span class="material-symbols-outlined text-[20px]">close</span>
+                            </button>
+                        </div>
+
+                        <div class="px-5 py-3 bg-slate-50 border-b border-slate-200 text-xs text-slate-600 flex items-center justify-between gap-2 shrink-0">
+                            <span>
+                                <strong class="text-emerald-900">{{ referencePendingCount }} mapel baru</strong> akan disalin (mapel yang sudah ada tidak akan ditimpa).
+                            </span>
+                            <span class="font-bold text-slate-700 shrink-0">{{ referencePreviewItems.length }} Total</span>
+                        </div>
+
+                        <div class="p-4 overflow-y-auto space-y-2 flex-1">
+                            <div
+                                v-for="(item, idx) in referencePreviewItems"
+                                :key="`${item.name}-${idx}`"
+                                class="p-3 rounded-2xl border flex items-center justify-between gap-3"
+                                :class="item.alreadyExists ? 'bg-slate-50 border-slate-200 opacity-70' : 'bg-white border-slate-300/85'"
+                            >
+                                <div class="min-w-0">
+                                    <p class="text-xs sm:text-sm font-bold text-slate-900 truncate">{{ idx + 1 }}. {{ item.name }}</p>
+                                    <div class="flex items-center gap-1.5 mt-1 flex-wrap">
+                                        <span :class="['px-2 py-0.5 rounded-md border text-[10px] font-bold', getCategoryBadgeClass(item.category)]">
+                                            {{ item.category }}
+                                        </span>
+                                        <span class="text-[11px] font-semibold text-slate-600">
+                                            {{ item.jp_per_week }} JP/mg • {{ item.minutes_per_jp }} mnt
+                                        </span>
+                                    </div>
+                                </div>
+                                <span
+                                    class="px-2.5 py-1 rounded-full text-[10.5px] font-bold border shrink-0"
+                                    :class="item.alreadyExists ? 'bg-slate-100 text-slate-500 border-slate-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'"
+                                >
+                                    {{ item.alreadyExists ? 'Sudah Ada' : 'Baru' }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2 shrink-0">
+                            <button
+                                type="button"
+                                @click="isReferenceConfirmOpen = false"
+                                class="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer"
+                            >
+                                Batal
+                            </button>
+                            <button
+                                type="button"
+                                :disabled="isSeedingSmp || referencePendingCount === 0"
+                                @click="loadSmpReferenceTemplate"
+                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-yellow-200 text-xs font-bold cursor-pointer disabled:opacity-50"
+                            >
+                                <span class="material-symbols-outlined text-[16px]">{{ isSeedingSmp ? 'progress_activity' : 'check_circle' }}</span>
+                                <span>{{ isSeedingSmp ? 'Menyalin...' : (referencePendingCount > 0 ? `Lanjutkan & Salin (${referencePendingCount})` : 'Semua Sudah Lengkap') }}</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </Teleport>
 
             <!-- Pop-up Modal Materi (Tingkat + Bab ke- + Topik + Sub-topik + Generate Pemerintah) -->
             <SubjectMaterialModal

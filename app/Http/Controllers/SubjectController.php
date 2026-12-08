@@ -87,6 +87,7 @@ class SubjectController extends Controller
             $unitTabs[] = [
                 'name' => $unitName,
                 'levels' => $cfg['levels'],
+                'level_key' => Subject::resolveLevelKeyForUnit($unitName, $cfg['levels']),
                 'is_smp' => $cfg['is_smp'],
                 'default_minutes' => $cfg['default_minutes'],
                 'count' => (int) ($unitCounts[$unitName] ?? 0),
@@ -113,15 +114,8 @@ class SubjectController extends Controller
             'initialUnit' => $selectedUnit,
             'subjects' => $subjects,
             'materialsBySubject' => $materialsBySubject,
-            'smpReferenceMeta' => [
-                'regulation' => 'Permendikbudristek No. 12 Tahun 2024 (Kurikulum Merdeka Fase D — SMP)',
-                'jp_minutes' => 40,
-                'mandatory_intra_jp' => 29,
-                'mandatory_p5_jp' => 10,
-                'mandatory_total_jp' => 39,
-                'mulok_max_jp' => 2,
-                'template_items' => Subject::defaultSmpSubjects(),
-            ],
+            'referenceMetaByLevel' => Subject::referenceMetaByLevel(),
+            'smpReferenceMeta' => Subject::referenceMetaByLevel()['SMP'],
         ]);
     }
 
@@ -319,13 +313,14 @@ class SubjectController extends Controller
         ]);
 
         $unit = trim($validated['unit']);
-        $inserted = Subject::seedDefaultSmpForUnit($unit);
+        $levelKey = Subject::resolveLevelKeyForUnit($unit);
+        $inserted = Subject::seedDefaultSubjectsForUnit($unit);
 
         if ($inserted > 0) {
-            return back()->with('success', "Berhasil menambahkan {$inserted} mata pelajaran referensi SMP (Kurikulum Merdeka) untuk unit {$unit}.");
+            return back()->with('success', "Berhasil menambahkan {$inserted} mata pelajaran referensi {$levelKey} (Kurikulum Merdeka) untuk unit {$unit}.");
         }
 
-        return back()->with('success', "Seluruh mata pelajaran referensi SMP sudah lengkap pada unit {$unit}.");
+        return back()->with('success', "Seluruh mata pelajaran referensi {$levelKey} sudah lengkap pada unit {$unit}.");
     }
 
     public function destroy(Subject $subject): RedirectResponse

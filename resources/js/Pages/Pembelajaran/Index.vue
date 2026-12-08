@@ -1397,9 +1397,9 @@ onUnmounted(() => {
                 </Link>
             </div>
 
-            <!-- Segmented Tabs (Style Identik Submenu Lainnya) -->
-            <div class="overflow-x-auto no-scrollbar max-w-full -mx-4 px-4 sm:mx-0 sm:px-0">
-                <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 border border-slate-200/90 shrink-0">
+            <!-- Segmented Tabs (Style Identik Daftar Kelas) -->
+            <div>
+                <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 overflow-x-auto no-scrollbar max-w-full border border-slate-200/90">
                     <button
                         type="button"
                         @click="activeTab = 'susun'"

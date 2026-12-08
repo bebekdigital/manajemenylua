@@ -105,6 +105,50 @@ class Subject extends Model
     }
 
     /**
+     * Tentukan kunci jenjang utama ('SD', 'SMP', atau 'SMA') dari unit.
+     *
+     * @param  array<int, string>  $levels
+     */
+    public static function resolveLevelKeyForUnit(string $unit, array $levels = []): string
+    {
+        $upperLevels = array_map(fn (string $l): string => strtoupper(trim($l)), $levels);
+        $upperUnit = strtoupper($unit);
+
+        if (in_array('SD', $upperLevels, true) || str_contains($upperUnit, 'SDIT') || str_contains($upperUnit, 'SD ')) {
+            return 'SD';
+        }
+
+        if (in_array('SMA', $upperLevels, true) || in_array('SMK', $upperLevels, true) || str_contains($upperUnit, 'SMA') || str_contains($upperUnit, 'SMK')) {
+            return 'SMA';
+        }
+
+        return 'SMP';
+    }
+
+    /**
+     * Daftar mata pelajaran referensi SD Kurikulum Merdeka (Permendikbudristek No. 12 Tahun 2024, Fase A-C)
+     * beserta Muatan Lokal & Kekhasan Sekolah Islam Terpadu (1 JP = 35 menit).
+     *
+     * @return array<int, array{name: string, category: string, jp_per_week: int, minutes_per_jp: int, order: int}>
+     */
+    public static function defaultSdSubjects(): array
+    {
+        return [
+            ['name' => 'Pendidikan Agama Islam & Budi Pekerti', 'category' => 'Wajib', 'jp_per_week' => 4, 'minutes_per_jp' => 35, 'order' => 1],
+            ['name' => 'Pendidikan Pancasila', 'category' => 'Wajib', 'jp_per_week' => 4, 'minutes_per_jp' => 35, 'order' => 2],
+            ['name' => 'Bahasa Indonesia', 'category' => 'Wajib', 'jp_per_week' => 7, 'minutes_per_jp' => 35, 'order' => 3],
+            ['name' => 'Matematika', 'category' => 'Wajib', 'jp_per_week' => 5, 'minutes_per_jp' => 35, 'order' => 4],
+            ['name' => 'Ilmu Pengetahuan Alam & Sosial (IPAS)', 'category' => 'Wajib', 'jp_per_week' => 5, 'minutes_per_jp' => 35, 'order' => 5],
+            ['name' => 'PJOK (Pendidikan Jasmani, Olahraga, & Kesehatan)', 'category' => 'Wajib', 'jp_per_week' => 3, 'minutes_per_jp' => 35, 'order' => 6],
+            ['name' => 'Seni Budaya & Prakarya', 'category' => 'Wajib', 'jp_per_week' => 3, 'minutes_per_jp' => 35, 'order' => 7],
+            ['name' => 'Bahasa Inggris', 'category' => 'Wajib', 'jp_per_week' => 2, 'minutes_per_jp' => 35, 'order' => 8],
+            ['name' => 'Bahasa Jawa', 'category' => 'Muatan Lokal', 'jp_per_week' => 2, 'minutes_per_jp' => 35, 'order' => 9],
+            ['name' => 'Bahasa Arab', 'category' => 'Khas Unit', 'jp_per_week' => 2, 'minutes_per_jp' => 35, 'order' => 10],
+            ['name' => 'Al-Qur\'an Hadits / Tahfidz', 'category' => 'Khas Unit', 'jp_per_week' => 4, 'minutes_per_jp' => 35, 'order' => 11],
+        ];
+    }
+
+    /**
      * Daftar mata pelajaran referensi SMP Kurikulum Merdeka (Permendikbudristek No. 12 Tahun 2024, Fase D)
      * beserta Muatan Lokal & Kekhasan Sekolah Islam Terpadu (1 JP = 40 menit).
      *
@@ -127,6 +171,126 @@ class Subject extends Model
             ['name' => 'Bahasa Arab', 'category' => 'Khas Unit', 'jp_per_week' => 2, 'minutes_per_jp' => 40, 'order' => 12],
             ['name' => 'Al-Qur\'an Hadits / Tahfidz', 'category' => 'Khas Unit', 'jp_per_week' => 2, 'minutes_per_jp' => 40, 'order' => 13],
         ];
+    }
+
+    /**
+     * Daftar mata pelajaran referensi SMA Kurikulum Merdeka (Permendikbudristek No. 12 Tahun 2024, Fase E-F)
+     * beserta Muatan Lokal & Kekhasan Sekolah Islam Terpadu (1 JP = 45 menit).
+     *
+     * @return array<int, array{name: string, category: string, jp_per_week: int, minutes_per_jp: int, order: int}>
+     */
+    public static function defaultSmaSubjects(): array
+    {
+        return [
+            ['name' => 'Pendidikan Agama Islam & Budi Pekerti', 'category' => 'Wajib', 'jp_per_week' => 3, 'minutes_per_jp' => 45, 'order' => 1],
+            ['name' => 'Pendidikan Pancasila', 'category' => 'Wajib', 'jp_per_week' => 2, 'minutes_per_jp' => 45, 'order' => 2],
+            ['name' => 'Bahasa Indonesia', 'category' => 'Wajib', 'jp_per_week' => 4, 'minutes_per_jp' => 45, 'order' => 3],
+            ['name' => 'Matematika', 'category' => 'Wajib', 'jp_per_week' => 4, 'minutes_per_jp' => 45, 'order' => 4],
+            ['name' => 'Ilmu Pengetahuan Alam (Fisika, Kimia, Biologi)', 'category' => 'Wajib', 'jp_per_week' => 6, 'minutes_per_jp' => 45, 'order' => 5],
+            ['name' => 'Ilmu Pengetahuan Sosial (Sosiologi, Ekonomi, Geografi)', 'category' => 'Wajib', 'jp_per_week' => 6, 'minutes_per_jp' => 45, 'order' => 6],
+            ['name' => 'Sejarah', 'category' => 'Wajib', 'jp_per_week' => 2, 'minutes_per_jp' => 45, 'order' => 7],
+            ['name' => 'Bahasa Inggris', 'category' => 'Wajib', 'jp_per_week' => 3, 'minutes_per_jp' => 45, 'order' => 8],
+            ['name' => 'PJOK (Pendidikan Jasmani, Olahraga, & Kesehatan)', 'category' => 'Wajib', 'jp_per_week' => 3, 'minutes_per_jp' => 45, 'order' => 9],
+            ['name' => 'Informatika', 'category' => 'Wajib', 'jp_per_week' => 2, 'minutes_per_jp' => 45, 'order' => 10],
+            ['name' => 'Seni Budaya & Prakarya', 'category' => 'Wajib', 'jp_per_week' => 2, 'minutes_per_jp' => 45, 'order' => 11],
+            ['name' => 'Bahasa Jawa', 'category' => 'Muatan Lokal', 'jp_per_week' => 2, 'minutes_per_jp' => 45, 'order' => 12],
+            ['name' => 'Bahasa Arab', 'category' => 'Khas Unit', 'jp_per_week' => 2, 'minutes_per_jp' => 45, 'order' => 13],
+            ['name' => 'Al-Qur\'an Hadits / Tahfidz', 'category' => 'Khas Unit', 'jp_per_week' => 2, 'minutes_per_jp' => 45, 'order' => 14],
+        ];
+    }
+
+    /**
+     * Ambil daftar mapel referensi sesuai jenjang ('SD', 'SMP', atau 'SMA').
+     *
+     * @return array<int, array{name: string, category: string, jp_per_week: int, minutes_per_jp: int, order: int}>
+     */
+    public static function defaultSubjectsForLevel(string $levelKey): array
+    {
+        return match (strtoupper(trim($levelKey))) {
+            'SD' => self::defaultSdSubjects(),
+            'SMA' => self::defaultSmaSubjects(),
+            default => self::defaultSmpSubjects(),
+        };
+    }
+
+    /**
+     * Metadata & daftar referensi struktur kurikulum per jenjang (SD, SMP, SMA).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function referenceMetaByLevel(): array
+    {
+        return [
+            'SD' => [
+                'level_key' => 'SD',
+                'level_label' => 'SD',
+                'regulation' => 'Permendikbudristek No. 12 Tahun 2024 (Kurikulum Merdeka Fase A–C — SD)',
+                'jp_minutes' => 35,
+                'mandatory_intra_jp' => 26,
+                'mandatory_p5_jp' => 7,
+                'mandatory_total_jp' => 33,
+                'mulok_max_jp' => 2,
+                'template_items' => self::defaultSdSubjects(),
+            ],
+            'SMP' => [
+                'level_key' => 'SMP',
+                'level_label' => 'SMP',
+                'regulation' => 'Permendikbudristek No. 12 Tahun 2024 (Kurikulum Merdeka Fase D — SMP)',
+                'jp_minutes' => 40,
+                'mandatory_intra_jp' => 29,
+                'mandatory_p5_jp' => 10,
+                'mandatory_total_jp' => 39,
+                'mulok_max_jp' => 2,
+                'template_items' => self::defaultSmpSubjects(),
+            ],
+            'SMA' => [
+                'level_key' => 'SMA',
+                'level_label' => 'SMA',
+                'regulation' => 'Permendikbudristek No. 12 Tahun 2024 (Kurikulum Merdeka Fase E–F — SMA)',
+                'jp_minutes' => 45,
+                'mandatory_intra_jp' => 28,
+                'mandatory_p5_jp' => 9,
+                'mandatory_total_jp' => 37,
+                'mulok_max_jp' => 2,
+                'template_items' => self::defaultSmaSubjects(),
+            ],
+        ];
+    }
+
+    /**
+     * Isi daftar mapel referensi sesuai jenjang unit tanpa menimpa mapel yang sudah ada.
+     */
+    public static function seedDefaultSubjectsForUnit(string $unit): int
+    {
+        $cleanUnit = trim($unit);
+        if ($cleanUnit === '') {
+            return 0;
+        }
+
+        $levelKey = self::resolveLevelKeyForUnit($cleanUnit);
+        $inserted = 0;
+
+        foreach (self::defaultSubjectsForLevel($levelKey) as $item) {
+            $subject = self::firstOrCreate(
+                [
+                    'unit' => $cleanUnit,
+                    'name' => $item['name'],
+                ],
+                [
+                    'category' => $item['category'],
+                    'jp_per_week' => $item['jp_per_week'],
+                    'minutes_per_jp' => $item['minutes_per_jp'],
+                    'order' => $item['order'],
+                    'is_active' => true,
+                ]
+            );
+
+            if ($subject->wasRecentlyCreated) {
+                $inserted++;
+            }
+        }
+
+        return $inserted;
     }
 
     /**
@@ -305,18 +469,30 @@ class Subject extends Model
 
         if (empty($configsByName)) {
             return [
-                ['name' => 'SMPIT', 'levels' => ['SMP'], 'is_smp' => true, 'default_minutes' => 40],
                 ['name' => 'SDIT', 'levels' => ['SD'], 'is_smp' => false, 'default_minutes' => 35],
+                ['name' => 'SMPIT', 'levels' => ['SMP'], 'is_smp' => true, 'default_minutes' => 40],
                 ['name' => 'SMAIT', 'levels' => ['SMA'], 'is_smp' => false, 'default_minutes' => 45],
             ];
         }
 
         $configs = array_values($configsByName);
 
-        // Prioritaskan unit SMP di posisi terdepan sesuai kebutuhan operasional saat ini
-        usort($configs, function (array $a, array $b): int {
-            if ($a['is_smp'] !== $b['is_smp']) {
-                return $a['is_smp'] ? -1 : 1;
+        // Urutkan unit secara berurutan: SDIT -> SMPIT -> SMAIT -> unit lainnya
+        $unitOrder = static function (array $cfg): int {
+            $level = self::resolveLevelKeyForUnit($cfg['name'], $cfg['levels'] ?? []);
+
+            return match ($level) {
+                'SD' => 1,
+                'SMP' => 2,
+                'SMA' => 3,
+                default => 99,
+            };
+        };
+
+        usort($configs, function (array $a, array $b) use ($unitOrder): int {
+            $diff = $unitOrder($a) - $unitOrder($b);
+            if ($diff !== 0) {
+                return $diff;
             }
 
             return strcmp($a['name'], $b['name']);

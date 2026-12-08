@@ -33,9 +33,12 @@ class PembelajaranSubjectTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Pembelajaran/Subjects')
-                ->where('initialUnit', 'SMP IT Tahfidzul Quran Ulil Albab Karanganyar')
+                ->where('initialUnit', 'SDIT Ulil Albab')
                 ->has('unitTabs', 2)
+                ->where('unitTabs.0.name', 'SDIT Ulil Albab')
+                ->where('unitTabs.1.name', 'SMP IT Tahfidzul Quran Ulil Albab Karanganyar')
                 ->where('smpReferenceMeta.jp_minutes', 40)
+                ->where('referenceMetaByLevel.SD.jp_minutes', 35)
             );
 
         $this->actingAs($user)
