@@ -1041,9 +1041,9 @@ const activeMaterialGradeOptions = computed(() => {
                         <div
                             v-for="(row, idx) in filteredRows"
                             :key="`mobile-${row.id}`"
-                            class="rounded-2xl border p-4 space-y-3 bg-white shadow-2xs"
+                            class="rounded-2xl border-[1.5px] p-4 space-y-3 bg-white shadow-xs"
                             :class="[
-                                isRowDirty(row) ? 'border-amber-300 bg-amber-50/30' : 'border-slate-200',
+                                isRowDirty(row) ? 'border-amber-300 bg-amber-50/30' : 'border-slate-300/85',
                                 !row.is_active ? 'opacity-70' : '',
                             ]"
                         >

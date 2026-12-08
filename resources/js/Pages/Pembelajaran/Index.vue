@@ -2565,7 +2565,7 @@ onUnmounted(() => {
                             <div
                                 v-for="plan in filteredPlans"
                                 :key="`m-${plan.id}`"
-                                class="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs space-y-2.5"
+                                class="rounded-2xl border-[1.5px] border-slate-300/85 bg-white p-4 shadow-xs space-y-2.5"
                             >
                                 <div class="flex items-start justify-between gap-2">
                                     <div>

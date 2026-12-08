@@ -21,7 +21,7 @@ const canViewEmployee = computed(() => {
 </script>
 
 <template>
-    <div class="flex-grow max-w-container-max mx-auto w-full bg-white md:p-margin-desktop">
+    <div class="flex-grow max-w-container-max mx-auto w-full bg-slate-50 md:p-margin-desktop">
         <Head title="Beranda Utama - Yayasan Li Ulil Albab" />
 
         <!-- Hero Ilustrasi Gedung (SDIT / SMPIT & PPTQ) + Karakter 3D Clay + Sapaan + 2 Agenda Terdekat -->
@@ -31,9 +31,9 @@ const canViewEmployee = computed(() => {
         </div>
 
         <!-- Konten Utama Bawah Hero (Pada Mobile: melengkung ke atas seperti sheet aplikasi modern) -->
-        <div class="relative z-20 bg-white rounded-t-[26px] md:rounded-none -mt-5 md:mt-0 px-4 pt-5 pb-6 md:p-0">
+        <div class="relative z-20 bg-slate-50 rounded-t-[26px] md:rounded-none -mt-5 md:mt-0 px-4 pt-5 pb-6 md:p-0">
             <!-- Mobile Navigation Menu Icons: Menu Section Layanan -->
-            <div class="md:hidden mb-6 bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <div class="md:hidden mb-6 bg-white rounded-2xl border-[1.5px] border-slate-300/85 p-4 shadow-xs">
                 <div class="flex items-center justify-between mb-3.5 px-1">
                     <div class="flex items-center gap-2">
                         <div class="w-2 h-2 rounded-full bg-emerald-600"></div>

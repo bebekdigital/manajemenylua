@@ -853,7 +853,7 @@ async function handleSaveAgenda() {
 
         <!-- VIEW 1: CALENDAR GRID -->
         <div v-if="viewMode === 'calendar'" class="space-y-4">
-            <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+            <div class="bg-white rounded-2xl border-[1.5px] border-slate-300/85 shadow-xs overflow-hidden">
                 <!-- Weekday Header -->
                 <div class="grid grid-cols-7 bg-slate-50 border-b border-slate-200">
                     <div
@@ -956,7 +956,7 @@ async function handleSaveAgenda() {
                     <div
                         v-for="item in calendarSelectedDayAgendas"
                         :key="`cal-item-${item.id}`"
-                        class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs flex items-start gap-3.5"
+                        class="bg-white rounded-2xl border-[1.5px] border-slate-300/85 p-4 shadow-xs flex items-start gap-3.5"
                     >
                         <div class="flex flex-col items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-50 to-amber-50/70 border border-emerald-200 text-center shrink-0">
                             <span class="text-[9.5px] font-bold text-amber-600 uppercase">{{ item.month }}</span>
@@ -1007,7 +1007,7 @@ async function handleSaveAgenda() {
             <div
                 v-for="item in filteredAgendas"
                 :key="item.id"
-                class="bg-white rounded-2xl border border-slate-200 hover:border-emerald-500/80 transition-all p-5 shadow-2xs group flex flex-col md:flex-row md:items-start gap-4"
+                class="bg-white rounded-2xl border-[1.5px] border-slate-300/85 hover:border-emerald-500/80 transition-all p-5 shadow-xs group flex flex-col md:flex-row md:items-start gap-4"
             >
                 <!-- Date Box -->
                 <div class="flex flex-col items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-50 to-amber-50/70 border border-emerald-200 text-center shrink-0 shadow-2xs group-hover:scale-105 transition-transform">

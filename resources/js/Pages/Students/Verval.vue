@@ -910,7 +910,7 @@ function getInitials(name) {
                     <div
                         v-for="student in paginatedStudents"
                         :key="student.id"
-                        class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden transition-all"
+                        class="bg-white rounded-2xl border-[1.5px] border-slate-300/85 shadow-xs overflow-hidden transition-all"
                     >
                         <!-- Card Header (Selalu Tampil) -->
                         <div class="p-3.5">

@@ -103,12 +103,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="bg-white text-slate-900 font-body-md min-h-screen flex flex-col md:flex-row antialiased">
+    <div class="bg-slate-50 text-slate-900 font-body-md min-h-screen flex flex-col md:flex-row antialiased">
         <!-- Persistent Sidebar (Desktop Only) -->
         <SidebarNav :current-route="activeRoute" />
 
         <!-- Main Workspace Area (pb-36 di mobile untuk memastikan konten paling bawah tidak tertutup floating bottom nav) -->
-        <div class="flex-grow md:ml-64 flex flex-col min-h-screen transition-all duration-300 min-w-0 overflow-x-hidden pb-36 md:pb-0 bg-white">
+        <div class="flex-grow md:ml-64 flex flex-col min-h-screen transition-all duration-300 min-w-0 overflow-x-hidden pb-36 md:pb-0 bg-slate-50">
             <!-- Sticky Header -->
             <TopNav
                 :page-title="activeRouteLabel"
@@ -117,7 +117,7 @@ onBeforeUnmount(() => {
             />
 
             <!-- Page Slot -->
-            <main class="flex-grow relative bg-white">
+            <main class="flex-grow relative bg-slate-50">
                 <slot />
             </main>
         </div>

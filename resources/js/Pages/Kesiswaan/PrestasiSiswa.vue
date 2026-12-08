@@ -782,7 +782,7 @@ function getCompetitionWinners(c) {
                         <div
                             v-for="comp in filteredCompetitions"
                             :key="`m-comp-${comp.id}`"
-                            class="bg-white rounded-2xl border border-slate-200/90 p-3.5 shadow-2xs space-y-2.5"
+                            class="bg-white rounded-2xl border-[1.5px] border-slate-300/85 p-3.5 shadow-xs space-y-2.5"
                         >
                             <div class="flex items-start justify-between gap-2">
                                 <div class="min-w-0">
@@ -1070,8 +1070,8 @@ function getCompetitionWinners(c) {
                         <div
                             v-for="p in detailParticipants"
                             :key="`m-p-${p.id}`"
-                            class="bg-white rounded-2xl border p-3.5 shadow-2xs space-y-2"
-                            :class="p.is_winner ? 'border-amber-300 bg-amber-50/30' : 'border-slate-200/90'"
+                            class="bg-white rounded-2xl border-[1.5px] p-3.5 shadow-xs space-y-2"
+                            :class="p.is_winner ? 'border-amber-300 bg-amber-50/30' : 'border-slate-300/85'"
                         >
                             <div class="flex items-start justify-between gap-2">
                                 <div class="min-w-0">

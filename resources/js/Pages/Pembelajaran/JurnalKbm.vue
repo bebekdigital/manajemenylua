@@ -1118,8 +1118,8 @@ onUnmounted(() => {
                                 v-for="item in activeTableRows"
                                 :key="`m-${item.key}`"
                                 :class="[
-                                    'rounded-2xl border p-4 shadow-2xs space-y-3',
-                                    item.row._isNew ? 'border-slate-200 bg-white' : 'border-emerald-800/35 bg-white',
+                                    'rounded-2xl border-[1.5px] p-4 shadow-xs space-y-3',
+                                    item.row._isNew ? 'border-slate-300/85 bg-white' : 'border-emerald-800/40 bg-white',
                                 ]"
                             >
                                 <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">

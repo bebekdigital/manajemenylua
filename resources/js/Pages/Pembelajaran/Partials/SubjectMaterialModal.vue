@@ -608,7 +608,7 @@ onBeforeUnmount(() => {
                                 <div
                                     v-for="row in editableGradeRows"
                                     :key="`m-${row._key}`"
-                                    class="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5"
+                                    class="rounded-xl border-[1.5px] border-slate-300/85 bg-white p-3.5 shadow-xs space-y-2.5"
                                 >
                                     <div class="flex items-center justify-between gap-2">
                                         <div class="flex items-center gap-2">

@@ -1203,13 +1203,13 @@ const filteredRecapAssignments = computed(() => {
                         <div
                             v-for="(row, idx) in visibleDraftRows"
                             :key="`m-${row._key}`"
-                            class="rounded-2xl border p-4 bg-white shadow-2xs space-y-3"
+                            class="rounded-2xl border-[1.5px] p-4 bg-white shadow-xs space-y-3"
                             :class="[
                                 getRowValidationError(row)
                                     ? 'border-rose-300 bg-rose-50/30'
                                     : row.employee_id
                                       ? 'border-emerald-300 bg-emerald-50/20'
-                                      : 'border-slate-200',
+                                      : 'border-slate-300/85',
                             ]"
                         >
                             <div class="flex items-start justify-between gap-2">

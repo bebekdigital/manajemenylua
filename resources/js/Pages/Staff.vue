@@ -616,7 +616,7 @@ function onPageChange(p) {
                 </div>
 
                 <!-- 5. Card List Container: DATA PEGAWAI Sesuai Referensi -->
-                <div class="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs">
+                <div class="bg-slate-100/75 rounded-3xl border-[1.5px] border-slate-200 p-4 shadow-2xs">
                     <!-- Header Kotak Card -->
                     <div class="flex items-center justify-between mb-3 px-1">
                         <div class="flex items-center gap-2">
@@ -634,7 +634,7 @@ function onPageChange(p) {
                             v-for="emp in paginatedEmployees"
                             :key="emp.id"
                             :href="`/staff/${emp.id}`"
-                            class="bg-white rounded-2xl border border-slate-200/90 p-3.5 shadow-2xs hover:border-emerald-400 hover:shadow-xs transition-all flex items-center justify-between gap-3 group active:scale-[0.99] cursor-pointer"
+                            class="bg-white rounded-2xl border-[1.5px] border-slate-300/85 p-3.5 shadow-xs hover:border-emerald-400 transition-all flex items-center justify-between gap-3 group active:scale-[0.99] cursor-pointer"
                         >
                             <!-- Foto Pegawai / Avatar Kotak Rounded -->
                             <img

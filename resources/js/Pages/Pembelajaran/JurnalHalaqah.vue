@@ -1174,7 +1174,7 @@ onUnmounted(() => {
                             <div
                                 v-for="student in filteredDailyRoster"
                                 :key="student.id"
-                                class="bg-white rounded-2xl border border-slate-200/90 p-3.5 shadow-2xs space-y-2.5"
+                                class="bg-white rounded-2xl border-[1.5px] border-slate-300/85 p-3.5 shadow-xs space-y-2.5"
                             >
                                 <div class="flex items-start justify-between gap-2">
                                     <div class="min-w-0">
@@ -1406,7 +1406,7 @@ onUnmounted(() => {
                             <div
                                 v-for="(student, idx) in filteredRekapRoster"
                                 :key="`rekap-m-${student.id}`"
-                                class="bg-white rounded-2xl border border-slate-200/90 p-3.5 shadow-2xs space-y-2.5"
+                                class="bg-white rounded-2xl border-[1.5px] border-slate-300/85 p-3.5 shadow-xs space-y-2.5"
                             >
                                 <div class="flex items-start justify-between gap-2">
                                     <div class="min-w-0">

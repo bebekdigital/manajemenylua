@@ -1558,7 +1558,7 @@ function exportExcel() {
                                 v-for="v in paginatedRows"
                                 :key="v.kode"
                                 @click="selectedVillageModal = v"
-                                class="p-3.5 rounded-2xl border border-slate-200/90 bg-slate-50/70 hover:bg-emerald-50/40 active:scale-[0.99] transition-all cursor-pointer space-y-2"
+                                class="p-3.5 rounded-2xl border-[1.5px] border-slate-300/85 bg-white shadow-xs hover:bg-emerald-50/40 active:scale-[0.99] transition-all cursor-pointer space-y-2"
                             >
                                 <div class="flex items-start justify-between gap-2">
                                     <div class="min-w-0">
@@ -1673,7 +1673,7 @@ function exportExcel() {
                                 v-for="school in paginatedRows"
                                 :key="school.npsn"
                                 @click="selectedSchoolModal = school"
-                                class="p-3.5 rounded-2xl border border-slate-200/90 bg-slate-50/70 hover:bg-emerald-50/40 active:scale-[0.99] transition-all cursor-pointer space-y-2"
+                                class="p-3.5 rounded-2xl border-[1.5px] border-slate-300/85 bg-white shadow-xs hover:bg-emerald-50/40 active:scale-[0.99] transition-all cursor-pointer space-y-2"
                             >
                                 <div class="flex items-start justify-between gap-2">
                                     <div class="min-w-0">

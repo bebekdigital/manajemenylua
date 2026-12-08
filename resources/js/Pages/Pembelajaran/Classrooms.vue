@@ -863,7 +863,7 @@ function statusLabel(status) {
                         <div
                             v-for="kelas in filteredClasses"
                             :key="kelas.id"
-                            class="bg-white rounded-2xl border border-slate-200/90 p-3.5 shadow-2xs space-y-3"
+                            class="bg-white rounded-2xl border-[1.5px] border-slate-300/85 p-3.5 shadow-xs space-y-3"
                         >
                             <div class="flex items-start justify-between gap-3">
                                 <button
@@ -1171,10 +1171,10 @@ function statusLabel(status) {
                             :key="student.id"
                             @click="toggleSelectStudent(student.id)"
                             :class="[
-                                'rounded-2xl border p-3.5 shadow-2xs flex items-center gap-3 transition-colors cursor-pointer',
+                                'rounded-2xl border-[1.5px] p-3.5 shadow-xs flex items-center gap-3 transition-colors cursor-pointer',
                                 selectedIds.includes(student.id)
                                     ? 'bg-emerald-50/70 border-emerald-400'
-                                    : 'bg-white border-slate-200/90',
+                                    : 'bg-white border-slate-300/85',
                             ]"
                         >
                             <input
