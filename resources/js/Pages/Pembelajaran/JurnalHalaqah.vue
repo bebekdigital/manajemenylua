@@ -1180,10 +1180,11 @@ onUnmounted(() => {
                                                 <button
                                                     type="button"
                                                     @click="openStudentHistory(student)"
-                                                    class="p-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 cursor-pointer"
+                                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold cursor-pointer"
                                                     title="Lihat riwayat hafalan santri"
                                                 >
-                                                    <span class="material-symbols-outlined text-[15px] block">history</span>
+                                                    <span class="material-symbols-outlined text-[15px]">history</span>
+                                                    <span>Riwayat</span>
                                                 </button>
                                             </div>
                                         </td>
@@ -1234,10 +1235,11 @@ onUnmounted(() => {
                                         <button
                                             type="button"
                                             @click="openStudentHistory(student)"
-                                            class="p-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-600 cursor-pointer"
+                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer"
                                             title="Riwayat"
                                         >
-                                            <span class="material-symbols-outlined text-[16px] block">history</span>
+                                            <span class="material-symbols-outlined text-[15px]">history</span>
+                                            <span>Riwayat</span>
                                         </button>
                                         <button
                                             type="button"
@@ -1470,10 +1472,11 @@ onUnmounted(() => {
                                     <button
                                         type="button"
                                         @click="openStudentHistory(student)"
-                                        class="p-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-600 cursor-pointer shrink-0"
+                                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer shrink-0"
                                         title="Lihat riwayat hafalan"
                                     >
-                                        <span class="material-symbols-outlined text-[16px] block">history</span>
+                                        <span class="material-symbols-outlined text-[15px]">history</span>
+                                        <span>Riwayat</span>
                                     </button>
                                 </div>
 
@@ -1589,7 +1592,13 @@ onUnmounted(() => {
                             </h3>
                             <p class="text-xs text-slate-500 mt-0.5">
                                 {{ historyModalStudent.kelas ? `Kelas ${historyModalStudent.kelas} • ` : '' }}
-                                <strong class="text-emerald-800">{{ historyChecklist.totalCompletedSurahs }}/114 surah</strong> selesai disetor
+                                <span v-if="isLoadingHistory" class="inline-flex items-center gap-1 text-emerald-700 font-semibold">
+                                    <span class="material-symbols-outlined text-[14px] animate-spin">progress_activity</span>
+                                    <span>Memuat data surat...</span>
+                                </span>
+                                <template v-else>
+                                    <strong class="text-emerald-800">{{ historyChecklist.totalCompletedSurahs }}/114 surah</strong> selesai disetor
+                                </template>
                             </p>
                         </div>
                         <button
@@ -1617,7 +1626,7 @@ onUnmounted(() => {
                                 <span class="material-symbols-outlined text-[15px]">checklist</span>
                                 <span>Checklist Surat per Juz</span>
                                 <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-emerald-900 text-yellow-200">
-                                    {{ historyChecklist.totalCompletedSurahs }}
+                                    {{ isLoadingHistory ? '...' : historyChecklist.totalCompletedSurahs }}
                                 </span>
                             </button>
                             <button
@@ -1631,7 +1640,7 @@ onUnmounted(() => {
                                 ]"
                             >
                                 <span class="material-symbols-outlined text-[15px]">history</span>
-                                <span>Log Setoran ({{ historyEntries.length }})</span>
+                                <span>Log Setoran ({{ isLoadingHistory ? '...' : historyEntries.length }})</span>
                             </button>
                         </div>
 
@@ -1654,8 +1663,19 @@ onUnmounted(() => {
                     </div>
 
                     <div class="p-5 overflow-y-auto space-y-3">
-                        <div v-if="isLoadingHistory" class="py-10 text-center text-xs text-slate-400">
-                            Memuat riwayat hafalan...
+                        <div v-if="isLoadingHistory" class="py-8 space-y-3">
+                            <div class="flex flex-col items-center justify-center gap-2 text-center">
+                                <div class="w-10 h-10 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700">
+                                    <span class="material-symbols-outlined text-[22px] animate-spin">progress_activity</span>
+                                </div>
+                                <div>
+                                    <p class="text-xs sm:text-sm font-bold text-slate-700">Sedang memuat riwayat hafalan &amp; daftar surat...</p>
+                                    <p class="text-[11px] text-slate-400 mt-0.5">Mohon tunggu sebentar</p>
+                                </div>
+                            </div>
+                            <div class="space-y-2 animate-pulse pt-2">
+                                <div v-for="n in 3" :key="`hist-skel-${n}`" class="h-14 rounded-2xl bg-slate-100 border border-slate-200/80"></div>
+                            </div>
                         </div>
 
                         <!-- Tab 1: Checklist Surat per Juz -->
