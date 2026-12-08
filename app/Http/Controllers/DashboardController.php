@@ -70,7 +70,7 @@ class DashboardController extends Controller
             return [];
         }
 
-        $today = Carbon::today()->toDateString();
+        $today = Carbon::today('Asia/Jakarta')->toDateString();
 
         return Agenda::query()
             ->whereDate('start_date', '>', $today)
