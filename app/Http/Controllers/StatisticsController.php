@@ -260,15 +260,51 @@ class StatisticsController extends Controller
         }
 
         $students = $studentsQuery
+            ->select([
+                'id',
+                'nama',
+                'nisn',
+                'nipd',
+                'unit',
+                'unit_pesantren',
+                'jenjang',
+                'angkatan',
+                'jk',
+                'status_keaktifan',
+                'keterangan_tidak_aktif',
+                'tanggal_lulus',
+                'program',
+                'status_registrasi',
+                'tanggal_diterima',
+                'sekolah_asal',
+                'dusun',
+                'kecamatan',
+                'kabupaten',
+                'provinsi',
+                'desa',
+            ])
             ->with([
                 'academicRecords' => function ($query) use ($matchingYearIds) {
+                    $query->select([
+                        'id',
+                        'student_id',
+                        'academic_year_id',
+                        'classroom_id',
+                        'unit',
+                        'unit_pesantren',
+                        'jenjang',
+                        'tingkat',
+                        'program',
+                        'ket_tidak_aktif',
+                    ]);
                     if (! empty($matchingYearIds)) {
                         $query->whereIn('academic_year_id', $matchingYearIds)->with('classroom:id,name,unit,jenjang,grade');
                     } else {
                         $query->latest('id')->limit(1)->with('classroom:id,name,unit,jenjang,grade');
                     }
                 },
-                'currentRecord.classroom',
+                'currentRecord:id,student_id,classroom_id,unit,unit_pesantren,jenjang,tingkat,program,ket_tidak_aktif',
+                'currentRecord.classroom:id,name,unit,jenjang,grade',
             ])
             ->orderBy('unit')
             ->orderBy('nama')

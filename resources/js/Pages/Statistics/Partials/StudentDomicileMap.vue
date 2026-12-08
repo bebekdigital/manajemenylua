@@ -1167,8 +1167,8 @@ async function loadGeoJsonAndInitMap() {
         loadError.value = null;
 
         const [response, kabResponse] = await Promise.all([
-            fetch('/data/solo-raya-kecamatan.geojson?v=20261123grobogan'),
-            fetch('/data/solo-raya-kabupaten.geojson?v=20261123grobogan').catch(() => null),
+            fetch('/data/solo-raya-kecamatan.geojson?v=20261123grobogan', { cache: 'force-cache' }),
+            fetch('/data/solo-raya-kabupaten.geojson?v=20261123grobogan', { cache: 'force-cache' }).catch(() => null),
         ]);
         if (!response.ok) {
             throw new Error(`Gagal memuat data batas kecamatan (status ${response.status})`);
@@ -1330,9 +1330,6 @@ async function loadGeoJsonAndInitMap() {
 
         areaLabelLayer = L.layerGroup().addTo(map);
         map.on('zoomend moveend', renderMapLabels);
-
-        // Muat data desa di background agar klik kecamatan langsung instan
-        loadDesaGeoJson();
     } catch (err) {
         loadError.value = err.message || 'Gagal memuat peta';
     } finally {
