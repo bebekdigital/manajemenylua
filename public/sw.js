@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ylua-pwa-v209';
+const CACHE_NAME = 'ylua-pwa-v210';
 const CURRENT_CACHES = [CACHE_NAME];
 
 const PRECACHE_ASSETS = [
@@ -75,12 +75,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Jangan cache endpoint autentikasi, logout, download template, dataset peta, atau polling realtime
+  // 3. Jangan cache endpoint autentikasi, logout, download template, atau polling realtime
   const isExcluded = (
     url.pathname === '/login' ||
     url.pathname === '/logout' ||
     url.pathname.startsWith('/api/') ||
-    url.pathname.startsWith('/data/') ||
     url.pathname.startsWith('/students/template') ||
     url.pathname.startsWith('/staff/template')
   );
@@ -90,8 +89,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 4. Aset Statis Berkelanjutan (ikon, gambar, font): Cache-first dengan network fallback
+  // 4. Aset Statis Berkelanjutan (build Vite ber-hash, dataset JSON berversi, ikon, gambar, font): Cache-first
   const isStaticMedia = (
+    url.pathname.startsWith('/build/assets/') ||
+    (url.pathname.startsWith('/data/') && url.searchParams.has('v')) ||
     url.pathname.startsWith('/images/') ||
     url.pathname.startsWith('/storage/logos/') ||
     url.pathname.includes('/fonts/') ||

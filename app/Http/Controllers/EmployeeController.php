@@ -57,32 +57,40 @@ class EmployeeController extends Controller
             : (AcademicYear::current() ?? AcademicYear::first());
 
         $employeesResolver = function () use ($user, $dataScope, $myEmployee, $userUnits): array {
-            if ($dataScope === RolePermission::SCOPE_ALL) {
-                $cacheKey = 'staff_directory_all_v'.Employee::cacheVersion();
+            $loadRelations = [
+                'positions:id,employee_id,unit_kerja,jabatan,tmt_jabatan,tst_jabatan',
+                'records:id,employee_id,jenjang_kepegawaian,tmt_kenaikan_jenjang',
+            ];
+            $selectColumns = [
+                'id',
+                'nipy',
+                'nama',
+                'gelar_depan',
+                'gelar_belakang',
+                'jk',
+                'tempat_lahir',
+                'tanggal_lahir',
+                'no_wa',
+                'status_keaktifan',
+                'foto',
+            ];
 
-                return Cache::remember($cacheKey, 180, function (): array {
-                    return Employee::with([
-                        'records',
-                        'positions',
-                        'educationHistories',
-                        'trainingHistories',
-                        'documents',
-                    ])
+            if ($dataScope === RolePermission::SCOPE_ALL) {
+                $cacheKey = 'staff_directory_slim_v'.Employee::cacheVersion();
+
+                return Cache::remember($cacheKey, 180, function () use ($loadRelations, $selectColumns): array {
+                    return Employee::with($loadRelations)
+                        ->select($selectColumns)
                         ->orderBy('nama')
                         ->get()
-                        ->map(fn (Employee $employee): array => $this->mapEmployeeForList($employee))
+                        ->map(fn (Employee $employee): array => $this->mapEmployeeForDirectoryList($employee))
                         ->values()
                         ->all();
                 });
             }
 
-            $employeeCollection = Employee::with([
-                'records',
-                'positions',
-                'educationHistories',
-                'trainingHistories',
-                'documents',
-            ])
+            $employeeCollection = Employee::with($loadRelations)
+                ->select($selectColumns)
                 ->orderBy('nama')
                 ->get();
 
@@ -93,7 +101,7 @@ class EmployeeController extends Controller
             }
 
             return $employeeCollection
-                ->map(fn (Employee $employee): array => $this->mapEmployeeForList($employee))
+                ->map(fn (Employee $employee): array => $this->mapEmployeeForDirectoryList($employee))
                 ->values()
                 ->all();
         };
@@ -118,6 +126,33 @@ class EmployeeController extends Controller
                 'semester' => $selectedYear->semester,
             ] : null,
         ]);
+    }
+
+    /**
+     * Map an Employee model to a slim directory list payload.
+     *
+     * @return array<string, mixed>
+     */
+    private function mapEmployeeForDirectoryList(Employee $employee): array
+    {
+        $activePositions = $employee->activePositions();
+        $latestPosition = $activePositions->first();
+        $activeRoleNames = $employee->activeRoleNames();
+        $latestRecord = $employee->records->sortByDesc('tmt_kenaikan_jenjang')->first();
+
+        return [
+            'id' => $employee->id,
+            'nipy' => $employee->nipy,
+            'nama' => $employee->nama_lengkap_gelar ?: $employee->nama,
+            'jk' => $employee->jk,
+            'foto' => $this->resolvePhotoUrl($employee->foto),
+            'ttl' => $employee->ttl,
+            'no_wa' => $employee->no_wa,
+            'status_keaktifan' => $employee->status_keaktifan ?? 'Aktif',
+            'unit_kerja' => $latestPosition?->unit_kerja,
+            'jabatan' => $activeRoleNames !== [] ? implode(', ', $activeRoleNames) : ($latestPosition?->jabatan),
+            'jenjang_kepegawaian' => $latestRecord?->jenjang_kepegawaian,
+        ];
     }
 
     /**
