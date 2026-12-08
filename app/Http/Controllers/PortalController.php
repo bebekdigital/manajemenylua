@@ -11,6 +11,7 @@ use App\Models\RolePermission;
 use App\Models\SchoolLevel;
 use App\Models\SchoolProgram;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
@@ -23,7 +24,8 @@ class PortalController extends Controller
      */
     public function index(): Response
     {
-        $academicYears = AcademicYear::orderByDesc('name')
+        $academicYears = AcademicYear::withCount(['studentRecords', 'classrooms'])
+            ->orderByDesc('name')
             ->orderByRaw("CASE WHEN semester = 'Genap' THEN 1 ELSE 2 END")
             ->get()
             ->map(fn (AcademicYear $year) => [
@@ -33,8 +35,8 @@ class PortalController extends Controller
                 'start_date' => $year->start_date?->format('Y-m-d'),
                 'end_date' => $year->end_date?->format('Y-m-d'),
                 'is_active' => (bool) $year->is_active,
-                'students_count' => $year->studentRecords()->count(),
-                'classrooms_count' => $year->classrooms()->count(),
+                'students_count' => (int) ($year->student_records_count ?? 0),
+                'classrooms_count' => (int) ($year->classrooms_count ?? 0),
             ]);
 
         $employeeModels = Schema::hasTable('employees')
@@ -158,15 +160,19 @@ class PortalController extends Controller
             : collect([]);
 
         if (Schema::hasTable('department_positions')) {
-            // Pastikan pimpinan unit (Kepala Sekolah, Mudir) yang langsung di bawah yayasan/bidang setara di Level 3 (Manajemen Unit)
-            DepartmentPosition::where(function ($query) {
-                $query->where('name', 'like', '%Kepala Sekolah%')
-                    ->orWhere('name', 'like', '%Mudir%')
-                    ->orWhere('name', 'like', '%Kepala Madrasah%')
-                    ->orWhere('name', 'like', '%Kepala Unit%');
-            })
-                ->where('level', '!=', 3)
-                ->update(['level' => 3]);
+            Cache::remember('portal_dept_pos_level3_fix_v1', 3600, function (): bool {
+                // Pastikan pimpinan unit (Kepala Sekolah, Mudir) yang langsung di bawah yayasan/bidang setara di Level 3 (Manajemen Unit)
+                DepartmentPosition::where(function ($query) {
+                    $query->where('name', 'like', '%Kepala Sekolah%')
+                        ->orWhere('name', 'like', '%Mudir%')
+                        ->orWhere('name', 'like', '%Kepala Madrasah%')
+                        ->orWhere('name', 'like', '%Kepala Unit%');
+                })
+                    ->where('level', '!=', 3)
+                    ->update(['level' => 3]);
+
+                return true;
+            });
         }
 
         $organizationPositions = Schema::hasTable('department_positions')

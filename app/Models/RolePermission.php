@@ -34,6 +34,12 @@ class RolePermission extends Model
     {
         self::$inMemoryPermissionsMap = null;
         Cache::forget(self::CACHE_KEY);
+        Cache::put('role_perm_matrix_version', self::matrixCacheVersion() + 1, now()->addDay());
+    }
+
+    public static function matrixCacheVersion(): int
+    {
+        return (int) Cache::get('role_perm_matrix_version', 1);
     }
 
     /**
@@ -176,35 +182,39 @@ class RolePermission extends Model
      */
     public static function getPermissionsMatrix(string $role): array
     {
-        self::ensureDefaultsExistForRole($role);
+        $cacheKey = 'role_perm_matrix_v'.self::matrixCacheVersion().'_'.md5($role);
 
-        $saved = self::where('role', $role)->get()->keyBy('feature_group');
-        $features = self::defaultFeatures();
+        return Cache::remember($cacheKey, 300, function () use ($role): array {
+            self::ensureDefaultsExistForRole($role);
 
-        return array_map(function ($feat) use ($saved, $role) {
-            $group = $feat['group'];
-            $perm = $saved->get($group);
+            $saved = self::where('role', $role)->get()->keyBy('feature_group');
+            $features = self::defaultFeatures();
 
-            $isSuper = ($role === 'superadmin');
+            return array_map(function ($feat) use ($saved, $role) {
+                $group = $feat['group'];
+                $perm = $saved->get($group);
 
-            return [
-                'group' => $group,
-                'name' => $feat['name'],
-                'category' => $feat['category'],
-                'description' => $feat['description'],
-                'parent_group' => $feat['parent_group'] ?? null,
-                'supported_actions' => $feat['supported_actions'],
-                'data_scope' => $group === 'employee_detail_history'
-                    ? ($isSuper ? self::SCOPE_ALL : self::normalizeDataScope($perm?->data_scope, $role))
-                    : self::SCOPE_ALL,
-                'can_view' => $isSuper || (bool) ($perm?->can_view),
-                'can_create' => $isSuper || (bool) ($perm?->can_create),
-                'can_update' => $isSuper || (bool) ($perm?->can_update),
-                'can_delete' => $isSuper || (bool) ($perm?->can_delete),
-                'can_export' => in_array('export', $feat['supported_actions']) && ($isSuper || (bool) ($perm?->can_export)),
-                'can_import' => in_array('import', $feat['supported_actions']) && ($isSuper || (bool) ($perm?->can_import)),
-            ];
-        }, $features);
+                $isSuper = ($role === 'superadmin');
+
+                return [
+                    'group' => $group,
+                    'name' => $feat['name'],
+                    'category' => $feat['category'],
+                    'description' => $feat['description'],
+                    'parent_group' => $feat['parent_group'] ?? null,
+                    'supported_actions' => $feat['supported_actions'],
+                    'data_scope' => $group === 'employee_detail_history'
+                        ? ($isSuper ? self::SCOPE_ALL : self::normalizeDataScope($perm?->data_scope, $role))
+                        : self::SCOPE_ALL,
+                    'can_view' => $isSuper || (bool) ($perm?->can_view),
+                    'can_create' => $isSuper || (bool) ($perm?->can_create),
+                    'can_update' => $isSuper || (bool) ($perm?->can_update),
+                    'can_delete' => $isSuper || (bool) ($perm?->can_delete),
+                    'can_export' => in_array('export', $feat['supported_actions']) && ($isSuper || (bool) ($perm?->can_export)),
+                    'can_import' => in_array('import', $feat['supported_actions']) && ($isSuper || (bool) ($perm?->can_import)),
+                ];
+            }, $features);
+        });
     }
 
     /**

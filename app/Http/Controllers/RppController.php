@@ -18,6 +18,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -39,22 +40,24 @@ class RppController extends Controller
 
         $classrooms = [];
         if ($activeYear && Schema::hasTable('classrooms')) {
-            $classrooms = Classroom::where('academic_year_id', $activeYear->id)
-                ->orderBy('unit')
-                ->orderBy('grade')
-                ->orderBy('name')
-                ->get()
-                ->filter(fn (Classroom $c): bool => ! $c->isPesantrenUnit())
-                ->map(fn (Classroom $c): array => [
-                    'id' => (int) $c->id,
-                    'name' => $c->name,
-                    'unit' => $c->unit,
-                    'jenjang' => $c->jenjang,
-                    'grade' => (int) $c->grade,
-                    'fase' => $this->resolveFase((string) $c->jenjang, (int) $c->grade),
-                ])
-                ->values()
-                ->all();
+            $classrooms = Cache::remember('rpp_classrooms_ta_'.$activeYear->id, 120, function () use ($activeYear): array {
+                return Classroom::where('academic_year_id', $activeYear->id)
+                    ->orderBy('unit')
+                    ->orderBy('grade')
+                    ->orderBy('name')
+                    ->get()
+                    ->filter(fn (Classroom $c): bool => ! $c->isPesantrenUnit())
+                    ->map(fn (Classroom $c): array => [
+                        'id' => (int) $c->id,
+                        'name' => $c->name,
+                        'unit' => $c->unit,
+                        'jenjang' => $c->jenjang,
+                        'grade' => (int) $c->grade,
+                        'fase' => $this->resolveFase((string) $c->jenjang, (int) $c->grade),
+                    ])
+                    ->values()
+                    ->all();
+            });
         }
 
         $mapelSuggestions = [
@@ -74,38 +77,48 @@ class RppController extends Controller
             'Al-Qur\'an Hadits',
         ];
 
-        $recentKbmTopics = [];
-        if (Schema::hasTable('kbm_journals')) {
-            $dbMapel = KbmJournal::query()
-                ->whereNotNull('mapel')
-                ->where('mapel', '!=', '')
-                ->distinct()
-                ->orderBy('mapel')
-                ->pluck('mapel')
-                ->all();
+        $kbmRefs = Cache::remember('rpp_kbm_refs_v1', 120, function () use ($mapelSuggestions): array {
+            $recentTopics = [];
+            if (Schema::hasTable('kbm_journals')) {
+                $dbMapel = KbmJournal::query()
+                    ->whereNotNull('mapel')
+                    ->where('mapel', '!=', '')
+                    ->distinct()
+                    ->orderBy('mapel')
+                    ->pluck('mapel')
+                    ->all();
 
-            $mapelSuggestions = Subject::resolveMapelSuggestions($mapelSuggestions, $dbMapel);
+                $suggestions = Subject::resolveMapelSuggestions($mapelSuggestions, $dbMapel);
 
-            $recentKbmTopics = KbmJournal::with('classroom:id,name,unit')
-                ->orderByDesc('tanggal')
-                ->orderByDesc('id')
-                ->limit(15)
-                ->get()
-                ->map(fn (KbmJournal $j): array => [
-                    'id' => (int) $j->id,
-                    'classroom_id' => $j->classroom_id ? (int) $j->classroom_id : null,
-                    'classroom_name' => $j->classroom?->name,
-                    'unit' => $j->classroom?->unit,
-                    'mapel' => $j->mapel,
-                    'materi' => $j->materi,
-                    'durasi_jp' => $j->durasi_jp,
-                    'tanggal_human' => $j->tanggal?->translatedFormat('d M Y'),
-                ])
-                ->values()
-                ->all();
-        } else {
-            $mapelSuggestions = Subject::resolveMapelSuggestions($mapelSuggestions);
-        }
+                $recentTopics = KbmJournal::with('classroom:id,name,unit')
+                    ->orderByDesc('tanggal')
+                    ->orderByDesc('id')
+                    ->limit(15)
+                    ->get()
+                    ->map(fn (KbmJournal $j): array => [
+                        'id' => (int) $j->id,
+                        'classroom_id' => $j->classroom_id ? (int) $j->classroom_id : null,
+                        'classroom_name' => $j->classroom?->name,
+                        'unit' => $j->classroom?->unit,
+                        'mapel' => $j->mapel,
+                        'materi' => $j->materi,
+                        'durasi_jp' => $j->durasi_jp,
+                        'tanggal_human' => $j->tanggal?->translatedFormat('d M Y'),
+                    ])
+                    ->values()
+                    ->all();
+            } else {
+                $suggestions = Subject::resolveMapelSuggestions($mapelSuggestions);
+            }
+
+            return [
+                'suggestions' => $suggestions,
+                'recentTopics' => $recentTopics,
+            ];
+        });
+
+        $mapelSuggestions = $kbmRefs['suggestions'];
+        $recentKbmTopics = $kbmRefs['recentTopics'];
 
         $setting = $tablesReady ? RppAiSetting::query()->first() : null;
         $hasImageColumns = $tablesReady && Schema::hasColumn('rpp_ai_settings', 'image_enabled') && Schema::hasColumn('rpp_ai_usage_logs', 'image_count');

@@ -12,6 +12,7 @@ use App\Models\Student;
 use App\Models\StudentAcademicRecord;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
@@ -113,8 +114,23 @@ class PembelajaranController extends Controller
             };
         }
 
+        $studentsCacheKey = "pembelajaran_students_{$scope}_ta_{$selectedAcademicYearId}_v".Student::cacheVersion();
+
         // Fetch students with their academic records & multi-classroom pivots for the selected TA
-        $students = Student::with($eagerLoads)
+        $students = Cache::remember($studentsCacheKey, 120, fn () => Student::with($eagerLoads)
+            ->select([
+                'id',
+                'nisn',
+                'nama',
+                'nipd',
+                'jk',
+                'angkatan',
+                'unit',
+                'unit_pesantren',
+                'jenjang',
+                'status_keaktifan',
+                'program',
+            ])
             ->orderBy('nama')
             ->get()
             ->map(function (Student $s) use ($hasPivotTable, $isHalaqahScope) {
@@ -174,7 +190,8 @@ class PembelajaranController extends Controller
                         'is_pesantren' => $c->isPesantrenUnit(),
                     ])->values()->all(),
                 ];
-            });
+            })
+            ->values());
 
         $programs = Schema::hasTable('school_programs')
             ? SchoolProgram::orderBy('name')->pluck('name')->toArray()

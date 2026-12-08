@@ -47,7 +47,6 @@ export function usePendingApprovals() {
     function startApprovalsPolling() {
         subscribersCount++;
         if (subscribersCount === 1) {
-            fetchPendingApprovals(false);
             approvalsPollInterval = setInterval(() => fetchPendingApprovals(false), POLL_INTERVAL_MS);
             if (typeof document !== 'undefined') {
                 document.addEventListener('visibilitychange', onVisibilityChange);
@@ -71,6 +70,7 @@ export function usePendingApprovals() {
     function setCount(val) {
         if (typeof val === 'number') {
             pendingApprovalsCount.value = val;
+            lastFetchedAt = Date.now();
         }
     }
 
