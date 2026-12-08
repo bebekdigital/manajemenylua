@@ -263,7 +263,7 @@ function deleteJabatanRecord(idxOrItem) {
         </div>
 
         <!-- WADAH UTAMA: RIWAYAT PENUGASAN & JABATAN -->
-        <div class="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-7 shadow-xs">
+        <div class="bg-white rounded-3xl border-[1.5px] border-slate-300/85 p-4 sm:p-7 shadow-xs">
             <div class="flex items-center justify-between gap-3 pb-3 mb-4 border-b border-slate-100">
                 <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-2 flex-wrap">
@@ -337,7 +337,7 @@ function deleteJabatanRecord(idxOrItem) {
                 </div>
 
                 <!-- Table Container -->
-                <div v-if="currentJabatanList.length > 0" class="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-2xs">
+                <div v-if="currentJabatanList.length > 0" class="overflow-x-auto rounded-2xl border-[1.5px] border-slate-300/85 bg-white shadow-2xs">
                     <table class="w-full text-xs sm:text-sm border-collapse">
                         <thead>
                             <tr class="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold text-[11px] uppercase tracking-wider">
@@ -491,7 +491,7 @@ function deleteJabatanRecord(idxOrItem) {
                     <div
                         v-for="(pos, idx) in currentJabatanList"
                         :key="pos.id || idx"
-                        class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-3"
+                        class="bg-white rounded-2xl border-[1.5px] border-slate-300/85 p-4 shadow-2xs space-y-3"
                     >
                         <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
                             <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 shadow-2xs">

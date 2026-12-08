@@ -356,7 +356,7 @@ function hasActiveUnit(row) {
             <!-- Informasi Pendaftaran -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4">
                 <div>
-                    <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Status Registrasi</label>
+                    <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Status Registrasi</label>
                     <p class="mt-1">
                         <span
                             v-if="student.status_registrasi"
@@ -367,27 +367,27 @@ function hasActiveUnit(row) {
                         >
                             {{ student.status_registrasi }}
                         </span>
-                        <span v-else class="text-xs sm:text-sm font-semibold text-slate-900">-</span>
+                        <span v-else class="text-sm sm:text-base font-semibold text-slate-900">-</span>
                     </p>
                 </div>
                 <div>
-                    <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Sekolah Asal</label>
-                    <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.sekolah_asal || '-' }}</p>
+                    <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Sekolah Asal</label>
+                    <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.sekolah_asal || '-' }}</p>
                 </div>
                 <div>
-                    <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">NPSN Sekolah Asal</label>
-                    <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.npsn || '-' }}</p>
+                    <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">NPSN Sekolah Asal</label>
+                    <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.npsn || '-' }}</p>
                 </div>
                 <div>
-                    <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Diterima di Tingkat</label>
-                    <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.diterima_di_jenjang || '-' }}</p>
+                    <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Diterima di Tingkat</label>
+                    <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.diterima_di_jenjang || '-' }}</p>
                 </div>
                 <div>
-                    <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Tanggal Diterima</label>
-                    <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.formatted_tanggal_diterima || student.tanggal_diterima || '-' }}</p>
+                    <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Tanggal Diterima</label>
+                    <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.formatted_tanggal_diterima || student.tanggal_diterima || '-' }}</p>
                 </div>
                 <div class="md:col-span-2">
-                    <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Sumber Informasi PSB</label>
+                    <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Sumber Informasi PSB</label>
                     <p class="mt-1">
                         <span
                             v-if="student.info_psb"
@@ -396,7 +396,7 @@ function hasActiveUnit(row) {
                             <span class="material-symbols-outlined text-[14px]">campaign</span>
                             {{ student.info_psb }}
                         </span>
-                        <span v-else class="text-xs sm:text-sm font-semibold text-slate-900">-</span>
+                        <span v-else class="text-sm sm:text-base font-semibold text-slate-900">-</span>
                     </p>
                 </div>
             </div>
@@ -408,11 +408,11 @@ function hasActiveUnit(row) {
                         class="w-2.5 h-2.5 rounded-full inline-block"
                         :class="getStatusKeaktifanDotClass(student)"
                     ></span>
-                    <h4 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Status Keaktifan Siswa</h4>
+                    <h4 class="text-xs sm:text-sm font-bold text-slate-900 uppercase tracking-wider">Status Keaktifan Siswa</h4>
                 </div>
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-x-8 gap-y-4">
                     <div>
-                        <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Status Keaktifan</label>
+                        <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Status Keaktifan</label>
                         <p class="mt-1">
                             <span
                                 :class="['inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border', getStatusKeaktifanBadgeClass(student)]"
@@ -424,8 +424,8 @@ function hasActiveUnit(row) {
                     </div>
                     <template v-if="student.status_keaktifan === 'Lulus'">
                         <div>
-                            <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Tanggal Kelulusan</label>
-                            <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">
+                            <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Tanggal Kelulusan</label>
+                            <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">
                                 <span v-if="student.tanggal_lulus" class="text-slate-900">
                                     {{ formatTanggalIndoText(student.tanggal_lulus) }}
                                 </span>
@@ -435,8 +435,8 @@ function hasActiveUnit(row) {
                     </template>
                     <template v-else>
                         <div>
-                            <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Keterangan Tidak Aktif</label>
-                            <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">
+                            <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Keterangan Tidak Aktif</label>
+                            <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">
                                 <span
                                     v-if="(student.status_keaktifan === 'Tidak Aktif' || student.student_status === 'tidak_aktif') && (student.keterangan_tidak_aktif || student.ket_tidak_aktif)"
                                     class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-100/70 text-rose-900 border border-rose-300"
@@ -448,8 +448,8 @@ function hasActiveUnit(row) {
                             </p>
                         </div>
                         <div>
-                            <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Tanggal Tidak Aktif</label>
-                            <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">
+                            <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Tanggal Tidak Aktif</label>
+                            <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">
                                 <span v-if="(student.status_keaktifan === 'Tidak Aktif' || student.student_status === 'tidak_aktif') && student.tanggal_tidak_aktif" class="text-slate-900">
                                     {{ formatTanggalIndoText(student.tanggal_tidak_aktif) }}
                                 </span>
@@ -465,14 +465,14 @@ function hasActiveUnit(row) {
                 <div class="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
                     <div class="flex items-center gap-2">
                         <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>
-                        <h4 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Riwayat Keaktifan Siswa</h4>
+                        <h4 class="text-xs sm:text-sm font-bold text-slate-900 uppercase tracking-wider">Riwayat Keaktifan Siswa</h4>
                     </div>
                     <span class="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full">
                         {{ academicYearRows.length }} Semester Tercatat
                     </span>
                 </div>
                 <!-- Desktop / Tablet Table View (Tampil pada layar md ke atas) -->
-                <div class="hidden md:block overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-2xs relative">
+                <div class="hidden md:block overflow-x-auto rounded-2xl border-[1.5px] border-slate-300/85 bg-white shadow-2xs relative">
                     <table class="w-full text-left text-xs sm:text-sm border-collapse whitespace-nowrap">
                         <thead>
                             <tr class="border-b border-slate-200 bg-slate-50/80">
@@ -560,7 +560,7 @@ function hasActiveUnit(row) {
                     <div
                         v-for="row in academicYearRows"
                         :key="row.key"
-                        class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 transition-all"
+                        class="bg-white rounded-2xl border-[1.5px] border-slate-300/85 shadow-2xs p-4 transition-all"
                     >
                         <!-- Card Header: TA, Semester, Tingkat & Program -->
                         <div class="pb-3 border-b border-slate-100 flex flex-col gap-1.5">

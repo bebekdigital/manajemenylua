@@ -414,7 +414,7 @@ function deleteDocument(doc) {
 <template>
     <div class="space-y-6 mb-8">
         <!-- 1. KOTAK SECTION: DOKUMEN PRIBADI -->
-        <div class="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-7 shadow-xs">
+        <div class="bg-white rounded-3xl border-[1.5px] border-slate-300/85 p-4 sm:p-7 shadow-xs">
             <div class="flex items-center justify-between gap-3 pb-3 mb-4 border-b border-slate-100">
                 <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-2 flex-wrap">
@@ -436,7 +436,7 @@ function deleteDocument(doc) {
 
             <!-- DESKTOP VIEW -->
             <div class="hidden md:block">
-                <div v-if="dokumenPribadiList.length > 0" class="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-2xs">
+                <div v-if="dokumenPribadiList.length > 0" class="overflow-x-auto rounded-2xl border-[1.5px] border-slate-300/85 bg-white shadow-2xs">
                     <table class="w-full text-xs sm:text-sm border-collapse">
                         <thead>
                             <tr class="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold text-[11px] uppercase tracking-wider">
@@ -538,7 +538,7 @@ function deleteDocument(doc) {
                 <div
                     v-for="item in dokumenPribadiList"
                     :key="item.id"
-                    class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-3"
+                    class="bg-white rounded-2xl border-[1.5px] border-slate-300/85 p-4 shadow-2xs space-y-3"
                 >
                     <div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-2.5">
                         <div class="flex items-center gap-2">
@@ -614,7 +614,7 @@ function deleteDocument(doc) {
         </div>
 
         <!-- 2. KOTAK SECTION: DOKUMEN RIWAYAT KEPEGAWAIAN -->
-        <div class="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-7 shadow-xs">
+        <div class="bg-white rounded-3xl border-[1.5px] border-slate-300/85 p-4 sm:p-7 shadow-xs">
             <div class="flex items-center justify-between gap-3 pb-3 mb-4 border-b border-slate-100">
                 <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-2 flex-wrap">
@@ -636,7 +636,7 @@ function deleteDocument(doc) {
 
             <!-- DESKTOP VIEW -->
             <div class="hidden md:block">
-                <div v-if="dokumenKepegawaianList.length > 0" class="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-2xs">
+                <div v-if="dokumenKepegawaianList.length > 0" class="overflow-x-auto rounded-2xl border-[1.5px] border-slate-300/85 bg-white shadow-2xs">
                     <table class="w-full text-xs sm:text-sm border-collapse">
                         <thead>
                             <tr class="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold text-[11px] uppercase tracking-wider">
@@ -738,7 +738,7 @@ function deleteDocument(doc) {
                 <div
                     v-for="item in dokumenKepegawaianList"
                     :key="item.id"
-                    class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-3"
+                    class="bg-white rounded-2xl border-[1.5px] border-slate-300/85 p-4 shadow-2xs space-y-3"
                 >
                     <div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-2.5">
                         <div class="flex items-center gap-2">
@@ -814,7 +814,7 @@ function deleteDocument(doc) {
         </div>
 
         <!-- 3. KOTAK SECTION: DOKUMEN RIWAYAT PENUGASAN & JABATAN -->
-        <div class="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-7 shadow-xs">
+        <div class="bg-white rounded-3xl border-[1.5px] border-slate-300/85 p-4 sm:p-7 shadow-xs">
             <div class="flex items-center justify-between gap-3 pb-3 mb-4 border-b border-slate-100">
                 <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-2 flex-wrap">
@@ -836,7 +836,7 @@ function deleteDocument(doc) {
 
             <!-- DESKTOP VIEW -->
             <div class="hidden md:block">
-                <div v-if="dokumenJabatanList.length > 0" class="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-2xs">
+                <div v-if="dokumenJabatanList.length > 0" class="overflow-x-auto rounded-2xl border-[1.5px] border-slate-300/85 bg-white shadow-2xs">
                     <table class="w-full text-xs sm:text-sm border-collapse">
                         <thead>
                             <tr class="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold text-[11px] uppercase tracking-wider">
@@ -938,7 +938,7 @@ function deleteDocument(doc) {
                 <div
                     v-for="item in dokumenJabatanList"
                     :key="item.id"
-                    class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-3"
+                    class="bg-white rounded-2xl border-[1.5px] border-slate-300/85 p-4 shadow-2xs space-y-3"
                 >
                     <div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-2.5">
                         <div class="flex items-center gap-2">
@@ -1014,7 +1014,7 @@ function deleteDocument(doc) {
         </div>
 
         <!-- 4. KOTAK SECTION: DOKUMEN RIWAYAT PENDIDIKAN FORMAL -->
-        <div class="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-7 shadow-xs">
+        <div class="bg-white rounded-3xl border-[1.5px] border-slate-300/85 p-4 sm:p-7 shadow-xs">
             <div class="flex items-center justify-between gap-3 pb-3 mb-4 border-b border-slate-100">
                 <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-2 flex-wrap">
@@ -1036,7 +1036,7 @@ function deleteDocument(doc) {
 
             <!-- DESKTOP VIEW -->
             <div class="hidden md:block">
-                <div v-if="dokumenPendidikanList.length > 0" class="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-2xs">
+                <div v-if="dokumenPendidikanList.length > 0" class="overflow-x-auto rounded-2xl border-[1.5px] border-slate-300/85 bg-white shadow-2xs">
                     <table class="w-full text-xs sm:text-sm border-collapse">
                         <thead>
                             <tr class="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold text-[11px] uppercase tracking-wider">
@@ -1138,7 +1138,7 @@ function deleteDocument(doc) {
                 <div
                     v-for="item in dokumenPendidikanList"
                     :key="item.id"
-                    class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-3"
+                    class="bg-white rounded-2xl border-[1.5px] border-slate-300/85 p-4 shadow-2xs space-y-3"
                 >
                     <div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-2.5">
                         <div class="flex items-center gap-2">
@@ -1214,7 +1214,7 @@ function deleteDocument(doc) {
         </div>
 
         <!-- 5. KOTAK SECTION: DOKUMEN RIWAYAT PELATIHAN DAN SERTIFIKAT -->
-        <div class="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-7 shadow-xs">
+        <div class="bg-white rounded-3xl border-[1.5px] border-slate-300/85 p-4 sm:p-7 shadow-xs">
             <div class="flex items-center justify-between gap-3 pb-3 mb-4 border-b border-slate-100">
                 <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-2 flex-wrap">
@@ -1236,7 +1236,7 @@ function deleteDocument(doc) {
 
             <!-- DESKTOP VIEW -->
             <div class="hidden md:block">
-                <div v-if="dokumenPelatihanList.length > 0" class="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-2xs">
+                <div v-if="dokumenPelatihanList.length > 0" class="overflow-x-auto rounded-2xl border-[1.5px] border-slate-300/85 bg-white shadow-2xs">
                     <table class="w-full text-xs sm:text-sm border-collapse">
                         <thead>
                             <tr class="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold text-[11px] uppercase tracking-wider">
@@ -1338,7 +1338,7 @@ function deleteDocument(doc) {
                 <div
                     v-for="item in dokumenPelatihanList"
                     :key="item.id"
-                    class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-3"
+                    class="bg-white rounded-2xl border-[1.5px] border-slate-300/85 p-4 shadow-2xs space-y-3"
                 >
                     <div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-2.5">
                         <div class="flex items-center gap-2">

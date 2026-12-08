@@ -280,7 +280,7 @@ function deletePelatihanRecord(idxOrItem) {
 <template>
     <div class="space-y-6 mb-8">
         <!-- 1. KOTAK SECTION: RIWAYAT PENDIDIKAN FORMAL -->
-        <div class="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-7 shadow-xs">
+        <div class="bg-white rounded-3xl border-[1.5px] border-slate-300/85 p-4 sm:p-7 shadow-xs">
             <div class="flex items-center justify-between gap-3 pb-3 mb-4 border-b border-slate-100">
                 <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-2 flex-wrap">
@@ -353,7 +353,7 @@ function deletePelatihanRecord(idxOrItem) {
                 </div>
 
                 <!-- Table Container -->
-                <div v-if="currentPendidikanList.length > 0" class="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-2xs">
+                <div v-if="currentPendidikanList.length > 0" class="overflow-x-auto rounded-2xl border-[1.5px] border-slate-300/85 bg-white shadow-2xs">
                     <table class="w-full text-xs sm:text-sm border-collapse">
                         <thead>
                             <tr class="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold text-[11px] uppercase tracking-wider">
@@ -451,7 +451,7 @@ function deletePelatihanRecord(idxOrItem) {
                     <div
                         v-for="(edu, idx) in currentPendidikanList"
                         :key="edu.id || idx"
-                        class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-3"
+                        class="bg-white rounded-2xl border-[1.5px] border-slate-300/85 p-4 shadow-2xs space-y-3"
                     >
                         <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
                             <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200/80 shadow-2xs">
@@ -651,7 +651,7 @@ function deletePelatihanRecord(idxOrItem) {
         </div>
 
         <!-- 2. KOTAK SECTION: RIWAYAT PELATIHAN DAN PENDIDIKAN NONFORMAL -->
-        <div class="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-7 shadow-xs">
+        <div class="bg-white rounded-3xl border-[1.5px] border-slate-300/85 p-4 sm:p-7 shadow-xs">
             <div class="flex items-center justify-between gap-3 pb-3 mb-4 border-b border-slate-100">
                 <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-2 flex-wrap">
@@ -722,7 +722,7 @@ function deletePelatihanRecord(idxOrItem) {
                     </span>
                 </div>
 
-                <div v-if="currentPelatihanList.length > 0" class="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-2xs">
+                <div v-if="currentPelatihanList.length > 0" class="overflow-x-auto rounded-2xl border-[1.5px] border-slate-300/85 bg-white shadow-2xs">
                     <table class="w-full text-xs sm:text-sm border-collapse">
                         <thead>
                             <tr class="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold text-[11px] uppercase tracking-wider">
@@ -820,7 +820,7 @@ function deletePelatihanRecord(idxOrItem) {
                     <div
                         v-for="(tr, idx) in currentPelatihanList"
                         :key="tr.id || idx"
-                        class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-3"
+                        class="bg-white rounded-2xl border-[1.5px] border-slate-300/85 p-4 shadow-2xs space-y-3"
                     >
                         <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
                             <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-teal-50 text-teal-800 border border-teal-200/80 shadow-2xs">

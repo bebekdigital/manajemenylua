@@ -337,7 +337,7 @@ onUnmounted(() => {
             </div>
 
             <!-- Header Card Identitas Profil Siswa -->
-            <div class="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-xs mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="bg-white rounded-3xl border-[1.5px] border-slate-300/85 p-5 sm:p-6 shadow-xs mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div class="flex items-center gap-4 sm:gap-5 min-w-0 flex-1">
                     <!-- Foto / Avatar Siswa -->
                     <img
@@ -358,7 +358,7 @@ onUnmounted(() => {
 
                     <!-- Informasi Profil Singkat Siswa -->
                     <div class="space-y-1.5 min-w-0 flex-1">
-                        <h1 class="text-lg sm:text-2xl font-extrabold text-slate-900 tracking-tight leading-tight break-words">
+                        <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight leading-tight break-words">
                             {{ student.nama }}
                         </h1>
                         <div class="flex items-center gap-1.5 text-xs sm:text-sm text-slate-500 font-medium flex-wrap">
@@ -458,7 +458,7 @@ onUnmounted(() => {
                     @scroll="checkScroll"
                     class="overflow-x-auto no-scrollbar scroll-smooth py-1"
                 >
-                    <div class="bg-slate-100 p-1.5 rounded-2xl sm:rounded-full inline-flex items-center gap-1 border border-slate-200/90 min-w-max">
+                    <div class="bg-slate-100 p-1.5 rounded-2xl sm:rounded-full inline-flex items-center gap-1 border-[1.5px] border-slate-300/85 min-w-max">
                         <button
                             v-for="tab in tabs"
                             :key="tab.id"
@@ -508,22 +508,23 @@ onUnmounted(() => {
                 </Transition>
             </div>
 
-            <!-- Card Konten Tab Siswa -->
-            <div class="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-7 shadow-xs">
-                <!-- TAB: Identitas -->
-                <TabIdentitas
-                    v-if="activeTab === 'identitas'"
-                    :student="student"
-                    :form="form"
-                    :is-editing="isEditing"
-                    :can-edit="canEdit"
-                    :all-units="allUnits"
-                    :all-levels="allLevels"
-                    :all-programs="allPrograms"
-                    @start-edit="startEdit"
-                    @cancel-edit="cancelEdit"
-                    @save-changes="saveChanges"
-                />
+            <!-- TAB: Identitas (Tanpa Container Paling Luar) -->
+            <TabIdentitas
+                v-if="activeTab === 'identitas'"
+                :student="student"
+                :form="form"
+                :is-editing="isEditing"
+                :can-edit="canEdit"
+                :all-units="allUnits"
+                :all-levels="allLevels"
+                :all-programs="allPrograms"
+                @start-edit="startEdit"
+                @cancel-edit="cancelEdit"
+                @save-changes="saveChanges"
+            />
+
+            <!-- Card Konten Tab Siswa (Alamat, Keluarga, Registrasi, Kesejahteraan) -->
+            <div v-else class="bg-white rounded-3xl border-[1.5px] border-slate-300/85 p-5 sm:p-7 shadow-xs">
 
                 <!-- TAB: Alamat -->
                 <TabAlamat
@@ -539,16 +540,16 @@ onUnmounted(() => {
                     <div>
                         <div class="flex items-center gap-2 mb-4 pb-2 border-b border-slate-100">
                             <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>
-                            <h4 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Data Siswa dalam Keluarga</h4>
+                            <h4 class="text-xs sm:text-sm font-bold text-slate-900 uppercase tracking-wider">Data Siswa dalam Keluarga</h4>
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3">
                             <div>
-                                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Status dalam Keluarga</label>
-                                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.status_keluarga || '-' }}</p>
+                                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Status dalam Keluarga</label>
+                                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.status_keluarga || '-' }}</p>
                             </div>
                             <div>
-                                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Anak ke</label>
-                                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.anak_ke || '-' }}</p>
+                                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Anak ke</label>
+                                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.anak_ke || '-' }}</p>
                             </div>
                         </div>
                     </div>
@@ -557,32 +558,32 @@ onUnmounted(() => {
                     <div class="pt-2">
                         <div class="flex items-center gap-2 mb-4 pb-2 border-b border-slate-100">
                             <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>
-                            <h4 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Data Ayah</h4>
+                            <h4 class="text-xs sm:text-sm font-bold text-slate-900 uppercase tracking-wider">Data Ayah</h4>
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3">
                             <div>
-                                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Nama Ayah</label>
-                                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.ayah?.nama || '-' }}</p>
+                                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Nama Ayah</label>
+                                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.ayah?.nama || '-' }}</p>
                             </div>
                             <div>
-                                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Tahun Lahir</label>
-                                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.ayah?.tahun_lahir || '-' }}</p>
+                                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Tahun Lahir</label>
+                                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.ayah?.tahun_lahir || '-' }}</p>
                             </div>
                             <div>
-                                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Pekerjaan</label>
-                                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.ayah?.pekerjaan || '-' }}</p>
+                                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Pekerjaan</label>
+                                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.ayah?.pekerjaan || '-' }}</p>
                             </div>
                             <div>
-                                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Penghasilan</label>
-                                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.ayah?.penghasilan || '-' }}</p>
+                                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Penghasilan</label>
+                                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.ayah?.penghasilan || '-' }}</p>
                             </div>
                             <div>
-                                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">NIK</label>
-                                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1 font-mono">{{ student.ayah?.nik || '-' }}</p>
+                                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">NIK</label>
+                                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1 font-mono">{{ student.ayah?.nik || '-' }}</p>
                             </div>
                             <div>
-                                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Status</label>
-                                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.ayah?.status || '-' }}</p>
+                                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Status</label>
+                                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.ayah?.status || '-' }}</p>
                             </div>
                         </div>
                     </div>
@@ -591,32 +592,32 @@ onUnmounted(() => {
                     <div class="pt-2">
                         <div class="flex items-center gap-2 mb-4 pb-2 border-b border-slate-100">
                             <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>
-                            <h4 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Data Ibu</h4>
+                            <h4 class="text-xs sm:text-sm font-bold text-slate-900 uppercase tracking-wider">Data Ibu</h4>
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3">
                             <div>
-                                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Nama Ibu</label>
-                                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.ibu?.nama || '-' }}</p>
+                                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Nama Ibu</label>
+                                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.ibu?.nama || '-' }}</p>
                             </div>
                             <div>
-                                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Tahun Lahir</label>
-                                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.ibu?.tahun_lahir || '-' }}</p>
+                                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Tahun Lahir</label>
+                                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.ibu?.tahun_lahir || '-' }}</p>
                             </div>
                             <div>
-                                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Pekerjaan</label>
-                                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.ibu?.pekerjaan || '-' }}</p>
+                                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Pekerjaan</label>
+                                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.ibu?.pekerjaan || '-' }}</p>
                             </div>
                             <div>
-                                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Penghasilan</label>
-                                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.ibu?.penghasilan || '-' }}</p>
+                                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Penghasilan</label>
+                                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.ibu?.penghasilan || '-' }}</p>
                             </div>
                             <div>
-                                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">NIK</label>
-                                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1 font-mono">{{ student.ibu?.nik || '-' }}</p>
+                                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">NIK</label>
+                                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1 font-mono">{{ student.ibu?.nik || '-' }}</p>
                             </div>
                             <div>
-                                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Status</label>
-                                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.ibu?.status || '-' }}</p>
+                                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Status</label>
+                                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.ibu?.status || '-' }}</p>
                             </div>
                         </div>
                     </div>
@@ -625,11 +626,11 @@ onUnmounted(() => {
                     <div class="pt-2">
                         <div class="flex items-center gap-2 mb-4 pb-2 border-b border-slate-100">
                             <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>
-                            <h4 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Bisnis / Usaha Keluarga</h4>
+                            <h4 class="text-xs sm:text-sm font-bold text-slate-900 uppercase tracking-wider">Bisnis / Usaha Keluarga</h4>
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3">
                             <div>
-                                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Memiliki Bisnis/Usaha</label>
+                                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Memiliki Bisnis/Usaha</label>
                                 <p class="mt-1">
                                     <span
                                         v-if="student.bisnis !== null"
@@ -641,12 +642,12 @@ onUnmounted(() => {
                                         <span class="material-symbols-outlined text-[14px]">{{ student.bisnis?.has_bisnis ? 'store' : 'store_mall_directory' }}</span>
                                         {{ student.bisnis?.has_bisnis ? 'Ya' : 'Tidak' }}
                                     </span>
-                                    <span v-else class="text-xs sm:text-sm font-semibold text-slate-900">-</span>
+                                    <span v-else class="text-sm sm:text-base font-semibold text-slate-900">-</span>
                                 </p>
                             </div>
                             <div>
-                                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Jenis Bisnis/Usaha</label>
-                                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.bisnis?.jenis_bisnis || '-' }}</p>
+                                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Jenis Bisnis/Usaha</label>
+                                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.bisnis?.jenis_bisnis || '-' }}</p>
                             </div>
                         </div>
                     </div>
@@ -655,28 +656,28 @@ onUnmounted(() => {
                     <div v-if="student.wali" class="pt-2">
                         <div class="flex items-center gap-2 mb-4 pb-2 border-b border-slate-100">
                             <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>
-                            <h4 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Data Wali</h4>
+                            <h4 class="text-xs sm:text-sm font-bold text-slate-900 uppercase tracking-wider">Data Wali</h4>
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3">
                             <div>
-                                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Nama Wali</label>
-                                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.wali.nama }}</p>
+                                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Nama Wali</label>
+                                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.wali.nama }}</p>
                             </div>
                             <div>
-                                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Hubungan</label>
-                                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.wali.hubungan || '-' }}</p>
+                                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Hubungan</label>
+                                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.wali.hubungan || '-' }}</p>
                             </div>
                             <div>
-                                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Pekerjaan</label>
-                                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.wali.pekerjaan || '-' }}</p>
+                                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Pekerjaan</label>
+                                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.wali.pekerjaan || '-' }}</p>
                             </div>
                             <div>
-                                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Penghasilan</label>
-                                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.wali.penghasilan || '-' }}</p>
+                                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Penghasilan</label>
+                                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.wali.penghasilan || '-' }}</p>
                             </div>
                             <div>
-                                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">NIK</label>
-                                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1 font-mono">{{ student.wali.nik || '-' }}</p>
+                                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">NIK</label>
+                                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1 font-mono">{{ student.wali.nik || '-' }}</p>
                             </div>
                         </div>
                     </div>
@@ -685,12 +686,12 @@ onUnmounted(() => {
                     <div v-if="student.saudara && student.saudara.length > 0" class="pt-2">
                         <div class="flex items-center gap-2 mb-4 pb-2 border-b border-slate-100">
                             <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>
-                            <h4 class="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                            <h4 class="text-xs sm:text-sm font-bold text-slate-900 uppercase tracking-wider">
                                 Data Saudara
                                 <span class="text-xs font-normal text-slate-400 lowercase">(untuk penawaran PSB)</span>
                             </h4>
                         </div>
-                        <div class="overflow-x-auto rounded-2xl border border-slate-200">
+                        <div class="overflow-x-auto rounded-2xl border-[1.5px] border-slate-300/85">
                             <table class="w-full text-xs sm:text-sm">
                                 <thead>
                                     <tr class="bg-slate-50 text-slate-600 border-b border-slate-200">
@@ -731,13 +732,13 @@ onUnmounted(() => {
                     <div>
                         <div class="flex items-center gap-2 mb-4 pb-2 border-b border-slate-100">
                             <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>
-                            <h4 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Status Bantuan Pemerintah & Kesejahteraan</h4>
+                            <h4 class="text-xs sm:text-sm font-bold text-slate-900 uppercase tracking-wider">Status Bantuan Pemerintah & Kesejahteraan</h4>
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <!-- PIP -->
-                            <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50/70">
+                            <div class="p-4 rounded-2xl border-[1.5px] border-slate-300/85 bg-slate-50/70">
                                 <div class="flex items-center justify-between mb-2">
-                                    <span class="text-xs sm:text-sm font-bold text-slate-800">Kelayakan PIP</span>
+                                    <span class="text-sm sm:text-base font-bold text-slate-800">Kelayakan PIP</span>
                                     <span
                                         :class="[
                                             'text-xs px-2.5 py-0.5 rounded-full font-bold border',
@@ -751,9 +752,9 @@ onUnmounted(() => {
                             </div>
 
                             <!-- KIP -->
-                            <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50/70">
+                            <div class="p-4 rounded-2xl border-[1.5px] border-slate-300/85 bg-slate-50/70">
                                 <div class="flex items-center justify-between mb-2">
-                                    <span class="text-xs sm:text-sm font-bold text-slate-800">Penerima KIP</span>
+                                    <span class="text-sm sm:text-base font-bold text-slate-800">Penerima KIP</span>
                                     <span
                                         :class="[
                                             'text-xs px-2.5 py-0.5 rounded-full font-bold border',
@@ -770,14 +771,14 @@ onUnmounted(() => {
                             </div>
 
                             <!-- Desil -->
-                            <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 md:col-span-2">
+                            <div class="p-4 rounded-2xl border-[1.5px] border-slate-300/85 bg-slate-50/70 md:col-span-2">
                                 <div class="flex items-center gap-3">
                                     <div class="w-10 h-10 rounded-2xl bg-emerald-100 border border-emerald-200 flex items-center justify-center text-emerald-800 shrink-0">
                                         <span class="material-symbols-outlined text-[20px]">pie_chart</span>
                                     </div>
                                     <div>
                                         <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Kategori Kesejahteraan (Desil)</p>
-                                        <p class="text-sm font-bold text-slate-900 mt-0.5">
+                                        <p class="text-sm sm:text-base font-bold text-slate-900 mt-0.5">
                                             {{ student.bantuan?.desil ? 'Desil ' + student.bantuan.desil : 'Belum ada data Desil' }}
                                         </p>
                                     </div>
@@ -790,10 +791,10 @@ onUnmounted(() => {
                     <div class="pt-2">
                         <div class="flex items-center gap-2 mb-4 pb-2 border-b border-slate-100">
                             <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>
-                            <h4 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Kebutuhan Khusus</h4>
+                            <h4 class="text-xs sm:text-sm font-bold text-slate-900 uppercase tracking-wider">Kebutuhan Khusus</h4>
                         </div>
-                        <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50/70">
-                            <p class="text-xs sm:text-sm font-semibold text-slate-800">{{ student.kebutuhan_khusus || 'Tidak ada catatan kebutuhan khusus.' }}</p>
+                        <div class="p-4 rounded-2xl border-[1.5px] border-slate-300/85 bg-slate-50/70">
+                            <p class="text-sm sm:text-base font-semibold text-slate-800">{{ student.kebutuhan_khusus || 'Tidak ada catatan kebutuhan khusus.' }}</p>
                         </div>
                     </div>
                 </div>

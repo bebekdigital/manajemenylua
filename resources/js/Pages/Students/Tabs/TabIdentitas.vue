@@ -245,7 +245,7 @@ watch(
         <!-- ============================================================ -->
         <!-- CONTAINER 1: IDENTITAS PRIBADI SISWA                         -->
         <!-- ============================================================ -->
-        <div class="p-4 sm:p-6 rounded-2xl bg-slate-50/60 border border-slate-200/90 shadow-2xs">
+        <div class="p-5 sm:p-7 rounded-3xl bg-white border-[1.5px] border-slate-300/85 shadow-xs">
             <!-- Header Container 1 -->
             <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-200/70">
                 <div class="flex items-center gap-2">
@@ -297,37 +297,37 @@ watch(
             <div v-if="!isEditing" class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4">
                 <div>
                     <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Nama Lengkap</label>
-                    <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.nama }}</p>
+                    <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.nama }}</p>
                 </div>
                 <div>
                     <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">NISN</label>
-                    <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1 font-mono">{{ student.nisn || '-' }}</p>
+                    <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1 font-mono">{{ student.nisn || '-' }}</p>
                 </div>
                 <div>
                     <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">NIPD</label>
-                    <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1 font-mono">{{ student.nipd || '-' }}</p>
+                    <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1 font-mono">{{ student.nipd || '-' }}</p>
                 </div>
                 <div>
                     <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">NIK</label>
-                    <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1 font-mono">{{ student.nik || '-' }}</p>
+                    <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1 font-mono">{{ student.nik || '-' }}</p>
                 </div>
                 <div>
                     <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">No. KK</label>
-                    <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1 font-mono">{{ student.no_kk || '-' }}</p>
+                    <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1 font-mono">{{ student.no_kk || '-' }}</p>
                 </div>
                 <div>
                     <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Jenis Kelamin</label>
-                    <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">
+                    <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">
                         {{ student.jk === 'L' ? 'Laki-laki' : (student.jk === 'P' ? 'Perempuan' : '-') }}
                     </p>
                 </div>
                 <div>
                     <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Tempat, Tanggal Lahir</label>
-                    <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.ttl || '-' }}</p>
+                    <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.ttl || '-' }}</p>
                 </div>
                 <div>
                     <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Usia</label>
-                    <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">
+                    <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">
                         <span v-if="hitungUsia(student.tanggal_lahir, student.ttl) !== '-'" class="inline-flex items-center gap-1.5 text-emerald-800 font-bold">
                             <span class="material-symbols-outlined text-[18px]">cake</span>
                             <span>{{ hitungUsia(student.tanggal_lahir, student.ttl) }}</span>
@@ -337,19 +337,19 @@ watch(
                 </div>
                 <div>
                     <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Agama</label>
-                    <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.agama || '-' }}</p>
+                    <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.agama || '-' }}</p>
                 </div>
                 <div>
                     <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">No. WhatsApp 1</label>
-                    <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.no_wa || '-' }}</p>
+                    <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.no_wa || '-' }}</p>
                 </div>
                 <div>
                     <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">No. WhatsApp 2</label>
-                    <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.no_wa_2 || '-' }}</p>
+                    <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.no_wa_2 || '-' }}</p>
                 </div>
                 <div>
                     <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Email</label>
-                    <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.email || '-' }}</p>
+                    <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.email || '-' }}</p>
                 </div>
             </div>
 
@@ -618,7 +618,7 @@ watch(
         <!-- ============================================================ -->
         <!-- CONTAINER 2: INFORMASI SEKOLAH & AKADEMIK                   -->
         <!-- ============================================================ -->
-        <div class="p-4 sm:p-6 rounded-2xl bg-slate-50/60 border border-slate-200/90 shadow-2xs">
+        <div class="p-5 sm:p-7 rounded-3xl bg-white border-[1.5px] border-slate-300/85 shadow-xs">
             <!-- Header Container 2 -->
             <div class="flex items-center gap-2 pb-3 mb-4 border-b border-slate-200/70">
                 <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>
@@ -632,7 +632,7 @@ watch(
                 <!-- 1. Unit Sekolah Formal -->
                 <div>
                     <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Unit Sekolah Formal</label>
-                    <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">
+                    <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">
                         <span v-if="student.unit" :class="['inline-flex items-center px-2 py-0.5 rounded-md text-[10px] sm:text-xs font-semibold border', getUnitBadgeClass('formal')]">
                             {{ student.unit }}
                         </span>
@@ -643,7 +643,7 @@ watch(
                 <!-- 2. Unit Kepesantrenan / Asrama -->
                 <div>
                     <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Unit Kepesantrenan / Asrama</label>
-                    <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">
+                    <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">
                         <span v-if="student.unit_pesantren" :class="['inline-flex items-center px-2 py-0.5 rounded-md text-[10px] sm:text-xs font-semibold border', getUnitBadgeClass('pesantren')]">
                             {{ student.unit_pesantren }}
                         </span>
@@ -654,7 +654,7 @@ watch(
                 <!-- 3. Program Pendidikan -->
                 <div>
                     <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Program Pendidikan</label>
-                    <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">
+                    <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">
                         <span :class="['inline-flex items-center px-2 py-0.5 rounded-md text-[10px] sm:text-xs font-semibold border', getProgramBadgeClass(student.program || 'Umum')]">
                             {{ student.program || 'Umum' }}
                         </span>
@@ -664,13 +664,13 @@ watch(
                 <!-- 4. Jenjang -->
                 <div>
                     <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Jenjang</label>
-                    <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.jenjang || '-' }}</p>
+                    <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.jenjang || '-' }}</p>
                 </div>
 
                 <!-- 5. Angkatan -->
                 <div>
                     <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Angkatan</label>
-                    <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">
+                    <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">
                         <span v-if="student.angkatan" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
                             Angkatan {{ student.angkatan }}
                         </span>
@@ -681,7 +681,7 @@ watch(
                 <!-- 6. Tingkat & Kelas -->
                 <div>
                     <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Tingkat / Kelas</label>
-                    <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">
+                    <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">
                         {{ student.tingkat ? `Tingkat ${student.tingkat}` : '' }}
                         {{ student.kelas ? `(${student.kelas})` : (student.tingkat ? '' : '-') }}
                     </p>

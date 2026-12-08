@@ -684,7 +684,7 @@ function handleBackClick(e) {
             <!-- Header Card Identitas Profil Pegawai -->
             <div
                 :class="[
-                    'relative bg-gradient-to-br from-white via-emerald-50/25 to-slate-50/70 rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-xs mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4',
+                    'relative bg-gradient-to-br from-white via-emerald-50/25 to-slate-50/70 rounded-3xl border-[1.5px] border-slate-300/85 p-5 sm:p-6 shadow-xs mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4',
                     isEmployeeDropdownOpen ? 'z-50' : 'z-20'
                 ]"
             >
@@ -963,7 +963,7 @@ function handleBackClick(e) {
                     @scroll="checkScroll"
                     class="overflow-x-auto no-scrollbar scroll-smooth py-1"
                 >
-                    <div class="bg-slate-100 p-1.5 rounded-2xl sm:rounded-full inline-flex items-center gap-1 border border-slate-200/90 min-w-max">
+                    <div class="bg-slate-100 p-1.5 rounded-2xl sm:rounded-full inline-flex items-center gap-1 border-[1.5px] border-slate-300/85 min-w-max">
                         <button
                             v-for="tab in tabs"
                             :key="tab.id"
@@ -1016,7 +1016,7 @@ function handleBackClick(e) {
             <!-- Card Konten Tab Pegawai (Tab 1, 2, 3: Identitas, Alamat, Keluarga) -->
             <div
                 v-if="['identitas', 'alamat', 'keluarga'].includes(activeTab)"
-                class="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-7 shadow-xs mb-8"
+                class="bg-white rounded-3xl border-[1.5px] border-slate-300/85 p-5 sm:p-7 shadow-xs mb-8"
             >
                 <!-- Warning NIK Kosong (View Mode Only) -->
                 <div v-if="!isEditing && !employee.nik" class="mb-6 p-4 rounded-xl bg-error/10 border border-error/20 flex gap-3 text-error">

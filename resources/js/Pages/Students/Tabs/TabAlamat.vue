@@ -392,60 +392,60 @@ function saveChanges() {
         <!-- VIEW MODE -->
         <div v-if="!isEditing" class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4">
             <div class="md:col-span-2">
-                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Alamat Lengkap</label>
-                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ getAlamatLengkap(student) }}</p>
+                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Alamat Lengkap</label>
+                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ getAlamatLengkap(student) }}</p>
             </div>
             <div>
-                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Jalan</label>
-                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.jalan || '-' }}</p>
+                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Jalan</label>
+                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.jalan || '-' }}</p>
             </div>
             <div class="grid grid-cols-2 gap-4">
                 <div>
-                    <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">RT</label>
-                    <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1 font-mono">{{ student.rt || '-' }}</p>
+                    <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">RT</label>
+                    <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1 font-mono">{{ student.rt || '-' }}</p>
                 </div>
                 <div>
-                    <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">RW</label>
-                    <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1 font-mono">{{ student.rw || '-' }}</p>
+                    <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">RW</label>
+                    <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1 font-mono">{{ student.rw || '-' }}</p>
                 </div>
             </div>
             <div>
-                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Dusun</label>
-                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.dusun || '-' }}</p>
+                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Dusun</label>
+                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.dusun || '-' }}</p>
             </div>
             <div>
-                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Desa / Kelurahan</label>
-                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.desa || '-' }}</p>
+                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Desa / Kelurahan</label>
+                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.desa || '-' }}</p>
             </div>
             <div>
-                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Kecamatan</label>
-                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.kecamatan || '-' }}</p>
+                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Kecamatan</label>
+                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.kecamatan || '-' }}</p>
             </div>
             <div>
-                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Kabupaten / Kota</label>
-                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.kabupaten || '-' }}</p>
+                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Kabupaten / Kota</label>
+                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.kabupaten || '-' }}</p>
             </div>
             <div>
-                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Provinsi</label>
-                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.provinsi || '-' }}</p>
+                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Provinsi</label>
+                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.provinsi || '-' }}</p>
             </div>
             <div>
-                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Jenis Tinggal</label>
-                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.jenis_tinggal || '-' }}</p>
+                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Jenis Tinggal</label>
+                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.jenis_tinggal || '-' }}</p>
             </div>
             <div>
-                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Alat Transportasi</label>
-                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.alat_transportasi || '-' }}</p>
+                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Alat Transportasi</label>
+                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.alat_transportasi || '-' }}</p>
             </div>
             <div>
-                <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Jarak Rumah ke Sekolah</label>
-                <p class="text-xs sm:text-sm font-semibold text-slate-900 mt-1">{{ student.jarak_rumah || '-' }}</p>
+                <label class="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">Jarak Rumah ke Sekolah</label>
+                <p class="text-sm sm:text-base font-semibold text-slate-900 mt-1">{{ student.jarak_rumah || '-' }}</p>
             </div>
         </div>
 
         <!-- EDIT MODE -->
         <div v-else class="space-y-5">
-            <div class="bg-slate-50/70 p-4 sm:p-5 rounded-2xl border border-slate-200/80 space-y-4">
+            <div class="bg-slate-50/70 p-4 sm:p-5 rounded-2xl border-[1.5px] border-slate-300/85 space-y-4">
                 <div class="flex items-center gap-2 text-emerald-950 font-bold text-xs sm:text-sm">
                     <span class="material-symbols-outlined text-[18px] text-emerald-700">location_on</span>
                     <h5>Wilayah Administrasi &amp; Alamat Tempat Tinggal</h5>
@@ -639,7 +639,7 @@ function saveChanges() {
             </div>
 
             <!-- Informasi Mobilitas & Tempat Tinggal -->
-            <div class="bg-slate-50/70 p-4 sm:p-5 rounded-2xl border border-slate-200/80 space-y-4">
+            <div class="bg-slate-50/70 p-4 sm:p-5 rounded-2xl border-[1.5px] border-slate-300/85 space-y-4">
                 <div class="flex items-center gap-2 text-emerald-950 font-bold text-xs sm:text-sm">
                     <span class="material-symbols-outlined text-[18px] text-emerald-700">commute</span>
                     <h5>Detail Tempat Tinggal &amp; Transportasi</h5>
