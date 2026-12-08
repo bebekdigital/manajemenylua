@@ -966,26 +966,37 @@ const activeMaterialGradeOptions = computed(() => {
                                         </td>
                                         <td class="py-2.5 px-3 align-middle">
                                             <textarea
+                                                v-if="mobileEditingId === row.id"
                                                 v-model="row.name"
                                                 v-auto-resize
                                                 rows="1"
                                                 @input="handleTextareaResize"
                                                 @keydown.enter.prevent
                                                 class="auto-wrap-input block w-full px-3 py-1.5 rounded-lg border bg-white text-[13px] leading-snug font-semibold text-slate-800 focus:outline-none focus:border-emerald-600 resize-none overflow-hidden"
-                                                :class="isRowDirty(row) ? 'border-amber-400' : 'border-slate-200'"
+                                                :class="isRowDirty(row) ? 'border-amber-400' : 'border-emerald-400'"
                                             ></textarea>
+                                            <span v-else class="text-[13px] font-semibold text-slate-800 leading-snug">
+                                                {{ row.name }}
+                                            </span>
                                         </td>
                                         <td class="py-2.5 px-3">
                                             <select
+                                                v-if="mobileEditingId === row.id"
                                                 v-model="row.category"
                                                 class="w-full px-2.5 py-1.5 rounded-lg border text-xs font-bold focus:outline-none focus:border-emerald-600"
                                                 :class="getCategoryBadgeClass(row.category)"
                                             >
                                                 <option v-for="cat in categoryOptions" :key="cat" :value="cat">{{ cat }}</option>
                                             </select>
+                                            <span
+                                                v-else
+                                                :class="['inline-flex items-center px-2.5 py-1 rounded-lg border text-xs font-bold', getCategoryBadgeClass(row.category)]"
+                                            >
+                                                {{ row.category }}
+                                            </span>
                                         </td>
                                         <td class="py-2.5 px-3">
-                                            <div class="inline-flex items-center justify-center gap-1 w-full">
+                                            <div v-if="mobileEditingId === row.id" class="inline-flex items-center justify-center gap-1 w-full">
                                                 <button
                                                     type="button"
                                                     @click="stepJp(row, -1)"
@@ -1010,12 +1021,16 @@ const activeMaterialGradeOptions = computed(() => {
                                                     +
                                                 </button>
                                             </div>
+                                            <div v-else class="text-center">
+                                                <span class="text-[13px] font-extrabold text-emerald-950">{{ row.jp_per_week }} JP</span>
+                                            </div>
                                             <p class="text-[10px] text-center text-slate-400 mt-0.5">
                                                 {{ (Number(row.jp_per_week) || 0) * (Number(uniformMinutesPerJp) || Number(row.minutes_per_jp) || 0) }} menit/mg
                                             </p>
                                         </td>
                                         <td class="py-2.5 px-3 text-center">
                                             <button
+                                                v-if="mobileEditingId === row.id"
                                                 type="button"
                                                 @click="row.is_active = !row.is_active"
                                                 :class="[
@@ -1027,6 +1042,17 @@ const activeMaterialGradeOptions = computed(() => {
                                             >
                                                 {{ row.is_active ? 'Aktif' : 'Nonaktif' }}
                                             </button>
+                                            <span
+                                                v-else
+                                                :class="[
+                                                    'inline-flex px-2.5 py-1 rounded-full text-[11px] font-bold border',
+                                                    row.is_active
+                                                        ? 'bg-emerald-100 border-emerald-300 text-emerald-900'
+                                                        : 'bg-slate-100 border-slate-300 text-slate-600',
+                                                ]"
+                                            >
+                                                {{ row.is_active ? 'Aktif' : 'Nonaktif' }}
+                                            </span>
                                         </td>
                                         <td class="py-2.5 pl-3 pr-4 text-right">
                                             <div v-if="confirmDeleteId === row.id" class="inline-flex items-center gap-1">
@@ -1063,14 +1089,24 @@ const activeMaterialGradeOptions = computed(() => {
                                                     </span>
                                                 </button>
                                                 <button
-                                                    v-if="isRowDirty(row)"
+                                                    v-if="mobileEditingId !== row.id"
+                                                    type="button"
+                                                    @click="mobileEditingId = row.id; confirmDeleteId = null"
+                                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:border-emerald-300 hover:bg-emerald-50 text-slate-700 hover:text-emerald-900 text-[11px] font-bold cursor-pointer transition-colors"
+                                                    title="Edit mapel ini"
+                                                >
+                                                    <span class="material-symbols-outlined text-[15px]">edit</span>
+                                                    <span>Edit</span>
+                                                </button>
+                                                <button
+                                                    v-else
                                                     type="button"
                                                     :disabled="savingRowId === row.id"
                                                     @click="saveSingleRow(row)"
-                                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-yellow-200 text-[11px] font-bold cursor-pointer"
-                                                    title="Simpan baris ini"
+                                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-yellow-200 text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                                                    title="Simpan perubahan baris ini"
                                                 >
-                                                    <span class="material-symbols-outlined text-[14px]">save</span>
+                                                    <span class="material-symbols-outlined text-[14px]">{{ savingRowId === row.id ? 'progress_activity' : 'save' }}</span>
                                                     <span>{{ savingRowId === row.id ? '...' : 'Simpan' }}</span>
                                                 </button>
                                                 <button
