@@ -79,8 +79,8 @@ export function usePwaInstall() {
 
         // 3. Register Service Worker & Auto-Update
         if ('serviceWorker' in navigator) {
-            const CURRENT_SW_CACHE = 'ylua-pwa-v198';
-            const SW_SCRIPT_URL = '/sw.js?v=198';
+            const CURRENT_SW_CACHE = 'ylua-pwa-v199';
+            const SW_SCRIPT_URL = '/sw.js?v=199';
             const hadController = Boolean(navigator.serviceWorker.controller);
 
             if ('caches' in window) {

@@ -605,7 +605,7 @@ function statusLabel(status) {
                 <div class="mb-4 space-y-3">
                     <div>
                         <!-- Segmented Unit Tabs -->
-                        <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 overflow-x-auto no-scrollbar max-w-full border-[1.5px] border-slate-300/85">
+                        <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 overflow-x-auto no-scrollbar max-w-full border border-slate-200/90">
                             <button
                                 v-for="tab in unitTabs"
                                 :key="tab.id"
