@@ -90,7 +90,7 @@ const canViewEmployee = computed(() => {
 
                     <!-- 4. Section: Akademik (Langsung ke Pembelajaran) -->
                     <Link
-                        href="/pembelajaran/kelas"
+                        href="/pembelajaran/perangkat"
                         class="flex flex-col items-center group cursor-pointer text-center"
                     >
                         <div class="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200/80 flex items-center justify-center text-amber-800 group-hover:bg-amber-100 group-active:scale-95 transition-all shadow-2xs">

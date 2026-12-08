@@ -223,13 +223,6 @@ const navItems = computed(() => {
                 external: false,
             },
             {
-                label: 'Daftar Kelas',
-                href: '/pembelajaran/kelas',
-                icon: 'meeting_room',
-                active: path.startsWith('/pembelajaran/kelas'),
-                external: false,
-            },
-            {
                 label: 'Pembelajaran',
                 href: '/pembelajaran/perangkat',
                 icon: 'menu_book',
@@ -244,17 +237,24 @@ const navItems = computed(() => {
                 external: false,
             },
             {
-                label: 'Daftar Halaqah',
-                href: '/pembelajaran/halaqah',
-                icon: 'mosque',
-                active: path.startsWith('/pembelajaran/halaqah'),
-                external: false,
-            },
-            {
                 label: 'Jurnal Halaqah',
                 href: '/pembelajaran/jurnal-halaqah',
                 icon: 'auto_stories',
                 active: path.startsWith('/pembelajaran/jurnal-halaqah'),
+                external: false,
+            },
+            {
+                label: 'Daftar Kelas',
+                href: '/pembelajaran/kelas',
+                icon: 'meeting_room',
+                active: path.startsWith('/pembelajaran/kelas'),
+                external: false,
+            },
+            {
+                label: 'Daftar Halaqah',
+                href: '/pembelajaran/halaqah',
+                icon: 'mosque',
+                active: path.startsWith('/pembelajaran/halaqah'),
                 external: false,
             },
         ];

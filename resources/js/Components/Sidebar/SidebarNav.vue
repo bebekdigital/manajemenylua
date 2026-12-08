@@ -165,12 +165,6 @@ const canViewEmployee = computed(() => {
                 </div>
                 <ul class="space-y-0.5">
                     <SidebarMenuItem
-                        href="/pembelajaran/kelas"
-                        icon="meeting_room"
-                        label="Daftar Kelas"
-                        :active="currentRoute === 'pembelajaran-kelas'"
-                    />
-                    <SidebarMenuItem
                         href="/pembelajaran/perangkat"
                         icon="menu_book"
                         label="Pembelajaran"
@@ -183,16 +177,22 @@ const canViewEmployee = computed(() => {
                         :active="currentRoute === 'pembelajaran-jurnal-kbm'"
                     />
                     <SidebarMenuItem
-                        href="/pembelajaran/halaqah"
-                        icon="mosque"
-                        label="Daftar Halaqah"
-                        :active="currentRoute === 'pembelajaran-halaqah'"
-                    />
-                    <SidebarMenuItem
                         href="/pembelajaran/jurnal-halaqah"
                         icon="auto_stories"
                         label="Jurnal Halaqah"
                         :active="currentRoute === 'pembelajaran-jurnal-halaqah'"
+                    />
+                    <SidebarMenuItem
+                        href="/pembelajaran/kelas"
+                        icon="meeting_room"
+                        label="Daftar Kelas"
+                        :active="currentRoute === 'pembelajaran-kelas'"
+                    />
+                    <SidebarMenuItem
+                        href="/pembelajaran/halaqah"
+                        icon="mosque"
+                        label="Daftar Halaqah"
+                        :active="currentRoute === 'pembelajaran-halaqah'"
                     />
                 </ul>
             </div>
