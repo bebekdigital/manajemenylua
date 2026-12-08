@@ -16,12 +16,6 @@ class Student extends Model
 
     public const CACHE_VERSION_KEY = 'students_data_cache_version';
 
-    protected static function booted(): void
-    {
-        static::saved(fn () => self::bumpCacheVersion());
-        static::deleted(fn () => self::bumpCacheVersion());
-    }
-
     public static function cacheVersion(): int
     {
         return (int) Cache::get(self::CACHE_VERSION_KEY, 1);
@@ -193,9 +187,12 @@ class Student extends Model
     protected static function booted(): void
     {
         static::saved(function (Student $student) {
+            self::bumpCacheVersion();
             if ($student->wasChanged(['status_keaktifan', 'keterangan_tidak_aktif', 'tanggal_tidak_aktif', 'tanggal_lulus'])) {
                 StudentStatusService::syncForStudent($student);
             }
         });
+
+        static::deleted(fn () => self::bumpCacheVersion());
     }
 }
