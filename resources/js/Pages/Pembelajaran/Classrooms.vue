@@ -264,6 +264,20 @@ const unitTabs = computed(() => {
         unitNames.push('SDIT', 'SMPIT', 'SMAIT', 'PPTQ');
     }
 
+    const getUnitOrder = (name) => {
+        const upper = String(name || '').toUpperCase();
+        if (upper.includes('SDIT') || upper.includes('SD IT') || upper === 'SD') return 1;
+        if (upper.includes('SMPIT') || upper.includes('SMP IT') || upper === 'SMP') return 2;
+        if (upper.includes('SMAIT') || upper.includes('SMA IT') || upper === 'SMA') return 3;
+        if (upper.includes('PPTQ') || upper.includes('PESANTREN')) return 4;
+        return 99;
+    };
+
+    unitNames.sort((a, b) => {
+        const diff = getUnitOrder(a) - getUnitOrder(b);
+        return diff !== 0 ? diff : a.localeCompare(b, 'id');
+    });
+
     return [
         {
             id: 'all',
@@ -591,7 +605,7 @@ function statusLabel(status) {
                 <div class="mb-4 space-y-3">
                     <div>
                         <!-- Segmented Unit Tabs -->
-                        <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 overflow-x-auto no-scrollbar max-w-full border border-slate-200/90">
+                        <div class="bg-slate-100 p-1 rounded-full inline-flex items-center gap-0.5 overflow-x-auto no-scrollbar max-w-full border-[1.5px] border-slate-300/85">
                             <button
                                 v-for="tab in unitTabs"
                                 :key="tab.id"
@@ -865,76 +879,44 @@ function statusLabel(status) {
                             :key="kelas.id"
                             class="bg-white rounded-2xl border-[1.5px] border-slate-300/85 p-3.5 shadow-xs space-y-3"
                         >
-                            <div class="flex items-start justify-between gap-3">
+                            <div class="flex items-start justify-between gap-2.5">
                                 <button
                                     type="button"
                                     @click="viewStudents(kelas)"
-                                    class="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
+                                    class="flex items-start gap-3 min-w-0 flex-1 text-left cursor-pointer"
                                 >
                                     <div
                                         :class="[
-                                            'w-11 h-11 rounded-2xl flex items-center justify-center font-extrabold text-sm shrink-0 border shadow-2xs',
+                                            'w-11 h-11 rounded-2xl flex items-center justify-center font-extrabold text-sm shrink-0 border shadow-2xs mt-0.5',
                                             getClassAvatarStyle(kelas),
                                         ]"
                                     >
                                         <span v-if="isHalaqah" class="material-symbols-outlined text-[20px]">mosque</span>
                                         <template v-else>{{ kelas.grade || '-' }}</template>
                                     </div>
-                                    <div class="min-w-0 flex-1">
-                                        <div class="flex items-center gap-1.5 flex-wrap">
-                                            <span class="text-sm font-extrabold text-slate-900 truncate">
-                                                {{ isHalaqah ? kelas.name : `Kelas ${kelas.name}` }}
-                                            </span>
-                                            <span :class="['px-2 py-0.5 rounded-md text-[10px] font-bold border', getUnitBadgeClass('formal')]">
+                                    <div class="min-w-0 flex-1 space-y-1">
+                                        <!-- Baris 1: Kelas -->
+                                        <div class="text-sm font-extrabold text-slate-900 truncate leading-snug">
+                                            {{ isHalaqah ? kelas.name : `Kelas ${kelas.name}` }}
+                                        </div>
+                                        <!-- Baris 2: Unit -->
+                                        <div>
+                                            <span :class="['inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-bold border', getUnitBadgeClass('formal')]">
                                                 {{ kelas.unit }}
                                             </span>
                                         </div>
-                                        <div class="text-[11.5px] text-slate-500 font-medium mt-0.5 flex items-center gap-2 flex-wrap">
-                                            <span class="truncate max-w-[200px]">
-                                                {{ isHalaqah ? 'Pembimbing' : 'Wali Kelas' }}:
-                                                <strong :class="kelas.homeroom_teacher_name ? 'text-slate-700 font-semibold' : 'text-slate-400 font-normal italic'">
-                                                    {{ kelas.homeroom_teacher_name || 'Belum ditentukan' }}
-                                                </strong>
-                                            </span>
-                                            <span>•</span>
-                                            <strong class="text-emerald-800">
-                                                {{ getClassStats(kelas.id).total }}{{ kelas.capacity ? `/${kelas.capacity}` : '' }} Siswa
+                                        <!-- Baris 3: Wali Kelas -->
+                                        <div class="text-xs text-slate-500 font-medium truncate">
+                                            {{ isHalaqah ? 'Pembimbing' : 'Wali Kelas' }}:
+                                            <strong :class="kelas.homeroom_teacher_name ? 'text-slate-700 font-semibold' : 'text-slate-400 font-normal italic'">
+                                                {{ kelas.homeroom_teacher_name || 'Belum ditentukan' }}
                                             </strong>
                                         </div>
                                     </div>
                                 </button>
 
-                                <div v-if="getClassStats(kelas.id).total > 0" class="flex flex-col items-end gap-1 shrink-0">
-                                    <span class="px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold">
-                                        L: {{ getClassStats(kelas.id).male }}
-                                    </span>
-                                    <span class="px-1.5 py-0.2 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">
-                                        P: {{ getClassStats(kelas.id).female }}
-                                    </span>
-                                </div>
-                            </div>
-
-                            <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
-                                <div class="flex items-center gap-1.5">
-                                    <button
-                                        type="button"
-                                        @click="viewStudents(kelas)"
-                                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold cursor-pointer"
-                                    >
-                                        <span class="material-symbols-outlined text-[15px]">group</span>
-                                        <span>Anggota</span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        @click="openAddStudent(kelas)"
-                                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-900 text-yellow-200 text-xs font-bold cursor-pointer"
-                                    >
-                                        <span class="material-symbols-outlined text-[15px]">person_add</span>
-                                        <span>+ Anggota</span>
-                                    </button>
-                                </div>
-
-                                <div class="flex items-center gap-1.5">
+                                <!-- Pojok Kanan Atas: Edit & Hapus -->
+                                <div class="flex items-center gap-1.5 shrink-0">
                                     <button
                                         type="button"
                                         @click="openEditClassroom(kelas)"
@@ -951,6 +933,31 @@ function statusLabel(status) {
                                     >
                                         <span class="material-symbols-outlined text-[16px]">delete</span>
                                     </button>
+                                </div>
+                            </div>
+
+                            <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                                <button
+                                    type="button"
+                                    @click="viewStudents(kelas)"
+                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold cursor-pointer"
+                                >
+                                    <span class="material-symbols-outlined text-[15px]">group</span>
+                                    <span>Anggota</span>
+                                </button>
+
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <span class="text-xs font-bold text-emerald-800">
+                                        {{ getClassStats(kelas.id).total }}{{ kelas.capacity ? `/${kelas.capacity}` : '' }} Siswa
+                                    </span>
+                                    <template v-if="getClassStats(kelas.id).total > 0">
+                                        <span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold">
+                                            L: {{ getClassStats(kelas.id).male }}
+                                        </span>
+                                        <span class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">
+                                            P: {{ getClassStats(kelas.id).female }}
+                                        </span>
+                                    </template>
                                 </div>
                             </div>
                         </div>
