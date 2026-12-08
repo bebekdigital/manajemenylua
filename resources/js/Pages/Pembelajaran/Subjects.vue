@@ -429,6 +429,18 @@ function saveSingleRow(row) {
     );
 }
 
+function cancelEditRow(row) {
+    if (row && row._orig) {
+        row.name = row._orig.name;
+        row.category = row._orig.category;
+        row.jp_per_week = Number(row._orig.jp_per_week ?? 2);
+        row.minutes_per_jp = Number(row._orig.minutes_per_jp ?? 40);
+        row.order = Number(row._orig.order ?? 0);
+        row.is_active = Boolean(row._orig.is_active);
+    }
+    mobileEditingId.value = null;
+}
+
 function saveAllModifiedRows() {
     if (dirtyRowsInUnit.value.length === 0 || isBulkSaving.value) return;
     isBulkSaving.value = true;
@@ -947,8 +959,8 @@ const activeMaterialGradeOptions = computed(() => {
                                         <th class="py-3 px-3 min-w-[280px]">Nama Mata Pelajaran</th>
                                         <th class="py-3 px-2.5 w-36">Kategori</th>
                                         <th class="py-3 px-2.5 w-36 text-center">Jumlah JP / Mg</th>
-                                        <th class="py-3 px-2.5 w-24 text-center">Status</th>
-                                        <th class="py-3 pl-2.5 pr-4 w-52 text-right">Aksi</th>
+                                        <th class="py-3 px-2.5 w-32 text-center">Materi</th>
+                                        <th class="py-3 pl-2.5 pr-4 w-44 text-right">Aksi</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-100 text-xs">
@@ -958,7 +970,6 @@ const activeMaterialGradeOptions = computed(() => {
                                         :class="[
                                             'transition-colors',
                                             isRowDirty(row) ? 'bg-amber-50/50' : 'hover:bg-slate-50/70',
-                                            !row.is_active ? 'opacity-65' : '',
                                         ]"
                                     >
                                         <td class="py-2.5 pl-4 pr-2 text-center font-bold text-slate-400">
@@ -1030,29 +1041,20 @@ const activeMaterialGradeOptions = computed(() => {
                                         </td>
                                         <td class="py-2.5 px-3 text-center">
                                             <button
-                                                v-if="mobileEditingId === row.id"
                                                 type="button"
-                                                @click="row.is_active = !row.is_active"
-                                                :class="[
-                                                    'px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition-colors',
-                                                    row.is_active
-                                                        ? 'bg-emerald-100 border-emerald-300 text-emerald-900'
-                                                        : 'bg-slate-100 border-slate-300 text-slate-600',
-                                                ]"
+                                                @click="openMaterialModal(row)"
+                                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 text-[11px] font-bold cursor-pointer transition-colors"
+                                                title="Kelola Bab, Topik, dan Sub-topik Materi per Tingkat"
                                             >
-                                                {{ row.is_active ? 'Aktif' : 'Nonaktif' }}
+                                                <span class="material-symbols-outlined text-[15px]">menu_book</span>
+                                                <span>Materi</span>
+                                                <span
+                                                    v-if="getSubjectMaterialCount(row.id) > 0"
+                                                    class="px-1.5 py-0.5 rounded-full bg-emerald-900 text-yellow-200 text-[9.5px] leading-none font-extrabold"
+                                                >
+                                                    {{ getSubjectMaterialCount(row.id) }}
+                                                </span>
                                             </button>
-                                            <span
-                                                v-else
-                                                :class="[
-                                                    'inline-flex px-2.5 py-1 rounded-full text-[11px] font-bold border',
-                                                    row.is_active
-                                                        ? 'bg-emerald-100 border-emerald-300 text-emerald-900'
-                                                        : 'bg-slate-100 border-slate-300 text-slate-600',
-                                                ]"
-                                            >
-                                                {{ row.is_active ? 'Aktif' : 'Nonaktif' }}
-                                            </span>
                                         </td>
                                         <td class="py-2.5 pl-3 pr-4 text-right">
                                             <div v-if="confirmDeleteId === row.id" class="inline-flex items-center gap-1">
@@ -1072,34 +1074,17 @@ const activeMaterialGradeOptions = computed(() => {
                                                     Batal
                                                 </button>
                                             </div>
-                                            <div v-else class="inline-flex items-center gap-1.5">
+                                            <div v-else-if="mobileEditingId === row.id" class="inline-flex items-center gap-1.5">
                                                 <button
                                                     type="button"
-                                                    @click="openMaterialModal(row)"
-                                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 text-[11px] font-bold cursor-pointer transition-colors"
-                                                    title="Kelola Bab, Topik, dan Sub-topik Materi per Tingkat"
+                                                    :disabled="savingRowId === row.id"
+                                                    @click="cancelEditRow(row)"
+                                                    class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-bold cursor-pointer transition-colors"
+                                                    title="Batalkan edit"
                                                 >
-                                                    <span class="material-symbols-outlined text-[15px]">menu_book</span>
-                                                    <span>Materi</span>
-                                                    <span
-                                                        v-if="getSubjectMaterialCount(row.id) > 0"
-                                                        class="px-1.5 py-0.5 rounded-full bg-emerald-900 text-yellow-200 text-[9.5px] leading-none font-extrabold"
-                                                    >
-                                                        {{ getSubjectMaterialCount(row.id) }}
-                                                    </span>
+                                                    Batal
                                                 </button>
                                                 <button
-                                                    v-if="mobileEditingId !== row.id"
-                                                    type="button"
-                                                    @click="mobileEditingId = row.id; confirmDeleteId = null"
-                                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:border-emerald-300 hover:bg-emerald-50 text-slate-700 hover:text-emerald-900 text-[11px] font-bold cursor-pointer transition-colors"
-                                                    title="Edit mapel ini"
-                                                >
-                                                    <span class="material-symbols-outlined text-[15px]">edit</span>
-                                                    <span>Edit</span>
-                                                </button>
-                                                <button
-                                                    v-else
                                                     type="button"
                                                     :disabled="savingRowId === row.id"
                                                     @click="saveSingleRow(row)"
@@ -1108,6 +1093,17 @@ const activeMaterialGradeOptions = computed(() => {
                                                 >
                                                     <span class="material-symbols-outlined text-[14px]">{{ savingRowId === row.id ? 'progress_activity' : 'save' }}</span>
                                                     <span>{{ savingRowId === row.id ? '...' : 'Simpan' }}</span>
+                                                </button>
+                                            </div>
+                                            <div v-else class="inline-flex items-center gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    @click="mobileEditingId = row.id; confirmDeleteId = null"
+                                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:border-emerald-300 hover:bg-emerald-50 text-slate-700 hover:text-emerald-900 text-[11px] font-bold cursor-pointer transition-colors"
+                                                    title="Edit mapel ini"
+                                                >
+                                                    <span class="material-symbols-outlined text-[15px]">edit</span>
+                                                    <span>Edit</span>
                                                 </button>
                                                 <button
                                                     type="button"
@@ -1135,68 +1131,26 @@ const activeMaterialGradeOptions = computed(() => {
                                 mobileEditingId === row.id
                                     ? 'border-emerald-500 ring-2 ring-emerald-500/15 bg-emerald-50/15'
                                     : (isRowDirty(row) ? 'border-amber-300 bg-amber-50/30' : 'border-slate-300/85'),
-                                !row.is_active ? 'opacity-75' : '',
                             ]"
                         >
-                            <!-- Baris Atas: Nomor, Status/Materi (kiri) & Edit/Simpan + Hapus (pojok kanan atas) -->
+                            <!-- Baris Atas: Nomor (kiri) & Edit+Hapus / Batal+Simpan (pojok kanan atas) -->
                             <div class="flex items-center justify-between gap-2">
-                                <div class="flex items-center gap-1.5 flex-wrap min-w-0">
-                                    <span class="px-2 py-0.5 rounded-md bg-slate-100 text-[10.5px] font-extrabold text-slate-500">
-                                        #{{ idx + 1 }}
-                                    </span>
-                                    <button
-                                        v-if="mobileEditingId === row.id"
-                                        type="button"
-                                        @click="row.is_active = !row.is_active"
-                                        :class="[
-                                            'px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border cursor-pointer',
-                                            row.is_active
-                                                ? 'bg-emerald-100 border-emerald-300 text-emerald-900'
-                                                : 'bg-slate-100 border-slate-300 text-slate-600',
-                                        ]"
-                                    >
-                                        {{ row.is_active ? 'Aktif' : 'Nonaktif' }}
-                                    </button>
-                                    <span
-                                        v-else
-                                        :class="[
-                                            'px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border',
-                                            row.is_active
-                                                ? 'bg-emerald-100 border-emerald-300 text-emerald-900'
-                                                : 'bg-slate-100 border-slate-300 text-slate-600',
-                                        ]"
-                                    >
-                                        {{ row.is_active ? 'Aktif' : 'Nonaktif' }}
-                                    </span>
-                                    <button
-                                        type="button"
-                                        @click="openMaterialModal(row)"
-                                        class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-900 text-[10.5px] font-bold cursor-pointer"
-                                    >
-                                        <span class="material-symbols-outlined text-[13px]">menu_book</span>
-                                        <span>Materi</span>
-                                        <span
-                                            v-if="getSubjectMaterialCount(row.id) > 0"
-                                            class="px-1.5 py-0.5 rounded-full bg-emerald-900 text-yellow-200 text-[9px] leading-none font-extrabold"
-                                        >
-                                            {{ getSubjectMaterialCount(row.id) }}
-                                        </span>
-                                    </button>
-                                </div>
+                                <span class="px-2 py-0.5 rounded-md bg-slate-100 text-[10.5px] font-extrabold text-slate-500">
+                                    #{{ idx + 1 }}
+                                </span>
 
-                                <!-- Pojok Kanan Atas: Edit (atau Simpan saat aktif) & Hapus -->
-                                <div class="flex items-center gap-1.5 shrink-0">
+                                <!-- Pojok Kanan Atas: Saat View = Edit & Hapus; Saat Edit = Batal & Simpan -->
+                                <div v-if="mobileEditingId === row.id" class="flex items-center gap-1.5 shrink-0">
                                     <button
-                                        v-if="mobileEditingId !== row.id"
                                         type="button"
-                                        @click="mobileEditingId = row.id; confirmDeleteId = null"
-                                        class="w-8 h-8 rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:text-emerald-800 hover:border-emerald-300 flex items-center justify-center cursor-pointer"
-                                        title="Edit mapel"
+                                        :disabled="savingRowId === row.id"
+                                        @click="cancelEditRow(row)"
+                                        class="px-2.5 h-8 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-bold cursor-pointer"
+                                        title="Batalkan edit"
                                     >
-                                        <span class="material-symbols-outlined text-[16px]">edit</span>
+                                        Batal
                                     </button>
                                     <button
-                                        v-else
                                         type="button"
                                         :disabled="savingRowId === row.id"
                                         @click="saveSingleRow(row)"
@@ -1206,7 +1160,16 @@ const activeMaterialGradeOptions = computed(() => {
                                         <span class="material-symbols-outlined text-[15px]">{{ savingRowId === row.id ? 'progress_activity' : 'save' }}</span>
                                         <span>{{ savingRowId === row.id ? '...' : 'Simpan' }}</span>
                                     </button>
-
+                                </div>
+                                <div v-else class="flex items-center gap-1.5 shrink-0">
+                                    <button
+                                        type="button"
+                                        @click="mobileEditingId = row.id; confirmDeleteId = null"
+                                        class="w-8 h-8 rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:text-emerald-800 hover:border-emerald-300 flex items-center justify-center cursor-pointer"
+                                        title="Edit mapel"
+                                    >
+                                        <span class="material-symbols-outlined text-[16px]">edit</span>
+                                    </button>
                                     <button
                                         v-if="confirmDeleteId !== row.id"
                                         type="button"
@@ -1290,6 +1253,27 @@ const activeMaterialGradeOptions = computed(() => {
                                         </span>
                                     </p>
                                 </div>
+                            </div>
+
+                            <!-- Tombol Daftar Materi di Bawah Card -->
+                            <div class="pt-2.5 border-t border-slate-100">
+                                <button
+                                    type="button"
+                                    @click="openMaterialModal(row)"
+                                    class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-50/80 hover:bg-emerald-100/80 border border-emerald-200 text-emerald-950 text-xs font-bold cursor-pointer transition-colors"
+                                >
+                                    <span class="inline-flex items-center gap-2">
+                                        <span class="material-symbols-outlined text-[16px] text-emerald-800">menu_book</span>
+                                        <span>Daftar Materi</span>
+                                        <span
+                                            v-if="getSubjectMaterialCount(row.id) > 0"
+                                            class="px-2 py-0.5 rounded-full bg-emerald-900 text-yellow-200 text-[10px] leading-none font-extrabold"
+                                        >
+                                            {{ getSubjectMaterialCount(row.id) }}
+                                        </span>
+                                    </span>
+                                    <span class="material-symbols-outlined text-[18px] text-emerald-700">chevron_right</span>
+                                </button>
                             </div>
 
                             <div v-if="confirmDeleteId === row.id" class="flex items-center justify-between gap-2 pt-2 border-t border-rose-100">
