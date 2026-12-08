@@ -150,6 +150,7 @@ class KbmJournalController extends Controller
             'dailyJournals' => $dailyJournals,
             'employees' => $employees,
             'mapelSuggestions' => $mapelSuggestions,
+            'subjectsByUnit' => Subject::activeSubjectsByUnit(),
             'csrfToken' => csrf_token(),
         ]);
     }

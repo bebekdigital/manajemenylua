@@ -40,6 +40,10 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    subjectsByUnit: {
+        type: Object,
+        default: () => ({}),
+    },
     csrfToken: {
         type: String,
         default: '',
@@ -213,6 +217,24 @@ function getDraftRowsForClass(cls) {
         draftRowsByClass[cls.id] = Array.from({ length: needed }, () => buildEmptyDraft(cls));
     }
     return draftRowsByClass[cls.id];
+}
+
+const mapelOptionsInUnit = computed(() => {
+    const unit = activeClassroom.value?.unit || activeUnitTab.value || '';
+    const list = props.subjectsByUnit?.[unit] || [];
+    if (Array.isArray(list) && list.length > 0) {
+        return list.map((s) => s.name).filter(Boolean);
+    }
+    return allMapelSuggestions.value || [];
+});
+
+function getMapelSelectOptions(currentVal) {
+    const base = mapelOptionsInUnit.value;
+    const clean = String(currentVal || '').trim();
+    if (clean && !base.includes(clean)) {
+        return [clean, ...base];
+    }
+    return base;
 }
 
 const editingRowKey = ref(null);
@@ -576,6 +598,10 @@ async function saveDraftRow(cls, draft, draftIndex) {
         const drafts = draftRowsByClass[cls.id];
         if (Array.isArray(drafts) && draftIndex >= 0 && draftIndex < drafts.length) {
             drafts.splice(draftIndex, 1);
+        }
+
+        if (editingRowKey.value === draft._slotKey) {
+            editingRowKey.value = null;
         }
 
         if (data?.journal) {
@@ -1014,13 +1040,13 @@ onUnmounted(() => {
                                                     : 'hover:bg-slate-50/70',
                                         ]"
                                     >
-                                        <td class="py-3 pl-3 pr-1.5 text-center font-bold text-slate-400">
+                                        <td class="py-3 pl-3 pr-1.5 text-center font-bold text-slate-600">
                                             {{ item.rowNumber }}
                                         </td>
 
                                         <!-- Jam Ke ... s.d. ... -->
                                         <td class="py-2.5 px-2">
-                                            <div v-if="item.row._isNew || editingRowKey === item.key" class="flex items-center gap-1">
+                                            <div v-if="editingRowKey === item.key" class="flex items-center gap-1">
                                                 <select
                                                     v-model="item.row.jam_mulai"
                                                     @change="onJamMulaiChange(item.row)"
@@ -1066,7 +1092,7 @@ onUnmounted(() => {
 
                                         <!-- Guru -->
                                         <td class="py-2.5 px-2">
-                                            <template v-if="item.row._isNew || editingRowKey === item.key">
+                                            <template v-if="editingRowKey === item.key">
                                                 <select
                                                     v-if="!item.row.useManualGuru"
                                                     :value="item.row.employee_id"
@@ -1105,16 +1131,17 @@ onUnmounted(() => {
 
                                         <!-- Mapel -->
                                         <td class="py-2.5 px-2">
-                                            <input
-                                                v-if="item.row._isNew || editingRowKey === item.key"
+                                            <select
+                                                v-if="editingRowKey === item.key"
                                                 v-model="item.row.mapel"
-                                                type="text"
-                                                list="kbm-mapel-suggestions"
-                                                placeholder="Pilih / isi mapel..."
-                                                @input="!item.row._isNew && (item.row._dirty = true)"
-                                                @keydown.enter.prevent="handleSaveClick(item)"
+                                                @change="!item.row._isNew && (item.row._dirty = true)"
                                                 class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
-                                            />
+                                            >
+                                                <option value="">-- Pilih Mapel --</option>
+                                                <option v-for="m in getMapelSelectOptions(item.row.mapel)" :key="`dm-${item.key}-${m}`" :value="m">
+                                                    {{ m }}
+                                                </option>
+                                            </select>
                                             <span v-else class="block text-xs font-bold text-slate-900 break-words leading-snug">
                                                 {{ item.row.mapel || '-' }}
                                             </span>
@@ -1122,7 +1149,7 @@ onUnmounted(() => {
 
                                         <!-- Materi -->
                                         <td class="py-2.5 px-2">
-                                            <template v-if="item.row._isNew || editingRowKey === item.key">
+                                            <template v-if="editingRowKey === item.key">
                                                 <textarea
                                                     v-model="item.row.materi"
                                                     rows="2"
@@ -1141,7 +1168,7 @@ onUnmounted(() => {
 
                                         <!-- Jumlah Hadir -->
                                         <td class="py-2.5 px-1.5 text-center">
-                                            <div v-if="item.row._isNew || editingRowKey === item.key" class="flex items-center justify-center gap-0.5">
+                                            <div v-if="editingRowKey === item.key" class="flex items-center justify-center gap-0.5">
                                                 <input
                                                     v-model="item.row.jumlah_hadir"
                                                     type="number"
@@ -1157,14 +1184,14 @@ onUnmounted(() => {
                                                 </span>
                                             </div>
                                             <span v-else class="text-xs font-bold text-slate-900 whitespace-nowrap">
-                                                {{ item.row.jumlah_hadir ?? '-' }}<span v-if="activeClassroom.total_siswa > 0" class="text-[10.5px] font-medium text-slate-400">/{{ activeClassroom.total_siswa }}</span>
+                                                {{ item.row._isNew ? '-' : (item.row.jumlah_hadir ?? '-') }}<span v-if="!item.row._isNew && activeClassroom.total_siswa > 0" class="text-[10.5px] font-medium text-slate-400">/{{ activeClassroom.total_siswa }}</span>
                                             </span>
                                         </td>
 
                                         <!-- Catatan -->
                                         <td class="py-2.5 px-2">
                                             <textarea
-                                                v-if="item.row._isNew || editingRowKey === item.key"
+                                                v-if="editingRowKey === item.key"
                                                 v-model="item.row.catatan"
                                                 rows="2"
                                                 placeholder="Catatan..."
@@ -1193,26 +1220,6 @@ onUnmounted(() => {
                                                     class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer"
                                                 >
                                                     Batal
-                                                </button>
-                                            </div>
-                                            <div v-else-if="item.row._isNew" class="inline-flex items-center justify-end gap-1">
-                                                <button
-                                                    type="button"
-                                                    :disabled="item.row._saving"
-                                                    @click="handleSaveClick(item)"
-                                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-yellow-200 text-[11px] font-bold cursor-pointer disabled:opacity-60"
-                                                    title="Simpan sesi baru"
-                                                >
-                                                    <span class="material-symbols-outlined text-[14px]">{{ item.row._saving ? 'progress_activity' : 'save' }}</span>
-                                                    <span>{{ item.row._saving ? '...' : 'Simpan' }}</span>
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    @click="handleDeleteRowClick(item)"
-                                                    class="w-8 h-8 rounded-lg border border-slate-200 hover:border-rose-300 hover:bg-rose-50 text-slate-500 hover:text-rose-700 inline-flex items-center justify-center cursor-pointer transition-colors"
-                                                    title="Kosongkan / hapus slot"
-                                                >
-                                                    <span class="material-symbols-outlined text-[16px]">delete</span>
                                                 </button>
                                             </div>
                                             <div v-else-if="editingRowKey === item.key" class="inline-flex items-center justify-end gap-1">
@@ -1276,8 +1283,8 @@ onUnmounted(() => {
                                 <!-- Header Card: Nomor + JP (kiri), Aksi Edit/Hapus atau Batal/Simpan (pojok kanan atas) -->
                                 <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
                                     <div class="flex items-center gap-1.5">
-                                        <span class="px-2 py-0.5 rounded-md bg-slate-100 text-[10.5px] font-extrabold text-slate-600">
-                                            #{{ item.rowNumber }}
+                                        <span class="px-2.5 py-0.5 rounded-md bg-emerald-800 text-white text-xs font-bold">
+                                            No. {{ item.rowNumber }}
                                         </span>
                                         <span
                                             v-if="computeDurasiJp(item.row.jam_mulai, item.row.jam_selesai)"
@@ -1288,26 +1295,7 @@ onUnmounted(() => {
                                     </div>
 
                                     <!-- Aksi Pojok Kanan Atas -->
-                                    <div v-if="item.row._isNew" class="flex items-center gap-1.5 shrink-0">
-                                        <button
-                                            type="button"
-                                            :disabled="item.row._saving"
-                                            @click="handleSaveClick(item)"
-                                            class="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-yellow-200 text-[11px] font-bold cursor-pointer disabled:opacity-60"
-                                        >
-                                            <span class="material-symbols-outlined text-[15px]">{{ item.row._saving ? 'progress_activity' : 'save' }}</span>
-                                            <span>{{ item.row._saving ? '...' : 'Simpan' }}</span>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            @click="handleDeleteRowClick(item)"
-                                            class="w-8 h-8 rounded-lg border border-rose-200 bg-rose-50/70 text-rose-600 flex items-center justify-center cursor-pointer"
-                                            title="Kosongkan / hapus slot"
-                                        >
-                                            <span class="material-symbols-outlined text-[16px]">delete</span>
-                                        </button>
-                                    </div>
-                                    <div v-else-if="editingRowKey === item.key" class="flex items-center gap-1.5 shrink-0">
+                                    <div v-if="editingRowKey === item.key" class="flex items-center gap-1.5 shrink-0">
                                         <button
                                             type="button"
                                             :disabled="item.row._saving"
@@ -1347,8 +1335,8 @@ onUnmounted(() => {
                                     </div>
                                 </div>
 
-                                <!-- Body Mobile: View Mode vs Edit/New Mode -->
-                                <div v-if="!item.row._isNew && editingRowKey !== item.key" class="space-y-2 text-xs">
+                                <!-- Body Mobile: View Mode vs Edit Mode -->
+                                <div v-if="editingRowKey !== item.key" class="space-y-2 text-xs">
                                     <div class="grid grid-cols-2 gap-2">
                                         <div>
                                             <span class="block text-[10px] font-bold uppercase text-slate-400">Jam Ke</span>
@@ -1359,7 +1347,7 @@ onUnmounted(() => {
                                         <div>
                                             <span class="block text-[10px] font-bold uppercase text-slate-400">Jml Hadir</span>
                                             <p class="font-bold text-slate-900 mt-0.5">
-                                                {{ item.row.jumlah_hadir ?? '-' }}<span v-if="activeClassroom.total_siswa > 0" class="text-slate-400 font-medium"> / {{ activeClassroom.total_siswa }}</span>
+                                                {{ item.row._isNew ? '-' : (item.row.jumlah_hadir ?? '-') }}<span v-if="!item.row._isNew && activeClassroom.total_siswa > 0" class="text-slate-400 font-medium"> / {{ activeClassroom.total_siswa }}</span>
                                             </p>
                                         </div>
                                     </div>
@@ -1442,14 +1430,16 @@ onUnmounted(() => {
 
                                     <div>
                                         <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Mapel</label>
-                                        <input
+                                        <select
                                             v-model="item.row.mapel"
-                                            type="text"
-                                            list="kbm-mapel-suggestions"
-                                            placeholder="Mapel..."
-                                            @input="!item.row._isNew && (item.row._dirty = true)"
+                                            @change="!item.row._isNew && (item.row._dirty = true)"
                                             class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900"
-                                        />
+                                        >
+                                            <option value="">-- Pilih Mapel --</option>
+                                            <option v-for="m in getMapelSelectOptions(item.row.mapel)" :key="`mm-${item.key}-${m}`" :value="m">
+                                                {{ m }}
+                                            </option>
+                                        </select>
                                     </div>
 
                                     <div>
