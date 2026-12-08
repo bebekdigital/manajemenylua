@@ -841,7 +841,7 @@ const downloadTemplate = async () => {
                 </div>
 
                 <!-- 5. Card List Container: DATA SISWA Sesuai Referensi Data Pegawai -->
-                <div class="bg-slate-100/75 rounded-3xl border-[1.5px] border-slate-200 p-4 shadow-2xs">
+                <div class="bg-[#fbfcfd] rounded-3xl border-[1.5px] border-slate-200/90 p-4 shadow-2xs">
                     <!-- Header Kotak Card -->
                     <div class="flex items-center justify-between mb-3 px-1">
                         <div class="flex items-center gap-2">

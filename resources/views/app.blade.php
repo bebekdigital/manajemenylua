@@ -37,7 +37,7 @@
     @vite(['resources/js/app.js'])
     @inertiaHead
 </head>
-<body class="bg-slate-50 text-on-background font-body-md min-h-screen antialiased">
+<body class="bg-[#fbfcfd] text-on-background font-body-md min-h-screen antialiased">
     @inertia
 </body>
 </html>
