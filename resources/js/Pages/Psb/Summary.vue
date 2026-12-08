@@ -1,11 +1,10 @@
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Head } from '@inertiajs/vue3';
-import * as XLSX from 'xlsx';
 import AppLayout from '@/Layouts/AppLayout.vue';
-import PsbQuadrantChart from './Partials/PsbQuadrantChart.vue';
-import PsbSchoolClusterMap from './Partials/PsbSchoolClusterMap.vue';
 import PsbStudentRowCard from './Partials/PsbStudentRowCard.vue';
+const PsbQuadrantChart = defineAsyncComponent(() => import('./Partials/PsbQuadrantChart.vue'));
+const PsbSchoolClusterMap = defineAsyncComponent(() => import('./Partials/PsbSchoolClusterMap.vue'));
 import {
     CAMPUS_RING_META,
     PSB_TIERS,
@@ -45,14 +44,26 @@ const welfareMeta = ref(null);
 const isLoadingDataset = ref(true);
 const datasetError = ref(null);
 
+let cachedDatasetPayload = null;
+
 async function loadReferenceDataset() {
+    if (cachedDatasetPayload) {
+        referenceSchools.value = cachedDatasetPayload.schools;
+        datasetMeta.value = cachedDatasetPayload.datasetMeta;
+        referenceVillages.value = cachedDatasetPayload.villages;
+        tollGates.value = cachedDatasetPayload.tollGates;
+        welfareMeta.value = cachedDatasetPayload.welfareMeta;
+        isLoadingDataset.value = false;
+        return;
+    }
+
     isLoadingDataset.value = true;
     datasetError.value = null;
     const cacheBust = '20261123grobogan';
     try {
         const [schoolRes, welfareRes] = await Promise.all([
-            fetch(`/data/solo-raya-sd-sederajat.json?v=${cacheBust}`),
-            fetch(`/data/solo-raya-desa-potensi.json?v=${cacheBust}`),
+            fetch(`/data/solo-raya-sd-sederajat.json?v=${cacheBust}`, { cache: 'force-cache' }),
+            fetch(`/data/solo-raya-desa-potensi.json?v=${cacheBust}`, { cache: 'force-cache' }),
         ]);
         if (!schoolRes.ok) {
             throw new Error(`Gagal memuat data (${schoolRes.status})`);
@@ -67,6 +78,14 @@ async function loadReferenceDataset() {
             tollGates.value = Array.isArray(wJson.toll_gates) ? wJson.toll_gates : [];
             welfareMeta.value = wJson.meta || null;
         }
+
+        cachedDatasetPayload = {
+            schools: referenceSchools.value,
+            datasetMeta: datasetMeta.value,
+            villages: referenceVillages.value,
+            tollGates: tollGates.value,
+            welfareMeta: welfareMeta.value,
+        };
     } catch (err) {
         datasetError.value = err?.message || 'Tidak dapat memuat dataset sekolah Solo Raya.';
     } finally {
@@ -803,7 +822,7 @@ const hasNonDefaultFilters = computed(() => {
     );
 });
 
-function exportExcel() {
+async function exportExcel() {
     const schoolsToExport = [...regionFilteredSchools.value].sort(
         (a, b) => b.totalStudents - a.totalStudents || b.taCount - a.taCount || a.nama.localeCompare(b.nama, 'id')
     );
@@ -814,6 +833,8 @@ function exportExcel() {
     if (schoolsToExport.length === 0 && villagesToExport.length === 0) return;
 
     trackPsbUsage('export_excel', mappingMode.value);
+
+    const XLSX = await import('xlsx');
 
     const kabSuffix = selectedKabupaten.value === 'Semua' ? 'SoloRaya_Grobogan' : selectedKabupaten.value;
     const unitSuffix = activeUnit.value === 'all' ? 'SemuaUnit' : activeUnit.value;

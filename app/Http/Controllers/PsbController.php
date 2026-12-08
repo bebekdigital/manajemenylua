@@ -7,6 +7,7 @@ use App\Models\Student;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -17,102 +18,108 @@ class PsbController extends Controller
      */
     public function summary(Request $request): Response
     {
-        $academicYears = AcademicYear::query()
-            ->select(['id', 'name', 'semester', 'start_date', 'end_date'])
-            ->get()
-            ->sortBy([
-                ['name', 'desc'],
-                ['semester', 'asc'],
-            ])
-            ->values();
+        $cacheKey = 'psb_summary_payload_v'.Student::cacheVersion();
 
-        // Kelompokkan rentang tanggal per nama Tahun Ajaran (misal '2025/2026')
-        $yearRanges = $academicYears
-            ->groupBy('name')
-            ->map(function ($group, $name) {
-                $minStart = $group->min('start_date');
-                $maxEnd = $group->max('end_date');
+        $payload = Cache::remember($cacheKey, 180, function (): array {
+            $academicYears = AcademicYear::query()
+                ->select(['id', 'name', 'semester', 'start_date', 'end_date'])
+                ->get()
+                ->sortBy([
+                    ['name', 'desc'],
+                    ['semester', 'asc'],
+                ])
+                ->values();
 
-                return [
-                    'name' => $name,
-                    'start_date' => $minStart ? Carbon::parse($minStart)->format('Y-m-d') : null,
-                    'end_date' => $maxEnd ? Carbon::parse($maxEnd)->format('Y-m-d') : null,
-                ];
-            })
-            ->sortByDesc('name')
-            ->values();
+            // Kelompokkan rentang tanggal per nama Tahun Ajaran (misal '2025/2026')
+            $yearRanges = $academicYears
+                ->groupBy('name')
+                ->map(function ($group, $name) {
+                    $minStart = $group->min('start_date');
+                    $maxEnd = $group->max('end_date');
 
-        $currentYear = AcademicYear::current() ?? $academicYears->first();
+                    return [
+                        'name' => $name,
+                        'start_date' => $minStart ? Carbon::parse($minStart)->format('Y-m-d') : null,
+                        'end_date' => $maxEnd ? Carbon::parse($maxEnd)->format('Y-m-d') : null,
+                    ];
+                })
+                ->sortByDesc('name')
+                ->values();
 
-        $students = Student::query()
-            ->with([
-                'currentRecord:id,student_id,classroom_id,unit,jenjang,program,tingkat',
-                'currentRecord.classroom:id,name',
-                'academicRecords' => function ($query) {
-                    $query->select(['id', 'student_id', 'academic_year_id'])
-                        ->with('academicYear:id,name,start_date')
-                        ->orderBy('academic_year_id');
-                },
-            ])
-            ->select([
-                'id',
-                'nisn',
-                'nama',
-                'jk',
-                'unit',
-                'unit_pesantren',
-                'jenjang',
-                'program',
-                'angkatan',
-                'status_keaktifan',
-                'status_registrasi',
-                'tanggal_diterima',
-                'sekolah_asal',
-                'npsn',
-                'dusun',
-                'desa',
-                'kecamatan',
-                'kabupaten',
-                'info_psb',
-            ])
-            ->orderBy('nama')
-            ->get()
-            ->map(function (Student $student) use ($yearRanges) {
-                $taMasuk = $this->resolveStudentEntryAcademicYear($student, $yearRanges);
-                $statusRegistrasi = $student->status_registrasi ?: 'Siswa Baru';
+            $currentYear = AcademicYear::current() ?? $academicYears->first();
 
-                return [
-                    'id' => $student->id,
-                    'nisn' => $student->nisn,
-                    'nama' => $student->nama,
-                    'jk' => strtoupper(trim((string) ($student->jk ?? ''))),
-                    'unit' => $student->unit ?? $student->currentRecord?->unit ?? '-',
-                    'unit_pesantren' => $student->unit_pesantren,
-                    'jenjang' => $student->jenjang ?? $student->currentRecord?->jenjang ?? '-',
-                    'program' => $student->currentRecord?->program ?? $student->program ?? 'Umum',
-                    'kelas' => $student->currentRecord?->classroom?->name ?? '-',
-                    'angkatan' => $student->angkatan,
-                    'status_keaktifan' => $student->status_keaktifan ?: 'Aktif',
-                    'status_registrasi' => $statusRegistrasi,
-                    'tanggal_diterima' => $student->tanggal_diterima?->format('Y-m-d'),
-                    'ta_masuk' => $taMasuk,
-                    'sekolah_asal' => $student->sekolah_asal,
-                    'npsn' => $student->npsn ? trim((string) $student->npsn) : null,
-                    'dusun' => $student->dusun,
-                    'desa' => $student->desa,
-                    'kecamatan' => $student->kecamatan,
-                    'kabupaten' => $student->kabupaten,
-                    'info_psb' => $student->info_psb,
-                ];
-            })
-            ->values()
-            ->toArray();
+            $students = Student::query()
+                ->with([
+                    'currentRecord:id,student_id,classroom_id,unit,jenjang,program,tingkat',
+                    'currentRecord.classroom:id,name',
+                    'academicRecords' => function ($query) {
+                        $query->select(['id', 'student_id', 'academic_year_id'])
+                            ->with('academicYear:id,name,start_date')
+                            ->orderBy('academic_year_id');
+                    },
+                ])
+                ->select([
+                    'id',
+                    'nisn',
+                    'nama',
+                    'jk',
+                    'unit',
+                    'unit_pesantren',
+                    'jenjang',
+                    'program',
+                    'angkatan',
+                    'status_keaktifan',
+                    'status_registrasi',
+                    'tanggal_diterima',
+                    'sekolah_asal',
+                    'npsn',
+                    'dusun',
+                    'desa',
+                    'kecamatan',
+                    'kabupaten',
+                    'info_psb',
+                ])
+                ->orderBy('nama')
+                ->get()
+                ->map(function (Student $student) use ($yearRanges) {
+                    $taMasuk = $this->resolveStudentEntryAcademicYear($student, $yearRanges);
+                    $statusRegistrasi = $student->status_registrasi ?: 'Siswa Baru';
 
-        return Inertia::render('Psb/Summary', [
-            'students' => $students,
-            'academicYears' => $yearRanges->toArray(),
-            'currentAcademicYearName' => $currentYear?->name ?? ($yearRanges->first()['name'] ?? null),
-        ]);
+                    return [
+                        'id' => $student->id,
+                        'nisn' => $student->nisn,
+                        'nama' => $student->nama,
+                        'jk' => strtoupper(trim((string) ($student->jk ?? ''))),
+                        'unit' => $student->unit ?? $student->currentRecord?->unit ?? '-',
+                        'unit_pesantren' => $student->unit_pesantren,
+                        'jenjang' => $student->jenjang ?? $student->currentRecord?->jenjang ?? '-',
+                        'program' => $student->currentRecord?->program ?? $student->program ?? 'Umum',
+                        'kelas' => $student->currentRecord?->classroom?->name ?? '-',
+                        'angkatan' => $student->angkatan,
+                        'status_keaktifan' => $student->status_keaktifan ?: 'Aktif',
+                        'status_registrasi' => $statusRegistrasi,
+                        'tanggal_diterima' => $student->tanggal_diterima?->format('Y-m-d'),
+                        'ta_masuk' => $taMasuk,
+                        'sekolah_asal' => $student->sekolah_asal,
+                        'npsn' => $student->npsn ? trim((string) $student->npsn) : null,
+                        'dusun' => $student->dusun,
+                        'desa' => $student->desa,
+                        'kecamatan' => $student->kecamatan,
+                        'kabupaten' => $student->kabupaten,
+                        'info_psb' => $student->info_psb,
+                    ];
+                })
+                ->values()
+                ->toArray();
+
+            return [
+                'students' => $students,
+                'academicYears' => $yearRanges->toArray(),
+                'currentAcademicYearName' => $currentYear?->name ?? ($yearRanges->first()['name'] ?? null),
+            ];
+        });
+
+        return Inertia::render('Psb/Summary', $payload);
     }
 
     /**
