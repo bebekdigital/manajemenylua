@@ -746,27 +746,26 @@ onUnmounted(() => {
             </div>
 
             <template v-else>
-                <!-- Toggle Tanggal (Capaian Harian) atau Nama Bulan (Rekap) -->
+                <!-- Toggle Tanggal (Capaian Harian) atau Nama Bulan (Rekap) - Style Agenda / Jurnal KBM -->
                 <div v-if="activeTab === 'harian'" class="flex flex-wrap items-center gap-2">
-                    <div class="inline-flex items-center gap-1.5">
+                    <div class="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1 gap-1">
                         <button
                             type="button"
                             @click="shiftDate(-1)"
-                            class="w-9 h-9 rounded-full bg-yellow-100 hover:bg-yellow-200 border border-yellow-300 text-amber-950 flex items-center justify-center transition-colors cursor-pointer"
+                            class="w-8 h-8 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 text-slate-700 hover:text-emerald-900 flex items-center justify-center cursor-pointer transition-colors"
                             title="Hari sebelumnya"
+                            aria-label="Hari sebelumnya"
                         >
-                            <span class="material-symbols-outlined text-[20px] block">chevron_left</span>
+                            <span class="material-symbols-outlined text-[18px]">chevron_left</span>
                         </button>
 
                         <div
                             @click="openDatePicker"
-                            class="relative px-4 py-2 rounded-full bg-yellow-100 hover:bg-yellow-200/80 border border-yellow-300 text-amber-950 flex items-center gap-2 cursor-pointer transition-colors"
+                            class="relative px-3 h-8 rounded-lg text-xs font-extrabold text-slate-800 hover:bg-white transition-colors cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-1.5"
                             title="Klik untuk memilih tanggal lain"
                         >
-                            <span class="material-symbols-outlined text-[18px] text-amber-800 block">calendar_month</span>
-                            <span class="text-xs sm:text-[13px] font-bold whitespace-nowrap">
-                                {{ formattedSelectedDate }}
-                            </span>
+                            <span class="material-symbols-outlined text-[16px] text-emerald-700">calendar_month</span>
+                            <span>{{ formattedSelectedDate }}</span>
                             <input
                                 ref="dateInputRef"
                                 v-model="currentDate"
@@ -780,10 +779,11 @@ onUnmounted(() => {
                         <button
                             type="button"
                             @click="shiftDate(1)"
-                            class="w-9 h-9 rounded-full bg-yellow-100 hover:bg-yellow-200 border border-yellow-300 text-amber-950 flex items-center justify-center transition-colors cursor-pointer"
+                            class="w-8 h-8 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 text-slate-700 hover:text-emerald-900 flex items-center justify-center cursor-pointer transition-colors"
                             title="Hari berikutnya"
+                            aria-label="Hari berikutnya"
                         >
-                            <span class="material-symbols-outlined text-[20px] block">chevron_right</span>
+                            <span class="material-symbols-outlined text-[18px]">chevron_right</span>
                         </button>
                     </div>
 
@@ -791,32 +791,31 @@ onUnmounted(() => {
                         v-if="currentDate !== todayDate"
                         type="button"
                         @click="navigateDate(todayDate)"
-                        class="px-3.5 py-2 rounded-full bg-yellow-50 hover:bg-yellow-100 border border-yellow-300 text-xs font-bold text-amber-950 cursor-pointer transition-colors"
+                        class="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold text-emerald-900 cursor-pointer transition-colors"
                     >
                         Hari Ini
                     </button>
                 </div>
 
                 <div v-else class="flex flex-wrap items-center gap-2">
-                    <div class="inline-flex items-center gap-1.5">
+                    <div class="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1 gap-1">
                         <button
                             type="button"
                             @click="shiftMonth(-1)"
-                            class="w-9 h-9 rounded-full bg-yellow-100 hover:bg-yellow-200 border border-yellow-300 text-amber-950 flex items-center justify-center transition-colors cursor-pointer"
+                            class="w-8 h-8 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 text-slate-700 hover:text-emerald-900 flex items-center justify-center cursor-pointer transition-colors"
                             title="Bulan sebelumnya"
+                            aria-label="Bulan sebelumnya"
                         >
-                            <span class="material-symbols-outlined text-[20px] block">chevron_left</span>
+                            <span class="material-symbols-outlined text-[18px]">chevron_left</span>
                         </button>
 
                         <div
                             @click="openMonthPicker"
-                            class="relative px-4 py-2 rounded-full bg-yellow-100 hover:bg-yellow-200/80 border border-yellow-300 text-amber-950 flex items-center gap-2 cursor-pointer transition-colors"
+                            class="relative px-3 h-8 rounded-lg text-xs font-extrabold text-slate-800 hover:bg-white transition-colors cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-1.5 capitalize"
                             title="Klik untuk memilih bulan lain"
                         >
-                            <span class="material-symbols-outlined text-[18px] text-amber-800 block">calendar_month</span>
-                            <span class="text-xs sm:text-[13px] font-bold whitespace-nowrap capitalize">
-                                {{ formattedSelectedMonth }}
-                            </span>
+                            <span class="material-symbols-outlined text-[16px] text-emerald-700">calendar_month</span>
+                            <span>{{ formattedSelectedMonth }}</span>
                             <input
                                 ref="monthInputRef"
                                 v-model="currentMonth"
@@ -830,10 +829,11 @@ onUnmounted(() => {
                         <button
                             type="button"
                             @click="shiftMonth(1)"
-                            class="w-9 h-9 rounded-full bg-yellow-100 hover:bg-yellow-200 border border-yellow-300 text-amber-950 flex items-center justify-center transition-colors cursor-pointer"
+                            class="w-8 h-8 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 text-slate-700 hover:text-emerald-900 flex items-center justify-center cursor-pointer transition-colors"
                             title="Bulan berikutnya"
+                            aria-label="Bulan berikutnya"
                         >
-                            <span class="material-symbols-outlined text-[20px] block">chevron_right</span>
+                            <span class="material-symbols-outlined text-[18px]">chevron_right</span>
                         </button>
                     </div>
 
@@ -841,7 +841,7 @@ onUnmounted(() => {
                         v-if="todayMonth && currentMonth !== todayMonth"
                         type="button"
                         @click="navigateMonth(todayMonth)"
-                        class="px-3.5 py-2 rounded-full bg-yellow-50 hover:bg-yellow-100 border border-yellow-300 text-xs font-bold text-amber-950 cursor-pointer transition-colors"
+                        class="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold text-emerald-900 cursor-pointer transition-colors"
                     >
                         Bulan Ini
                     </button>
@@ -869,21 +869,6 @@ onUnmounted(() => {
                                 <span class="material-symbols-outlined text-[16px]">close</span>
                             </button>
                         </div>
-
-                        <!-- Dropdown Kelas (selalu tampil di samping Search) -->
-                        <select
-                            v-model="classFilter"
-                            aria-label="Filter Kelas"
-                            class="py-2.5 pl-2.5 pr-7 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-600 shrink-0 max-w-[140px] sm:max-w-none"
-                        >
-                            <option value="">Semua Kelas</option>
-                            <option v-for="c in availableClassrooms" :key="c.id" :value="String(c.id)">
-                                {{ c.name }} ({{ classroomStudentCount(c.id) }})
-                            </option>
-                            <option v-if="unmappedStudentCount > 0" value="unmapped">
-                                Belum Dipetakan ({{ unmappedStudentCount }})
-                            </option>
-                        </select>
 
                         <!-- Tombol Icon Saringan Khusus Mobile (md:hidden) -->
                         <button
@@ -969,6 +954,50 @@ onUnmounted(() => {
                     </div>
                 </div>
 
+                <!-- Filter Kelas Chip / Tab Kecil (Style Jurnal KBM) -->
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">Kelas:</span>
+                    <button
+                        type="button"
+                        @click="classFilter = ''"
+                        :class="[
+                            'inline-flex items-center px-3.5 py-1.5 rounded-full text-xs transition-all cursor-pointer border',
+                            classFilter === ''
+                                ? 'bg-emerald-900 text-yellow-200 border-emerald-950 font-bold shadow-2xs'
+                                : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300 font-semibold',
+                        ]"
+                    >
+                        <span>Semua Kelas</span>
+                    </button>
+                    <button
+                        v-for="c in availableClassrooms"
+                        :key="c.id"
+                        type="button"
+                        @click="classFilter = String(c.id)"
+                        :class="[
+                            'inline-flex items-center px-3.5 py-1.5 rounded-full text-xs transition-all cursor-pointer border',
+                            classFilter === String(c.id)
+                                ? 'bg-emerald-900 text-yellow-200 border-emerald-950 font-bold shadow-2xs'
+                                : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300 font-semibold',
+                        ]"
+                    >
+                        <span>{{ c.name }} ({{ classroomStudentCount(c.id) }})</span>
+                    </button>
+                    <button
+                        v-if="unmappedStudentCount > 0"
+                        type="button"
+                        @click="classFilter = 'unmapped'"
+                        :class="[
+                            'inline-flex items-center px-3.5 py-1.5 rounded-full text-xs transition-all cursor-pointer border',
+                            classFilter === 'unmapped'
+                                ? 'bg-emerald-900 text-yellow-200 border-emerald-950 font-bold shadow-2xs'
+                                : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300 font-semibold',
+                        ]"
+                    >
+                        <span>Belum Dipetakan ({{ unmappedStudentCount }})</span>
+                    </button>
+                </div>
+
                 <!-- Ringkasan Setoran Harian (Tab Panjang di atas Tabel / Kumpulan Card Siswa) -->
                 <div
                     v-if="activeTab === 'harian'"
@@ -996,21 +1025,21 @@ onUnmounted(() => {
                 <!-- TAB 1: CAPAIAN HARIAN PER SANTRI                             -->
                 <!-- ============================================================ -->
                 <template v-if="activeTab === 'harian'">
-                    <!-- Desktop Table -->
-                    <div class="hidden md:block bg-white rounded-xl border border-emerald-800 shadow-[0_4px_25px_rgba(0,40,20,0.08)] overflow-hidden">
+                    <!-- Desktop Table (Style Jurnal KBM / Atur Mapel) -->
+                    <div class="hidden md:block bg-white rounded-2xl border-[1.5px] border-slate-300/85 shadow-2xs overflow-hidden">
                         <div class="overflow-x-auto">
                             <table class="w-full text-left border-collapse">
                                 <thead>
-                                    <tr class="bg-emerald-800 text-white border-b border-emerald-900 text-[11.5px] font-bold uppercase tracking-wider">
-                                        <th class="py-3.5 px-3 w-12 text-center">No</th>
-                                        <th class="py-3.5 px-4 w-px whitespace-nowrap">Santri</th>
-                                        <th class="py-3.5 px-3 w-24 text-center">Kelas</th>
-                                        <th class="py-3.5 px-4">Tahsin / Setoran Hafalan ({{ currentDate }})</th>
-                                        <th class="py-3.5 px-3 w-48">Terakhir Tercatat</th>
-                                        <th class="py-3.5 px-4 w-36 text-center">Aksi</th>
+                                    <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                                        <th class="py-3 pl-4 pr-2 w-12 text-center">No</th>
+                                        <th class="py-3 px-4 w-px whitespace-nowrap">Santri</th>
+                                        <th class="py-3 px-3 w-24 text-center">Kelas</th>
+                                        <th class="py-3 px-4">Tahsin / Setoran Hafalan ({{ currentDate }})</th>
+                                        <th class="py-3 px-3 w-48">Terakhir Tercatat</th>
+                                        <th class="py-3 pl-3 pr-4 w-36 text-center">Aksi</th>
                                     </tr>
                                 </thead>
-                                <tbody class="divide-y divide-slate-200 text-xs">
+                                <tbody class="divide-y divide-slate-100 text-xs">
                                     <tr
                                         v-for="(student, idx) in filteredDailyRoster"
                                         :key="student.id"
@@ -1293,23 +1322,23 @@ onUnmounted(() => {
                 <!-- TAB 2: REKAP BULANAN                                         -->
                 <!-- ============================================================ -->
                 <template v-else>
-                    <!-- Desktop Table -->
-                    <div class="hidden md:block bg-white rounded-xl border border-emerald-800 shadow-[0_4px_25px_rgba(0,40,20,0.08)] overflow-hidden">
+                    <!-- Desktop Table (Style Jurnal KBM / Atur Mapel) -->
+                    <div class="hidden md:block bg-white rounded-2xl border-[1.5px] border-slate-300/85 shadow-2xs overflow-hidden">
                         <div class="overflow-x-auto">
                             <table class="w-full text-left border-collapse">
                                 <thead>
-                                    <tr class="bg-emerald-800 text-white border-b border-emerald-900 text-[11.5px] font-bold uppercase tracking-wider">
-                                        <th class="py-3.5 px-3 w-12 text-center">No</th>
-                                        <th class="py-3.5 px-4 w-px whitespace-nowrap">Santri</th>
-                                        <th class="py-3.5 px-3 w-24 text-center">Kelas</th>
-                                        <th class="py-3.5 px-4">Tahsin / Setoran Hafalan</th>
-                                        <th class="py-3.5 px-3 text-center">Jumlah Halaman</th>
-                                        <th class="py-3.5 px-3 text-center">Total Juz</th>
-                                        <th class="py-3.5 px-3 text-center">Juziyah</th>
-                                        <th class="py-3.5 px-4">Keterangan</th>
+                                    <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                                        <th class="py-3 pl-4 pr-2 w-12 text-center">No</th>
+                                        <th class="py-3 px-4 w-px whitespace-nowrap">Santri</th>
+                                        <th class="py-3 px-3 w-24 text-center">Kelas</th>
+                                        <th class="py-3 px-4">Tahsin / Setoran Hafalan</th>
+                                        <th class="py-3 px-3 text-center">Jumlah Halaman</th>
+                                        <th class="py-3 px-3 text-center">Total Juz</th>
+                                        <th class="py-3 px-3 text-center">Juziyah</th>
+                                        <th class="py-3 pl-3 pr-4">Keterangan</th>
                                     </tr>
                                 </thead>
-                                <tbody class="divide-y divide-slate-200 text-xs">
+                                <tbody class="divide-y divide-slate-100 text-xs">
                                     <tr v-for="(student, idx) in filteredRekapRoster" :key="student.id" class="hover:bg-slate-50/90">
                                         <td class="py-3.5 px-3 text-center text-slate-500">{{ idx + 1 }}</td>
                                         <td class="py-3.5 px-4 w-px whitespace-nowrap">
