@@ -493,15 +493,35 @@ class StatisticsController extends Controller
         }
 
         $students = $studentsQuery
+            ->select([
+                'id',
+                'jk',
+                'unit',
+                'unit_pesantren',
+                'program',
+                'status_keaktifan',
+                'tanggal_lulus',
+            ])
             ->with([
                 'academicRecords' => function ($query) use ($matchingYearIds): void {
+                    $query->select([
+                        'id',
+                        'student_id',
+                        'academic_year_id',
+                        'classroom_id',
+                        'unit',
+                        'unit_pesantren',
+                        'program',
+                        'ket_tidak_aktif',
+                    ]);
                     if (! empty($matchingYearIds)) {
-                        $query->whereIn('academic_year_id', $matchingYearIds)->with('classroom:id,name,unit,jenjang,grade');
+                        $query->whereIn('academic_year_id', $matchingYearIds)->with('classroom:id,unit');
                     } else {
-                        $query->latest('id')->limit(1)->with('classroom:id,name,unit,jenjang,grade');
+                        $query->latest('id')->limit(1)->with('classroom:id,unit');
                     }
                 },
-                'currentRecord.classroom',
+                'currentRecord:id,student_id,classroom_id,unit,unit_pesantren,program,ket_tidak_aktif',
+                'currentRecord.classroom:id,unit',
             ])
             ->get()
             ->map(function (Student $student) use ($selectedEndDate): ?array {

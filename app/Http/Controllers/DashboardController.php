@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Agenda;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
@@ -42,10 +43,10 @@ class DashboardController extends Controller
     public function index(): Response
     {
         return Inertia::render('Dashboard', [
-            'upcomingAgendas' => $this->getUpcomingAgendas(),
-            'announcements' => $this->getAnnouncements(),
-            'studentStats' => $this->statisticsController->getDashboardStudentSummary(),
-            'employeeStats' => $this->statisticsController->getDashboardEmployeeSummary(),
+            'upcomingAgendas' => Cache::remember('dashboard_upcoming_agendas', 120, fn (): array => $this->getUpcomingAgendas()),
+            'announcements' => Cache::remember('dashboard_announcements', 120, fn (): array => $this->getAnnouncements()),
+            'studentStats' => Cache::remember('dashboard_student_stats', 180, fn (): array => $this->statisticsController->getDashboardStudentSummary()),
+            'employeeStats' => Cache::remember('dashboard_employee_stats', 180, fn (): array => $this->statisticsController->getDashboardEmployeeSummary()),
         ]);
     }
 

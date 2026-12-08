@@ -409,4 +409,15 @@ class User extends Authenticatable
             return $this->canApprovePermitFor($employee);
         })->values();
     }
+
+    /**
+     * Cached pending approvals count for shared Inertia/topbar rendering.
+     */
+    public function getCachedPendingPermitApprovalsCount(): int
+    {
+        $version = EmployeePermit::approvalCacheVersion();
+        $cacheKey = "user_pending_approvals_count_{$this->id}_v{$version}";
+
+        return (int) Cache::remember($cacheKey, 60, fn (): int => $this->getPendingPermitApprovals()->count());
+    }
 }

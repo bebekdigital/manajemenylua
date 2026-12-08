@@ -4,17 +4,71 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 
 class RolePermission extends Model
 {
     use HasFactory;
 
+    public const CACHE_KEY = 'role_permissions_all_map';
+
     public const SCOPE_SELF = 'self';
 
     public const SCOPE_UNIT = 'unit';
 
     public const SCOPE_ALL = 'all';
+
+    /**
+     * @var array<string, array<string, mixed>>|null
+     */
+    private static ?array $inMemoryPermissionsMap = null;
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => self::forgetCache());
+        static::deleted(fn () => self::forgetCache());
+    }
+
+    public static function forgetCache(): void
+    {
+        self::$inMemoryPermissionsMap = null;
+        Cache::forget(self::CACHE_KEY);
+    }
+
+    /**
+     * Load all role permissions once and cache them for fast multi-user access checks.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function getPermissionsMap(): array
+    {
+        if (self::$inMemoryPermissionsMap !== null) {
+            return self::$inMemoryPermissionsMap;
+        }
+
+        return self::$inMemoryPermissionsMap = Cache::remember(self::CACHE_KEY, 300, function (): array {
+            if (! Schema::hasTable('role_permissions')) {
+                return [];
+            }
+
+            $map = [];
+            foreach (self::query()->get() as $row) {
+                $key = $row->role.'|'.$row->feature_group;
+                $map[$key] = [
+                    'data_scope' => $row->data_scope,
+                    'can_view' => (bool) $row->can_view,
+                    'can_create' => (bool) $row->can_create,
+                    'can_update' => (bool) $row->can_update,
+                    'can_delete' => (bool) $row->can_delete,
+                    'can_export' => (bool) $row->can_export,
+                    'can_import' => (bool) $row->can_import,
+                ];
+            }
+
+            return $map;
+        });
+    }
 
     protected $fillable = [
         'role',
@@ -287,28 +341,20 @@ class RolePermission extends Model
      */
     private static function canSingleRoleAccess(string $role, string $group, string $action): bool
     {
-        // Cari konfigurasi hak akses spesifik di database
-        $perm = self::where('role', $role)
-            ->where('feature_group', $group)
-            ->first();
+        $map = self::getPermissionsMap();
+        $perm = $map[$role.'|'.$group] ?? null;
 
         // Jika tidak ditemukan dan role adalah variasi guru, cek role 'Guru'
         if (! $perm && (str_contains(strtolower($role), 'guru') || str_contains(strtolower($role), 'wali kelas'))) {
-            $perm = self::where('role', 'Guru')
-                ->where('feature_group', $group)
-                ->first();
+            $perm = $map['Guru|'.$group] ?? null;
         }
 
         // Fallback untuk child (employee_kepegawaian, employee_positions, & employee_documents) jika belum pernah diset di database
         if (! $perm && ($group === 'employee_kepegawaian' || $group === 'employee_positions' || $group === 'employee_documents')) {
             if ($action === 'view') {
-                $parentPerm = self::where('role', $role)
-                    ->where('feature_group', 'employee_detail_history')
-                    ->first();
+                $parentPerm = $map[$role.'|employee_detail_history'] ?? null;
                 if (! $parentPerm && (str_contains(strtolower($role), 'guru') || str_contains(strtolower($role), 'wali kelas'))) {
-                    $parentPerm = self::where('role', 'Guru')
-                        ->where('feature_group', 'employee_detail_history')
-                        ->first();
+                    $parentPerm = $map['Guru|employee_detail_history'] ?? null;
                 }
                 if ($parentPerm) {
                     $perm = $parentPerm;
@@ -323,7 +369,7 @@ class RolePermission extends Model
         $column = 'can_'.strtolower($action);
 
         if ($perm) {
-            return (bool) ($perm->{$column} ?? false);
+            return (bool) ($perm[$column] ?? false);
         }
 
         // Fallback ke nilai bawaan jika belum pernah disimpan

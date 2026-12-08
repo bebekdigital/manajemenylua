@@ -93,7 +93,7 @@ class HandleInertiaRequests extends Middleware
                     'can_view_employee' => $canViewEmployee,
                 ],
             ],
-            'pending_approvals_count' => fn () => $user->getPendingPermitApprovals()->count(),
+            'pending_approvals_count' => fn () => $user->getCachedPendingPermitApprovalsCount(),
             'webPush' => [
                 'vapidPublicKey' => (string) config('webpush.public_key', ''),
                 'enabled' => filled(config('webpush.public_key')) && filled(config('webpush.private_key')),

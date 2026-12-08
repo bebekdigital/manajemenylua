@@ -57,10 +57,11 @@ class EmployeeController extends Controller
             : (AcademicYear::current() ?? AcademicYear::first());
 
         $query = Employee::with([
-            'records',
+            'records.document',
             'positions',
             'educationHistories',
             'trainingHistories',
+            'documents',
         ])->orderBy('nama');
 
         $employeeCollection = $query->get();

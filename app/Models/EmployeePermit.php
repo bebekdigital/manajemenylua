@@ -6,10 +6,29 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Cache;
 
 class EmployeePermit extends Model
 {
     use HasFactory;
+
+    public const APPROVAL_CACHE_VERSION_KEY = 'pending_approvals_cache_version';
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => self::bumpApprovalCacheVersion());
+        static::deleted(fn () => self::bumpApprovalCacheVersion());
+    }
+
+    public static function approvalCacheVersion(): int
+    {
+        return (int) Cache::get(self::APPROVAL_CACHE_VERSION_KEY, 1);
+    }
+
+    public static function bumpApprovalCacheVersion(): void
+    {
+        Cache::put(self::APPROVAL_CACHE_VERSION_KEY, self::approvalCacheVersion() + 1, now()->addDay());
+    }
 
     protected $fillable = [
         'employee_id',

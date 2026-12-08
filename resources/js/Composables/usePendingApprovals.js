@@ -9,8 +9,8 @@ let approvalsPollInterval = null;
 let subscribersCount = 0;
 let lastFetchedAt = 0;
 
-const POLL_INTERVAL_MS = 45000;
-const MIN_REFETCH_GAP_MS = 10000;
+const POLL_INTERVAL_MS = 180000;
+const MIN_REFETCH_GAP_MS = 30000;
 
 export function usePendingApprovals() {
     async function fetchPendingApprovals(force = false) {

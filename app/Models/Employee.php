@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 
 class Employee extends Model
@@ -350,6 +351,47 @@ class Employee extends Model
     }
 
     /**
+     * Cache organization hierarchy lookup tables for fast supervisor resolution.
+     *
+     * @return array{departments: array<int, array{id: int, name: string}>, positions: array<int, array{id: int, department_id: int, parent_id: ?int, name: string}>}
+     */
+    private static function getOrganizationHierarchyMap(): array
+    {
+        return Cache::remember('org_hierarchy_supervisor_map', 300, function (): array {
+            if (! Schema::hasTable('departments') || ! Schema::hasTable('department_positions')) {
+                return ['departments' => [], 'positions' => []];
+            }
+
+            $departments = Department::query()
+                ->get(['id', 'name'])
+                ->mapWithKeys(fn (Department $dept): array => [
+                    (int) $dept->id => [
+                        'id' => (int) $dept->id,
+                        'name' => (string) $dept->name,
+                    ],
+                ])
+                ->all();
+
+            $positions = DepartmentPosition::query()
+                ->get(['id', 'department_id', 'parent_id', 'name'])
+                ->mapWithKeys(fn (DepartmentPosition $pos): array => [
+                    (int) $pos->id => [
+                        'id' => (int) $pos->id,
+                        'department_id' => (int) $pos->department_id,
+                        'parent_id' => $pos->parent_id ? (int) $pos->parent_id : null,
+                        'name' => (string) $pos->name,
+                    ],
+                ])
+                ->all();
+
+            return [
+                'departments' => $departments,
+                'positions' => $positions,
+            ];
+        });
+    }
+
+    /**
      * Dapatkan informasi parent jabatan (atasan langsung) dari pegawai ini berdasarkan
      * hierarki diagram susunan organisasi (DepartmentPosition).
      *
@@ -363,7 +405,11 @@ class Employee extends Model
      */
     public function getDirectSupervisorPosition(): array
     {
-        $currentPos = $this->currentPosition ?? $this->positions()->orderByDesc('tmt_jabatan')->first();
+        $currentPos = $this->relationLoaded('currentPosition') && $this->currentPosition
+            ? $this->currentPosition
+            : ($this->relationLoaded('positions')
+                ? $this->positions->sortByDesc('tmt_jabatan')->first()
+                : $this->positions()->orderByDesc('tmt_jabatan')->first());
         $posName = trim((string) ($currentPos?->jabatan ?? ''));
         $unitName = trim((string) ($currentPos?->unit_kerja ?? ''));
 
@@ -377,37 +423,68 @@ class Employee extends Model
             ];
         }
 
-        $deptPos = null;
+        $hierarchy = self::getOrganizationHierarchyMap();
+        $departments = $hierarchy['departments'];
+        $positions = $hierarchy['positions'];
+
+        $deptPosData = null;
         if (! empty($unitName)) {
-            $dept = Department::where('name', $unitName)
-                ->orWhere('name', 'like', "%{$unitName}%")
-                ->first();
+            $matchedDept = null;
+            foreach ($departments as $dept) {
+                if (strcasecmp($dept['name'], $unitName) === 0) {
+                    $matchedDept = $dept;
+                    break;
+                }
+            }
+            if (! $matchedDept) {
+                foreach ($departments as $dept) {
+                    if (stripos($dept['name'], $unitName) !== false) {
+                        $matchedDept = $dept;
+                        break;
+                    }
+                }
+            }
 
-            if ($dept) {
-                $deptPos = DepartmentPosition::where('department_id', $dept->id)
-                    ->where('name', $posName)
-                    ->first();
-
-                if (! $deptPos) {
-                    $deptPos = DepartmentPosition::where('department_id', $dept->id)
-                        ->where('name', 'like', "%{$posName}%")
-                        ->first();
+            if ($matchedDept) {
+                foreach ($positions as $pos) {
+                    if ($pos['department_id'] === $matchedDept['id'] && strcasecmp($pos['name'], $posName) === 0) {
+                        $deptPosData = $pos;
+                        break;
+                    }
+                }
+                if (! $deptPosData) {
+                    foreach ($positions as $pos) {
+                        if ($pos['department_id'] === $matchedDept['id'] && stripos($pos['name'], $posName) !== false) {
+                            $deptPosData = $pos;
+                            break;
+                        }
+                    }
                 }
             }
         }
 
-        if (! $deptPos) {
-            $deptPos = DepartmentPosition::where('name', $posName)->first();
+        if (! $deptPosData) {
+            foreach ($positions as $pos) {
+                if (strcasecmp($pos['name'], $posName) === 0) {
+                    $deptPosData = $pos;
+                    break;
+                }
+            }
         }
 
-        $parent = $deptPos?->parent;
+        $parentData = ($deptPosData && $deptPosData['parent_id'])
+            ? ($positions[$deptPosData['parent_id']] ?? null)
+            : null;
+        $parentDeptData = $parentData
+            ? ($departments[$parentData['department_id']] ?? null)
+            : null;
 
         return [
             'position_name' => $posName,
             'unit_name' => $unitName ?: null,
-            'parent_position' => $parent,
-            'parent_position_name' => $parent?->name,
-            'parent_department_name' => $parent?->department?->name,
+            'parent_position' => null,
+            'parent_position_name' => $parentData['name'] ?? null,
+            'parent_department_name' => $parentDeptData['name'] ?? null,
         ];
     }
 }

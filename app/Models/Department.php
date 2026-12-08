@@ -22,6 +22,8 @@ class Department extends Model
         Cache::forget('available_units_list');
         Cache::forget('satuan_pendidikan_units_list');
         Cache::forget('staff_switcher_list_admin');
+        Cache::forget('org_hierarchy_supervisor_map');
+        RolePermission::forgetCache();
 
         if (Schema::hasTable('users')) {
             User::query()->pluck('id')->each(function (int $userId): void {
