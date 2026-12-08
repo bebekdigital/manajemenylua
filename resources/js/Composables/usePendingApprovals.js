@@ -7,11 +7,25 @@ const pendingApprovalsList = ref([]);
 const isLoadingApprovals = ref(false);
 let approvalsPollInterval = null;
 let subscribersCount = 0;
+let lastFetchedAt = 0;
+
+const POLL_INTERVAL_MS = 45000;
+const MIN_REFETCH_GAP_MS = 10000;
 
 export function usePendingApprovals() {
-    async function fetchPendingApprovals() {
+    async function fetchPendingApprovals(force = false) {
+        if (isLoadingApprovals.value) return;
+        const now = Date.now();
+        if (!force && now - lastFetchedAt < MIN_REFETCH_GAP_MS) {
+            return;
+        }
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden' && !force) {
+            return;
+        }
+
         try {
             isLoadingApprovals.value = true;
+            lastFetchedAt = now;
             const response = await axios.get('/staff/permits/pending-approvals');
             if (response.data) {
                 pendingApprovalsCount.value = response.data.count ?? 0;
@@ -24,20 +38,33 @@ export function usePendingApprovals() {
         }
     }
 
+    function onVisibilityChange() {
+        if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+            fetchPendingApprovals(false);
+        }
+    }
+
     function startApprovalsPolling() {
         subscribersCount++;
         if (subscribersCount === 1) {
-            fetchPendingApprovals();
-            // Polling interval 4 seconds for realtime sync
-            approvalsPollInterval = setInterval(fetchPendingApprovals, 4000);
+            fetchPendingApprovals(false);
+            approvalsPollInterval = setInterval(() => fetchPendingApprovals(false), POLL_INTERVAL_MS);
+            if (typeof document !== 'undefined') {
+                document.addEventListener('visibilitychange', onVisibilityChange);
+            }
         }
     }
 
     function stopApprovalsPolling() {
         subscribersCount = Math.max(0, subscribersCount - 1);
-        if (subscribersCount === 0 && approvalsPollInterval) {
-            clearInterval(approvalsPollInterval);
-            approvalsPollInterval = null;
+        if (subscribersCount === 0) {
+            if (approvalsPollInterval) {
+                clearInterval(approvalsPollInterval);
+                approvalsPollInterval = null;
+            }
+            if (typeof document !== 'undefined') {
+                document.removeEventListener('visibilitychange', onVisibilityChange);
+            }
         }
     }
 

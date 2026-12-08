@@ -39,6 +39,9 @@ class HandleInertiaRequests extends Middleware
         $user = $request->user();
         $canViewEmployee = $user ? RolePermission::canAccess($user, 'employee_detail_history', 'view') : false;
         $emp = $user ? $user->employeeProfile() : null;
+        if ($emp) {
+            $emp->loadMissing(['positions', 'currentPosition']);
+        }
         $activePositions = $emp ? $emp->activePositions() : collect([]);
         $currentPos = $activePositions->first() ?? ($emp ? ($emp->currentPosition ?? $emp->positions()->orderByDesc('tmt_jabatan')->first()) : null);
         $activeRoleNames = $emp ? $emp->activeRoleNames() : [];

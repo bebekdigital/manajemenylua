@@ -21,6 +21,13 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    protected ?Employee $cachedEmployeeProfile = null;
+
+    protected bool $hasResolvedEmployeeProfile = false;
+
+    /** @var Collection<int, EmployeePermit>|null */
+    protected ?Collection $cachedPendingPermitApprovals = null;
+
     /**
      * Get the attributes that should be cast.
      *
@@ -130,35 +137,56 @@ class User extends Authenticatable
      */
     public function employeeProfile(): ?Employee
     {
+        if ($this->hasResolvedEmployeeProfile) {
+            return $this->cachedEmployeeProfile;
+        }
+
+        $this->hasResolvedEmployeeProfile = true;
+
         if (! empty($this->nipy)) {
             $emp = Employee::where('nipy', $this->nipy)->first();
             if ($emp) {
-                return $emp;
+                return $this->cachedEmployeeProfile = $emp;
             }
         }
 
         if (! empty($this->username)) {
             $emp = Employee::where('nipy', $this->username)->first();
             if ($emp) {
-                return $emp;
+                return $this->cachedEmployeeProfile = $emp;
             }
         }
 
         if (! empty($this->email)) {
             $emp = Employee::where('email', $this->email)->first();
             if ($emp) {
-                return $emp;
+                return $this->cachedEmployeeProfile = $emp;
             }
         }
 
         $emp = Employee::where('nama', $this->name)->first();
         if ($emp) {
-            return $emp;
+            return $this->cachedEmployeeProfile = $emp;
         }
 
-        return Employee::all()->first(function (Employee $e) {
-            return $e->nama_lengkap_gelar === $this->name || $e->nama === $this->name;
-        });
+        $nameParts = preg_split('/\s+/', trim((string) $this->name)) ?: [];
+        $keyword = $nameParts[0] ?? '';
+        if (mb_strlen($keyword) >= 3) {
+            $candidates = Employee::query()
+                ->select(['id', 'nipy', 'nama', 'gelar_depan', 'gelar_belakang', 'email', 'jk', 'unit_kerja', 'jabatan', 'tanggal_lahir'])
+                ->where('nama', 'like', '%'.$keyword.'%')
+                ->limit(25)
+                ->get();
+
+            $matched = $candidates->first(function (Employee $e) {
+                return $e->nama_lengkap_gelar === $this->name || $e->nama === $this->name;
+            });
+            if ($matched) {
+                return $this->cachedEmployeeProfile = $matched;
+            }
+        }
+
+        return $this->cachedEmployeeProfile = null;
     }
 
     /**
@@ -347,6 +375,10 @@ class User extends Authenticatable
      */
     public function getPendingPermitApprovals()
     {
+        if ($this->cachedPendingPermitApprovals !== null) {
+            return $this->cachedPendingPermitApprovals;
+        }
+
         $myProfile = $this->employeeProfile();
         $myEmployeeId = $myProfile?->id;
 
@@ -360,10 +392,10 @@ class User extends Authenticatable
             ->get();
 
         if ($pendingPermits->isEmpty()) {
-            return collect();
+            return $this->cachedPendingPermitApprovals = collect();
         }
 
-        return $pendingPermits->filter(function (EmployeePermit $permit) use ($myEmployeeId) {
+        return $this->cachedPendingPermitApprovals = $pendingPermits->filter(function (EmployeePermit $permit) use ($myEmployeeId) {
             // Pegawai tidak menyetujui izin atas namanya sendiri
             if ($myEmployeeId && (int) $permit->employee_id === (int) $myEmployeeId) {
                 return false;
