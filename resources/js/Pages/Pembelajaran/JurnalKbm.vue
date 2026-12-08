@@ -215,11 +215,60 @@ function getDraftRowsForClass(cls) {
     return draftRowsByClass[cls.id];
 }
 
+const editingRowKey = ref(null);
+const confirmDeleteRowKey = ref(null);
+
+function getRowGuruLabel(row) {
+    if (row.useManualGuru) {
+        return row.guru_name || '-';
+    }
+    const found = (props.employees || []).find((e) => Number(e.id) === Number(row.employee_id));
+    return found?.name || row.guru_name || '-';
+}
+
+function startEditRow(item) {
+    const r = item.row;
+    r._backup = {
+        jam_mulai: r.jam_mulai,
+        jam_selesai: r.jam_selesai,
+        employee_id: r.employee_id,
+        guru_name: r.guru_name,
+        useManualGuru: r.useManualGuru,
+        mapel: r.mapel,
+        materi: r.materi,
+        jumlah_hadir: r.jumlah_hadir,
+        catatan: r.catatan,
+    };
+    confirmDeleteRowKey.value = null;
+    editingRowKey.value = item.key;
+}
+
+function cancelEditRow(item) {
+    const r = item.row;
+    if (r._backup) {
+        r.jam_mulai = r._backup.jam_mulai;
+        r.jam_selesai = r._backup.jam_selesai;
+        r.employee_id = r._backup.employee_id;
+        r.guru_name = r._backup.guru_name;
+        r.useManualGuru = r._backup.useManualGuru;
+        r.mapel = r._backup.mapel;
+        r.materi = r._backup.materi;
+        r.jumlah_hadir = r._backup.jumlah_hadir;
+        r.catatan = r._backup.catatan;
+        delete r._backup;
+    }
+    r._dirty = false;
+    r._error = '';
+    editingRowKey.value = null;
+}
+
 function syncFromProps() {
     localJournals.value = (props.dailyJournals || []).map(normalizeRow);
     for (const key of Object.keys(draftRowsByClass)) {
         delete draftRowsByClass[key];
     }
+    editingRowKey.value = null;
+    confirmDeleteRowKey.value = null;
 }
 
 watch(
@@ -582,6 +631,9 @@ async function saveExistingRow(row, force = false) {
                 const updated = normalizeRow(data.journal);
                 updated._savedNotice = true;
                 localJournals.value[idx] = updated;
+                if (editingRowKey.value === `saved-${row.id}`) {
+                    editingRowKey.value = null;
+                }
                 setTimeout(() => {
                     const currentIdx = localJournals.value.findIndex((item) => Number(item.id) === Number(row.id));
                     if (currentIdx !== -1) {
@@ -591,6 +643,9 @@ async function saveExistingRow(row, force = false) {
             }
         } else {
             row._dirty = false;
+            if (editingRowKey.value === `saved-${row.id}`) {
+                editingRowKey.value = null;
+            }
         }
     } catch {
         row._error = 'Koneksi terputus saat menyimpan.';
@@ -640,8 +695,38 @@ function handleDeleteRowClick(item) {
 const deleteTarget = ref(null);
 const isDeleting = ref(false);
 
-function confirmDeleteJournal(entry) {
-    deleteTarget.value = entry;
+async function executeInlineDeleteRow(item) {
+    if (item.row._isNew) {
+        handleDeleteRowClick(item);
+        confirmDeleteRowKey.value = null;
+        return;
+    }
+    if (isDeleting.value) return;
+    isDeleting.value = true;
+    const targetId = item.row.id;
+
+    try {
+        const response = await fetch(`/pembelajaran/jurnal-kbm/${targetId}`, {
+            method: 'DELETE',
+            credentials: 'same-origin',
+            headers: getRequestHeaders(),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (response.ok) {
+            localJournals.value = localJournals.value.filter((entry) => Number(entry.id) !== Number(targetId));
+            showToast('success', data?.message || 'Catatan Jurnal KBM berhasil dihapus.');
+        } else {
+            showToast('error', extractValidationError(data, 'Gagal menghapus catatan.'));
+        }
+    } catch {
+        showToast('error', 'Koneksi terputus saat menghapus catatan.');
+    } finally {
+        isDeleting.value = false;
+        confirmDeleteRowKey.value = null;
+        if (editingRowKey.value === item.key) {
+            editingRowKey.value = null;
+        }
+    }
 }
 
 async function executeDeleteJournal() {
@@ -806,27 +891,26 @@ onUnmounted(() => {
                         </div>
                     </div>
 
-                    <!-- Toggle Tanggal -->
+                    <!-- Toggle Tanggal (Style Agenda) -->
                     <div class="flex flex-wrap items-center gap-2">
-                        <div class="inline-flex items-center gap-1.5">
+                        <div class="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1 gap-1">
                             <button
                                 type="button"
                                 @click="shiftDate(-1)"
-                                class="w-9 h-9 rounded-full bg-yellow-100 hover:bg-yellow-200 border border-yellow-300 text-amber-950 flex items-center justify-center transition-colors cursor-pointer"
+                                class="w-8 h-8 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 text-slate-700 hover:text-emerald-900 flex items-center justify-center cursor-pointer transition-colors"
                                 title="Hari sebelumnya"
+                                aria-label="Hari sebelumnya"
                             >
-                                <span class="material-symbols-outlined text-[20px] block">chevron_left</span>
+                                <span class="material-symbols-outlined text-[18px]">chevron_left</span>
                             </button>
 
                             <div
                                 @click="openDatePicker"
-                                class="relative px-4 py-2 rounded-full bg-yellow-100 hover:bg-yellow-200/80 border border-yellow-300 text-amber-950 flex items-center gap-2 cursor-pointer transition-colors"
+                                class="relative px-3 h-8 rounded-lg text-xs font-extrabold text-slate-800 hover:bg-white transition-colors cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-1.5"
                                 title="Klik untuk memilih tanggal lain"
                             >
-                                <span class="material-symbols-outlined text-[18px] text-amber-800 block">calendar_month</span>
-                                <span class="text-xs sm:text-[13px] font-bold whitespace-nowrap">
-                                    {{ formattedSelectedDate }}
-                                </span>
+                                <span class="material-symbols-outlined text-[16px] text-emerald-700">calendar_month</span>
+                                <span>{{ formattedSelectedDate }}</span>
                                 <input
                                     ref="dateInputRef"
                                     v-model="currentDate"
@@ -840,10 +924,11 @@ onUnmounted(() => {
                             <button
                                 type="button"
                                 @click="shiftDate(1)"
-                                class="w-9 h-9 rounded-full bg-yellow-100 hover:bg-yellow-200 border border-yellow-300 text-amber-950 flex items-center justify-center transition-colors cursor-pointer"
+                                class="w-8 h-8 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 text-slate-700 hover:text-emerald-900 flex items-center justify-center cursor-pointer transition-colors"
                                 title="Hari berikutnya"
+                                aria-label="Hari berikutnya"
                             >
-                                <span class="material-symbols-outlined text-[20px] block">chevron_right</span>
+                                <span class="material-symbols-outlined text-[18px]">chevron_right</span>
                             </button>
                         </div>
 
@@ -851,7 +936,7 @@ onUnmounted(() => {
                             v-if="currentDate !== todayDate"
                             type="button"
                             @click="navigateDate(todayDate)"
-                            class="px-3.5 py-2 rounded-full bg-yellow-50 hover:bg-yellow-100 border border-yellow-300 text-xs font-bold text-amber-950 cursor-pointer transition-colors"
+                            class="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold text-emerald-900 cursor-pointer transition-colors"
                         >
                             Hari Ini
                         </button>
@@ -900,92 +985,95 @@ onUnmounted(() => {
 
                     <!-- SUBPAGE KELAS AKTIF -->
                     <template v-if="activeClassroom">
-                        <!-- DESKTOP VIEW: Tabel Kelas Aktif (Style Identik Submenu Lainnya, Baris Longgar, 6 Baris Default) -->
-                        <div class="hidden md:block bg-white rounded-xl border border-emerald-800 shadow-[0_4px_25px_rgba(0,40,20,0.08)] overflow-hidden">
-                            <div class="overflow-x-auto">
-                                <table class="w-full min-w-[1240px] text-left border-collapse">
-                                    <thead>
-                                        <tr class="bg-emerald-800 text-white border-b border-emerald-900 text-[11.5px] font-bold uppercase tracking-wider">
-                                            <th class="py-3.5 px-2.5 min-w-[44px] w-11 text-center">No</th>
-                                            <th class="py-3.5 px-3 min-w-[160px] whitespace-nowrap">Jam Ke ... s.d. ...</th>
-                                            <th class="py-3.5 px-2.5 min-w-[74px] text-center whitespace-nowrap">Durasi</th>
-                                            <th class="py-3.5 px-3 min-w-[180px]">Guru</th>
-                                            <th class="py-3.5 px-3 min-w-[155px]">Mapel</th>
-                                            <th class="py-3.5 px-3 min-w-[220px]">Materi</th>
-                                            <th class="py-3.5 px-2.5 min-w-[108px] text-center whitespace-nowrap">Jml Hadir</th>
-                                            <th class="py-3.5 px-3 min-w-[170px]">Catatan</th>
-                                            <th class="py-3.5 px-3 min-w-[172px] text-center whitespace-nowrap">Aksi</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="divide-y divide-slate-200 text-xs">
-                                        <tr
-                                            v-for="item in activeTableRows"
-                                            :key="item.key"
-                                            :class="[
-                                                'transition-colors align-top',
-                                                !item.row._isNew && item.row._dirty
-                                                    ? 'bg-amber-50/40'
-                                                    : item.row._isNew
-                                                        ? 'bg-slate-50/35 hover:bg-emerald-50/25'
-                                                        : 'hover:bg-slate-50/90',
-                                            ]"
-                                        >
-                                            <td class="py-4 px-2.5 text-center font-bold text-slate-600 pt-5">
-                                                {{ item.rowNumber }}
-                                            </td>
+                        <!-- DESKTOP VIEW: Style Tabel Atur Mapel & Pas 1 Layar -->
+                        <div class="hidden md:block bg-white rounded-2xl border-[1.5px] border-slate-300/85 shadow-2xs overflow-hidden">
+                            <table class="w-full text-left border-collapse table-fixed">
+                                <thead>
+                                    <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                                        <th class="py-3 pl-3 pr-1.5 w-10 text-center">No</th>
+                                        <th class="py-3 px-2 w-28">Jam Ke</th>
+                                        <th class="py-3 px-1.5 w-16 text-center">Durasi</th>
+                                        <th class="py-3 px-2 w-[17%]">Guru</th>
+                                        <th class="py-3 px-2 w-[14%]">Mapel</th>
+                                        <th class="py-3 px-2 w-[22%]">Materi</th>
+                                        <th class="py-3 px-1.5 w-20 text-center">Hadir</th>
+                                        <th class="py-3 px-2 w-[13%]">Catatan</th>
+                                        <th class="py-3 pl-2 pr-3 w-36 text-right">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100 text-xs">
+                                    <tr
+                                        v-for="item in activeTableRows"
+                                        :key="item.key"
+                                        :class="[
+                                            'transition-colors align-top',
+                                            editingRowKey === item.key
+                                                ? 'bg-emerald-50/30'
+                                                : item.row._isNew
+                                                    ? 'bg-slate-50/40 hover:bg-slate-50/80'
+                                                    : 'hover:bg-slate-50/70',
+                                        ]"
+                                    >
+                                        <td class="py-3 pl-3 pr-1.5 text-center font-bold text-slate-400">
+                                            {{ item.rowNumber }}
+                                        </td>
 
-                                            <!-- Jam Ke ... s.d. ... -->
-                                            <td class="py-3.5 px-3">
-                                                <div class="flex items-center gap-1.5">
-                                                    <select
-                                                        v-model="item.row.jam_mulai"
-                                                        @change="onJamMulaiChange(item.row); !item.row._isNew && saveExistingRow(item.row, false);"
-                                                        class="w-14 px-1.5 py-2.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-600 min-h-[40px]"
-                                                        aria-label="Jam mulai"
-                                                    >
-                                                        <option value="">-</option>
-                                                        <option v-for="j in jamOptions" :key="`jm-${item.key}-${j}`" :value="j">{{ j }}</option>
-                                                    </select>
-                                                    <span class="text-[11px] font-bold text-slate-500">s.d.</span>
-                                                    <select
-                                                        v-model="item.row.jam_selesai"
-                                                        @change="onJamSelesaiChange(item.row); !item.row._isNew && saveExistingRow(item.row, false);"
-                                                        class="w-14 px-1.5 py-2.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-600 min-h-[40px]"
-                                                        aria-label="Jam selesai"
-                                                    >
-                                                        <option value="">-</option>
-                                                        <option
-                                                            v-for="j in jamOptions"
-                                                            :key="`js-${item.key}-${j}`"
-                                                            :value="j"
-                                                            :disabled="item.row.jam_mulai && j < Number(item.row.jam_mulai)"
-                                                        >
-                                                            {{ j }}
-                                                        </option>
-                                                    </select>
-                                                </div>
-                                            </td>
-
-                                            <!-- Durasi (Auto JP) -->
-                                            <td class="py-4 px-2.5 text-center pt-5">
-                                                <span
-                                                    v-if="computeDurasiJp(item.row.jam_mulai, item.row.jam_selesai)"
-                                                    class="inline-flex items-center px-2.5 py-1 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-extrabold whitespace-nowrap"
+                                        <!-- Jam Ke ... s.d. ... -->
+                                        <td class="py-2.5 px-2">
+                                            <div v-if="item.row._isNew || editingRowKey === item.key" class="flex items-center gap-1">
+                                                <select
+                                                    v-model="item.row.jam_mulai"
+                                                    @change="onJamMulaiChange(item.row)"
+                                                    class="w-11 px-1 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                                    aria-label="Jam mulai"
                                                 >
-                                                    {{ computeDurasiJp(item.row.jam_mulai, item.row.jam_selesai) }} JP
-                                                </span>
-                                                <span v-else class="text-slate-400 font-medium">-</span>
-                                            </td>
+                                                    <option value="">-</option>
+                                                    <option v-for="j in jamOptions" :key="`jm-${item.key}-${j}`" :value="j">{{ j }}</option>
+                                                </select>
+                                                <span class="text-[10px] font-bold text-slate-400">-</span>
+                                                <select
+                                                    v-model="item.row.jam_selesai"
+                                                    @change="onJamSelesaiChange(item.row)"
+                                                    class="w-11 px-1 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                                    aria-label="Jam selesai"
+                                                >
+                                                    <option value="">-</option>
+                                                    <option
+                                                        v-for="j in jamOptions"
+                                                        :key="`js-${item.key}-${j}`"
+                                                        :value="j"
+                                                        :disabled="item.row.jam_mulai && j < Number(item.row.jam_mulai)"
+                                                    >
+                                                        {{ j }}
+                                                    </option>
+                                                </select>
+                                            </div>
+                                            <span v-else class="text-xs font-bold text-slate-800 whitespace-nowrap">
+                                                {{ item.row.jam_mulai ? `Jam ${item.row.jam_mulai}${item.row.jam_selesai && item.row.jam_selesai !== item.row.jam_mulai ? ` - ${item.row.jam_selesai}` : ''}` : '-' }}
+                                            </span>
+                                        </td>
 
-                                            <!-- Guru (Inline Dropdown / Manual) -->
-                                            <td class="py-3.5 px-3">
+                                        <!-- Durasi (Auto JP) -->
+                                        <td class="py-2.5 px-1.5 text-center">
+                                            <span
+                                                v-if="computeDurasiJp(item.row.jam_mulai, item.row.jam_selesai)"
+                                                class="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-200 text-[10.5px] font-extrabold whitespace-nowrap"
+                                            >
+                                                {{ computeDurasiJp(item.row.jam_mulai, item.row.jam_selesai) }} JP
+                                            </span>
+                                            <span v-else class="text-slate-400 font-medium">-</span>
+                                        </td>
+
+                                        <!-- Guru -->
+                                        <td class="py-2.5 px-2">
+                                            <template v-if="item.row._isNew || editingRowKey === item.key">
                                                 <select
                                                     v-if="!item.row.useManualGuru"
                                                     :value="item.row.employee_id"
                                                     @change="onGuruSelectChange(item.row, $event.target.value)"
-                                                    class="w-full px-2.5 py-2.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600 min-h-[40px]"
+                                                    class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
                                                 >
-                                                    <option value="">-- Pilih Guru --</option>
+                                                    <option value="">-- Pilih --</option>
                                                     <option v-for="emp in employees" :key="emp.id" :value="emp.id">
                                                         {{ emp.name }}
                                                     </option>
@@ -997,178 +1085,311 @@ onUnmounted(() => {
                                                         type="text"
                                                         placeholder="Nama guru..."
                                                         @input="!item.row._isNew && (item.row._dirty = true)"
-                                                        @blur="!item.row._isNew && saveExistingRow(item.row, false)"
                                                         @keydown.enter.prevent="handleSaveClick(item)"
-                                                        class="w-full px-2.5 py-2.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600 min-h-[40px]"
+                                                        class="w-full min-w-0 px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
                                                     />
                                                     <button
                                                         type="button"
                                                         @click="switchBackToEmployeeSelect(item.row)"
-                                                        class="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
+                                                        class="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
                                                         title="Pilih dari daftar pegawai"
                                                     >
-                                                        <span class="material-symbols-outlined text-[16px]">list</span>
+                                                        <span class="material-symbols-outlined text-[15px]">list</span>
                                                     </button>
                                                 </div>
-                                            </td>
+                                            </template>
+                                            <span v-else class="block text-xs font-semibold text-slate-800 break-words leading-snug">
+                                                {{ getRowGuruLabel(item.row) }}
+                                            </span>
+                                        </td>
 
-                                            <!-- Mapel -->
-                                            <td class="py-3.5 px-3">
-                                                <input
-                                                    v-model="item.row.mapel"
-                                                    type="text"
-                                                    list="kbm-mapel-suggestions"
-                                                    placeholder="Pilih / isi mapel..."
-                                                    @input="!item.row._isNew && (item.row._dirty = true)"
-                                                    @blur="!item.row._isNew && saveExistingRow(item.row, false)"
-                                                    @keydown.enter.prevent="handleSaveClick(item)"
-                                                    class="w-full px-2.5 py-2.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600 min-h-[40px]"
-                                                />
-                                            </td>
+                                        <!-- Mapel -->
+                                        <td class="py-2.5 px-2">
+                                            <input
+                                                v-if="item.row._isNew || editingRowKey === item.key"
+                                                v-model="item.row.mapel"
+                                                type="text"
+                                                list="kbm-mapel-suggestions"
+                                                placeholder="Pilih / isi mapel..."
+                                                @input="!item.row._isNew && (item.row._dirty = true)"
+                                                @keydown.enter.prevent="handleSaveClick(item)"
+                                                class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                                            />
+                                            <span v-else class="block text-xs font-bold text-slate-900 break-words leading-snug">
+                                                {{ item.row.mapel || '-' }}
+                                            </span>
+                                        </td>
 
-                                            <!-- Materi -->
-                                            <td class="py-3.5 px-3">
+                                        <!-- Materi -->
+                                        <td class="py-2.5 px-2">
+                                            <template v-if="item.row._isNew || editingRowKey === item.key">
                                                 <textarea
                                                     v-model="item.row.materi"
                                                     rows="2"
                                                     placeholder="Isi materi pembelajaran..."
                                                     @input="!item.row._isNew && (item.row._dirty = true)"
-                                                    @blur="!item.row._isNew && saveExistingRow(item.row, false)"
-                                                    class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-600 resize-y min-h-[54px]"
+                                                    class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-800 leading-snug focus:outline-none focus:border-emerald-600 resize-y min-h-[44px]"
                                                 ></textarea>
-                                                <p v-if="item.row._error" class="text-[10.5px] text-rose-600 font-semibold mt-1">
-                                                    {{ item.row._error }}
-                                                </p>
-                                            </td>
+                                            </template>
+                                            <p v-else class="text-xs font-medium text-slate-700 break-words leading-snug whitespace-pre-line">
+                                                {{ item.row.materi || '-' }}
+                                            </p>
+                                            <p v-if="item.row._error" class="text-[10.5px] text-rose-600 font-semibold mt-1">
+                                                {{ item.row._error }}
+                                            </p>
+                                        </td>
 
-                                            <!-- Jumlah Hadir -->
-                                            <td class="py-3.5 px-2.5">
-                                                <div class="flex items-center justify-center gap-1 pt-0.5">
-                                                    <input
-                                                        v-model="item.row.jumlah_hadir"
-                                                        type="number"
-                                                        min="0"
-                                                        max="1000"
-                                                        placeholder="0"
-                                                        @input="item.row._isNew ? (item.row._hadirModified = true) : (item.row._dirty = true)"
-                                                        @blur="!item.row._isNew && saveExistingRow(item.row, false)"
-                                                        @keydown.enter.prevent="handleSaveClick(item)"
-                                                        class="w-16 px-2 py-2.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-center text-slate-900 focus:outline-none focus:border-emerald-600 min-h-[40px]"
-                                                    />
-                                                    <span v-if="activeClassroom.total_siswa > 0" class="text-[11px] font-semibold text-slate-500 whitespace-nowrap">
-                                                        /{{ activeClassroom.total_siswa }}
-                                                    </span>
-                                                </div>
-                                            </td>
+                                        <!-- Jumlah Hadir -->
+                                        <td class="py-2.5 px-1.5 text-center">
+                                            <div v-if="item.row._isNew || editingRowKey === item.key" class="flex items-center justify-center gap-0.5">
+                                                <input
+                                                    v-model="item.row.jumlah_hadir"
+                                                    type="number"
+                                                    min="0"
+                                                    max="1000"
+                                                    placeholder="0"
+                                                    @input="item.row._isNew ? (item.row._hadirModified = true) : (item.row._dirty = true)"
+                                                    @keydown.enter.prevent="handleSaveClick(item)"
+                                                    class="w-12 px-1 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-center text-slate-900 focus:outline-none focus:border-emerald-600"
+                                                />
+                                                <span v-if="activeClassroom.total_siswa > 0" class="text-[10.5px] font-semibold text-slate-400">
+                                                    /{{ activeClassroom.total_siswa }}
+                                                </span>
+                                            </div>
+                                            <span v-else class="text-xs font-bold text-slate-900 whitespace-nowrap">
+                                                {{ item.row.jumlah_hadir ?? '-' }}<span v-if="activeClassroom.total_siswa > 0" class="text-[10.5px] font-medium text-slate-400">/{{ activeClassroom.total_siswa }}</span>
+                                            </span>
+                                        </td>
 
-                                            <!-- Catatan -->
-                                            <td class="py-3.5 px-3">
-                                                <textarea
-                                                    v-model="item.row.catatan"
-                                                    rows="2"
-                                                    placeholder="Catatan opsional..."
-                                                    @input="!item.row._isNew && (item.row._dirty = true)"
-                                                    @blur="!item.row._isNew && saveExistingRow(item.row, false)"
-                                                    class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 leading-relaxed focus:outline-none focus:border-emerald-600 resize-y min-h-[54px]"
-                                                ></textarea>
-                                            </td>
+                                        <!-- Catatan -->
+                                        <td class="py-2.5 px-2">
+                                            <textarea
+                                                v-if="item.row._isNew || editingRowKey === item.key"
+                                                v-model="item.row.catatan"
+                                                rows="2"
+                                                placeholder="Catatan..."
+                                                @input="!item.row._isNew && (item.row._dirty = true)"
+                                                class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 leading-snug focus:outline-none focus:border-emerald-600 resize-y min-h-[44px]"
+                                            ></textarea>
+                                            <p v-else class="text-xs font-medium text-slate-500 break-words leading-snug">
+                                                {{ item.row.catatan || '-' }}
+                                            </p>
+                                        </td>
 
-                                            <!-- Aksi -->
-                                            <td class="py-3.5 px-3 text-center pt-4">
-                                                <div class="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
-                                                    <button
-                                                        type="button"
-                                                        :disabled="item.row._saving"
-                                                        @click="handleSaveClick(item)"
-                                                        :class="[
-                                                            'h-9 px-3 rounded-lg border inline-flex items-center justify-center gap-1 transition-colors cursor-pointer text-[11.5px] font-bold shadow-2xs',
-                                                            item.row._savedNotice
-                                                                ? 'bg-emerald-600 border-emerald-700 text-white'
-                                                                : (!item.row._isNew && item.row._dirty) || (item.row._isNew && hasDraftInput(item.row))
-                                                                    ? 'bg-emerald-900 border-emerald-950 text-yellow-200 hover:bg-emerald-800'
-                                                                    : 'bg-emerald-700 border-emerald-800 text-white hover:bg-emerald-800',
-                                                        ]"
-                                                        :title="item.row._saving ? 'Menyimpan...' : 'Simpan baris'"
-                                                    >
-                                                        <span class="material-symbols-outlined text-[15px]">
-                                                            {{ item.row._saving ? 'sync' : item.row._savedNotice ? 'check_circle' : 'save' }}
-                                                        </span>
-                                                        <span>{{ item.row._saving ? 'Menyimpan...' : item.row._savedNotice ? 'Tersimpan' : 'Simpan' }}</span>
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        @click="handleDeleteRowClick(item)"
-                                                        class="h-9 px-2.5 rounded-lg bg-rose-50 hover:bg-rose-600 border border-rose-200 hover:border-rose-600 text-rose-700 hover:text-white inline-flex items-center justify-center gap-1 transition-colors cursor-pointer text-[11.5px] font-bold"
-                                                        :title="!item.row._isNew || hasDraftInput(item.row) ? 'Hapus semua data di baris ini' : 'Hapus baris ini'"
-                                                    >
-                                                        <span class="material-symbols-outlined text-[15px]">delete</span>
-                                                        <span>Hapus</span>
-                                                    </button>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
+                                        <!-- Aksi (Style Atur Mapel: Edit/Hapus -> Batal/Simpan) -->
+                                        <td class="py-2.5 pl-2 pr-3 text-right">
+                                            <div v-if="confirmDeleteRowKey === item.key" class="inline-flex items-center gap-1">
+                                                <button
+                                                    type="button"
+                                                    :disabled="isDeleting"
+                                                    @click="executeInlineDeleteRow(item)"
+                                                    class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer"
+                                                >
+                                                    {{ isDeleting ? '...' : 'Hapus' }}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    @click="confirmDeleteRowKey = null"
+                                                    class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer"
+                                                >
+                                                    Batal
+                                                </button>
+                                            </div>
+                                            <div v-else-if="item.row._isNew" class="inline-flex items-center justify-end gap-1">
+                                                <button
+                                                    type="button"
+                                                    :disabled="item.row._saving"
+                                                    @click="handleSaveClick(item)"
+                                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-yellow-200 text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                                                    title="Simpan sesi baru"
+                                                >
+                                                    <span class="material-symbols-outlined text-[14px]">{{ item.row._saving ? 'progress_activity' : 'save' }}</span>
+                                                    <span>{{ item.row._saving ? '...' : 'Simpan' }}</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    @click="handleDeleteRowClick(item)"
+                                                    class="w-8 h-8 rounded-lg border border-slate-200 hover:border-rose-300 hover:bg-rose-50 text-slate-500 hover:text-rose-700 inline-flex items-center justify-center cursor-pointer transition-colors"
+                                                    title="Kosongkan / hapus slot"
+                                                >
+                                                    <span class="material-symbols-outlined text-[16px]">delete</span>
+                                                </button>
+                                            </div>
+                                            <div v-else-if="editingRowKey === item.key" class="inline-flex items-center justify-end gap-1">
+                                                <button
+                                                    type="button"
+                                                    :disabled="item.row._saving"
+                                                    @click="cancelEditRow(item)"
+                                                    class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-bold cursor-pointer"
+                                                    title="Batalkan edit"
+                                                >
+                                                    Batal
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    :disabled="item.row._saving"
+                                                    @click="handleSaveClick(item)"
+                                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-yellow-200 text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                                                    title="Simpan perubahan"
+                                                >
+                                                    <span class="material-symbols-outlined text-[14px]">{{ item.row._saving ? 'progress_activity' : 'save' }}</span>
+                                                    <span>{{ item.row._saving ? '...' : 'Simpan' }}</span>
+                                                </button>
+                                            </div>
+                                            <div v-else class="inline-flex items-center justify-end gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    @click="startEditRow(item)"
+                                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:border-emerald-300 hover:bg-emerald-50 text-slate-700 hover:text-emerald-900 text-[11px] font-bold cursor-pointer transition-colors"
+                                                    title="Edit catatan"
+                                                >
+                                                    <span class="material-symbols-outlined text-[15px]">edit</span>
+                                                    <span>Edit</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    @click="confirmDeleteRowKey = item.key"
+                                                    class="w-8 h-8 rounded-lg border border-slate-200 hover:border-rose-300 hover:bg-rose-50 text-slate-500 hover:text-rose-700 inline-flex items-center justify-center cursor-pointer transition-colors"
+                                                    title="Hapus catatan"
+                                                >
+                                                    <span class="material-symbols-outlined text-[17px]">delete</span>
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
                         </div>
 
-                        <!-- MOBILE VIEW: Cards Inline Kelas Aktif (6 Default Baris) -->
+                        <!-- MOBILE VIEW: Cards Inline Kelas Aktif (Style Atur Mapel) -->
                         <div class="md:hidden space-y-3">
                             <div
                                 v-for="item in activeTableRows"
                                 :key="`m-${item.key}`"
                                 :class="[
-                                    'rounded-2xl border-[1.5px] p-4 shadow-xs space-y-3',
-                                    item.row._isNew ? 'border-slate-300/85 bg-white' : 'border-emerald-800/40 bg-white',
+                                    'rounded-2xl border-[1.5px] p-3.5 shadow-xs space-y-2.5 bg-white transition-colors',
+                                    editingRowKey === item.key
+                                        ? 'border-emerald-500 ring-2 ring-emerald-500/15 bg-emerald-50/15'
+                                        : 'border-slate-300/85',
                                 ]"
                             >
+                                <!-- Header Card: Nomor + JP (kiri), Aksi Edit/Hapus atau Batal/Simpan (pojok kanan atas) -->
                                 <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
-                                    <div class="flex items-center gap-2">
-                                        <span class="px-2.5 py-0.5 rounded-md bg-emerald-800 text-white text-xs font-bold">
-                                            No. {{ item.rowNumber }}
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="px-2 py-0.5 rounded-md bg-slate-100 text-[10.5px] font-extrabold text-slate-600">
+                                            #{{ item.rowNumber }}
                                         </span>
                                         <span
                                             v-if="computeDurasiJp(item.row.jam_mulai, item.row.jam_selesai)"
-                                            class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-extrabold"
+                                            class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-200 text-[10.5px] font-extrabold"
                                         >
                                             {{ computeDurasiJp(item.row.jam_mulai, item.row.jam_selesai) }} JP
                                         </span>
                                     </div>
-                                    <div class="flex items-center gap-1.5">
+
+                                    <!-- Aksi Pojok Kanan Atas -->
+                                    <div v-if="item.row._isNew" class="flex items-center gap-1.5 shrink-0">
                                         <button
                                             type="button"
                                             :disabled="item.row._saving"
                                             @click="handleSaveClick(item)"
-                                            :class="[
-                                                'inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors',
-                                                item.row._savedNotice
-                                                    ? 'bg-emerald-600 text-white'
-                                                    : 'bg-emerald-800 hover:bg-emerald-900 text-yellow-200',
-                                            ]"
+                                            class="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-yellow-200 text-[11px] font-bold cursor-pointer disabled:opacity-60"
                                         >
-                                            <span class="material-symbols-outlined text-[15px]">
-                                                {{ item.row._saving ? 'sync' : item.row._savedNotice ? 'check_circle' : 'save' }}
-                                            </span>
-                                            <span>{{ item.row._saving ? 'Menyimpan...' : item.row._savedNotice ? 'Tersimpan' : 'Simpan' }}</span>
+                                            <span class="material-symbols-outlined text-[15px]">{{ item.row._saving ? 'progress_activity' : 'save' }}</span>
+                                            <span>{{ item.row._saving ? '...' : 'Simpan' }}</span>
                                         </button>
                                         <button
                                             type="button"
                                             @click="handleDeleteRowClick(item)"
-                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 border border-rose-200 hover:border-rose-600 text-rose-700 hover:text-white text-xs font-bold cursor-pointer transition-colors"
+                                            class="w-8 h-8 rounded-lg border border-rose-200 bg-rose-50/70 text-rose-600 flex items-center justify-center cursor-pointer"
+                                            title="Kosongkan / hapus slot"
                                         >
-                                            <span class="material-symbols-outlined text-[15px]">delete</span>
-                                            <span>Hapus</span>
+                                            <span class="material-symbols-outlined text-[16px]">delete</span>
+                                        </button>
+                                    </div>
+                                    <div v-else-if="editingRowKey === item.key" class="flex items-center gap-1.5 shrink-0">
+                                        <button
+                                            type="button"
+                                            :disabled="item.row._saving"
+                                            @click="cancelEditRow(item)"
+                                            class="px-2.5 h-8 rounded-lg border border-slate-300 bg-white text-slate-700 text-[11px] font-bold cursor-pointer"
+                                        >
+                                            Batal
+                                        </button>
+                                        <button
+                                            type="button"
+                                            :disabled="item.row._saving"
+                                            @click="handleSaveClick(item)"
+                                            class="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-yellow-200 text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                                        >
+                                            <span class="material-symbols-outlined text-[15px]">{{ item.row._saving ? 'progress_activity' : 'save' }}</span>
+                                            <span>{{ item.row._saving ? '...' : 'Simpan' }}</span>
+                                        </button>
+                                    </div>
+                                    <div v-else class="flex items-center gap-1.5 shrink-0">
+                                        <button
+                                            type="button"
+                                            @click="startEditRow(item)"
+                                            class="w-8 h-8 rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:text-emerald-800 flex items-center justify-center cursor-pointer"
+                                            title="Edit catatan"
+                                        >
+                                            <span class="material-symbols-outlined text-[16px]">edit</span>
+                                        </button>
+                                        <button
+                                            v-if="confirmDeleteRowKey !== item.key"
+                                            type="button"
+                                            @click="confirmDeleteRowKey = item.key"
+                                            class="w-8 h-8 rounded-lg border border-rose-200 bg-rose-50/70 text-rose-600 flex items-center justify-center cursor-pointer"
+                                            title="Hapus catatan"
+                                        >
+                                            <span class="material-symbols-outlined text-[16px]">delete</span>
                                         </button>
                                     </div>
                                 </div>
 
-                                <div class="grid grid-cols-2 gap-2.5">
+                                <!-- Body Mobile: View Mode vs Edit/New Mode -->
+                                <div v-if="!item.row._isNew && editingRowKey !== item.key" class="space-y-2 text-xs">
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <div>
+                                            <span class="block text-[10px] font-bold uppercase text-slate-400">Jam Ke</span>
+                                            <p class="font-bold text-slate-900 mt-0.5">
+                                                {{ item.row.jam_mulai ? `Jam ${item.row.jam_mulai}${item.row.jam_selesai && item.row.jam_selesai !== item.row.jam_mulai ? ` - ${item.row.jam_selesai}` : ''}` : '-' }}
+                                            </p>
+                                        </div>
+                                        <div>
+                                            <span class="block text-[10px] font-bold uppercase text-slate-400">Jml Hadir</span>
+                                            <p class="font-bold text-slate-900 mt-0.5">
+                                                {{ item.row.jumlah_hadir ?? '-' }}<span v-if="activeClassroom.total_siswa > 0" class="text-slate-400 font-medium"> / {{ activeClassroom.total_siswa }}</span>
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <div>
+                                            <span class="block text-[10px] font-bold uppercase text-slate-400">Mapel</span>
+                                            <p class="font-extrabold text-slate-900 mt-0.5 break-words">{{ item.row.mapel || '-' }}</p>
+                                        </div>
+                                        <div>
+                                            <span class="block text-[10px] font-bold uppercase text-slate-400">Guru</span>
+                                            <p class="font-semibold text-slate-800 mt-0.5 break-words">{{ getRowGuruLabel(item.row) }}</p>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <span class="block text-[10px] font-bold uppercase text-slate-400">Materi</span>
+                                        <p class="font-medium text-slate-700 mt-0.5 break-words whitespace-pre-line">{{ item.row.materi || '-' }}</p>
+                                    </div>
+                                    <div v-if="item.row.catatan">
+                                        <span class="block text-[10px] font-bold uppercase text-slate-400">Catatan</span>
+                                        <p class="font-medium text-slate-500 mt-0.5 break-words">{{ item.row.catatan }}</p>
+                                    </div>
+                                </div>
+
+                                <div v-else class="grid grid-cols-2 gap-2.5">
                                     <div class="col-span-2">
                                         <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Jam Ke s.d. Jam Ke</label>
                                         <div class="flex items-center gap-1.5">
                                             <select
                                                 v-model="item.row.jam_mulai"
-                                                @change="onJamMulaiChange(item.row); !item.row._isNew && saveExistingRow(item.row, false);"
+                                                @change="onJamMulaiChange(item.row)"
                                                 class="flex-1 px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900"
                                             >
                                                 <option value="">-</option>
@@ -1177,7 +1398,7 @@ onUnmounted(() => {
                                             <span class="text-xs font-bold text-slate-600">s.d.</span>
                                             <select
                                                 v-model="item.row.jam_selesai"
-                                                @change="onJamSelesaiChange(item.row); !item.row._isNew && saveExistingRow(item.row, false);"
+                                                @change="onJamSelesaiChange(item.row)"
                                                 class="flex-1 px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900"
                                             >
                                                 <option value="">-</option>
@@ -1211,7 +1432,6 @@ onUnmounted(() => {
                                                 type="text"
                                                 placeholder="Ketik nama guru..."
                                                 @input="!item.row._isNew && (item.row._dirty = true)"
-                                                @blur="!item.row._isNew && saveExistingRow(item.row, false)"
                                                 class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900"
                                             />
                                             <button type="button" @click="switchBackToEmployeeSelect(item.row)" class="p-2 rounded-lg bg-slate-100 text-slate-600">
@@ -1228,7 +1448,6 @@ onUnmounted(() => {
                                             list="kbm-mapel-suggestions"
                                             placeholder="Mapel..."
                                             @input="!item.row._isNew && (item.row._dirty = true)"
-                                            @blur="!item.row._isNew && saveExistingRow(item.row, false)"
                                             class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900"
                                         />
                                     </div>
@@ -1242,7 +1461,6 @@ onUnmounted(() => {
                                             type="number"
                                             min="0"
                                             @input="item.row._isNew ? (item.row._hadirModified = true) : (item.row._dirty = true)"
-                                            @blur="!item.row._isNew && saveExistingRow(item.row, false)"
                                             class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900"
                                         />
                                     </div>
@@ -1254,7 +1472,6 @@ onUnmounted(() => {
                                             rows="2"
                                             placeholder="Materi pembelajaran..."
                                             @input="!item.row._isNew && (item.row._dirty = true)"
-                                            @blur="!item.row._isNew && saveExistingRow(item.row, false)"
                                             class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-900 leading-relaxed"
                                         ></textarea>
                                     </div>
@@ -1266,9 +1483,29 @@ onUnmounted(() => {
                                             type="text"
                                             placeholder="Catatan opsional..."
                                             @input="!item.row._isNew && (item.row._dirty = true)"
-                                            @blur="!item.row._isNew && saveExistingRow(item.row, false)"
                                             class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-900"
                                         />
+                                    </div>
+                                </div>
+
+                                <div v-if="confirmDeleteRowKey === item.key" class="flex items-center justify-between gap-2 pt-2 border-t border-rose-100">
+                                    <span class="text-[11px] font-bold text-rose-700">Hapus catatan ini?</span>
+                                    <div class="flex items-center gap-1.5">
+                                        <button
+                                            type="button"
+                                            @click="confirmDeleteRowKey = null"
+                                            class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+                                        >
+                                            Batal
+                                        </button>
+                                        <button
+                                            type="button"
+                                            :disabled="isDeleting"
+                                            @click="executeInlineDeleteRow(item)"
+                                            class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold cursor-pointer"
+                                        >
+                                            {{ isDeleting ? '...' : 'Ya, Hapus' }}
+                                        </button>
                                     </div>
                                 </div>
 
