@@ -917,74 +917,76 @@ onUnmounted(() => {
                         </div>
                     </div>
 
-                    <!-- Toggle Tanggal (Style Agenda) -->
-                    <div class="flex flex-wrap items-center gap-2">
-                        <div class="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1 gap-1">
-                            <button
-                                type="button"
-                                @click="shiftDate(-1)"
-                                class="w-8 h-8 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 text-slate-700 hover:text-emerald-900 flex items-center justify-center cursor-pointer transition-colors"
-                                title="Hari sebelumnya"
-                                aria-label="Hari sebelumnya"
-                            >
-                                <span class="material-symbols-outlined text-[18px]">chevron_left</span>
-                            </button>
+                    <!-- Tanggal (kiri di desktop, tengah di mobile) + Filter Kelas (samping kanan di desktop) -->
+                    <div class="flex flex-col md:flex-row md:items-center gap-3">
+                        <div class="flex flex-wrap items-center justify-center md:justify-start gap-2 shrink-0">
+                            <div class="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1 gap-1">
+                                <button
+                                    type="button"
+                                    @click="shiftDate(-1)"
+                                    class="w-8 h-8 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 text-slate-700 hover:text-emerald-900 flex items-center justify-center cursor-pointer transition-colors"
+                                    title="Hari sebelumnya"
+                                    aria-label="Hari sebelumnya"
+                                >
+                                    <span class="material-symbols-outlined text-[18px]">chevron_left</span>
+                                </button>
 
-                            <div
-                                @click="openDatePicker"
-                                class="relative px-3 h-8 rounded-lg text-xs font-extrabold text-slate-800 hover:bg-white transition-colors cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-1.5"
-                                title="Klik untuk memilih tanggal lain"
-                            >
-                                <span class="material-symbols-outlined text-[16px] text-emerald-700">calendar_month</span>
-                                <span>{{ formattedSelectedDate }}</span>
-                                <input
-                                    ref="dateInputRef"
-                                    v-model="currentDate"
-                                    type="date"
-                                    @change="navigateDate(currentDate)"
-                                    class="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
-                                    aria-label="Pilih tanggal jurnal KBM"
-                                />
+                                <div
+                                    @click="openDatePicker"
+                                    class="relative px-3 h-8 rounded-lg text-xs font-extrabold text-slate-800 hover:bg-white transition-colors cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-1.5"
+                                    title="Klik untuk memilih tanggal lain"
+                                >
+                                    <span class="material-symbols-outlined text-[16px] text-emerald-700">calendar_month</span>
+                                    <span>{{ formattedSelectedDate }}</span>
+                                    <input
+                                        ref="dateInputRef"
+                                        v-model="currentDate"
+                                        type="date"
+                                        @change="navigateDate(currentDate)"
+                                        class="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+                                        aria-label="Pilih tanggal jurnal KBM"
+                                    />
+                                </div>
+
+                                <button
+                                    type="button"
+                                    @click="shiftDate(1)"
+                                    class="w-8 h-8 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 text-slate-700 hover:text-emerald-900 flex items-center justify-center cursor-pointer transition-colors"
+                                    title="Hari berikutnya"
+                                    aria-label="Hari berikutnya"
+                                >
+                                    <span class="material-symbols-outlined text-[18px]">chevron_right</span>
+                                </button>
                             </div>
 
                             <button
+                                v-if="currentDate !== todayDate"
                                 type="button"
-                                @click="shiftDate(1)"
-                                class="w-8 h-8 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 text-slate-700 hover:text-emerald-900 flex items-center justify-center cursor-pointer transition-colors"
-                                title="Hari berikutnya"
-                                aria-label="Hari berikutnya"
+                                @click="navigateDate(todayDate)"
+                                class="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold text-emerald-900 cursor-pointer transition-colors"
                             >
-                                <span class="material-symbols-outlined text-[18px]">chevron_right</span>
+                                Hari Ini
                             </button>
                         </div>
 
-                        <button
-                            v-if="currentDate !== todayDate"
-                            type="button"
-                            @click="navigateDate(todayDate)"
-                            class="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold text-emerald-900 cursor-pointer transition-colors"
-                        >
-                            Hari Ini
-                        </button>
-                    </div>
-
-                    <!-- Filter Kelas Chip / Tab Kecil (Di Atas Toolbar Tabel) -->
-                    <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">Kelas:</span>
-                        <button
-                            v-for="cls in classroomsInUnit"
-                            :key="cls.id"
-                            type="button"
-                            @click="selectedClassroomId = cls.id"
-                            :class="[
-                                'inline-flex items-center px-3.5 py-1.5 rounded-full text-xs transition-all cursor-pointer border',
-                                Number(activeClassroom?.id) === Number(cls.id)
-                                    ? 'bg-emerald-900 text-yellow-200 border-emerald-950 font-bold shadow-2xs'
-                                    : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300 font-semibold',
-                            ]"
-                        >
-                            <span>{{ cls.name }}</span>
-                        </button>
+                        <!-- Filter Kelas Chip / Tab Kecil -->
+                        <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">Kelas:</span>
+                            <button
+                                v-for="cls in classroomsInUnit"
+                                :key="cls.id"
+                                type="button"
+                                @click="selectedClassroomId = cls.id"
+                                :class="[
+                                    'inline-flex items-center px-3.5 py-1.5 rounded-full text-xs transition-all cursor-pointer border',
+                                    Number(activeClassroom?.id) === Number(cls.id)
+                                        ? 'bg-emerald-900 text-yellow-200 border-emerald-950 font-bold shadow-2xs'
+                                        : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300 font-semibold',
+                                ]"
+                            >
+                                <span>{{ cls.name }}</span>
+                            </button>
+                        </div>
                     </div>
 
                     <!-- Toolbar Kelas Aktif (Sederhana & Menekankan Nama Kelas) -->
