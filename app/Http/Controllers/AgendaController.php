@@ -41,8 +41,8 @@ class AgendaController extends Controller
         $agendas = [];
         if (Schema::hasTable('agendas')) {
             $agendas = Agenda::query()
-                ->orderBy('start_date')
-                ->orderBy('time_start')
+                ->orderByDesc('start_date')
+                ->orderByDesc('time_start')
                 ->orderByDesc('id')
                 ->get()
                 ->map(fn (Agenda $agenda): array => $this->formatAgenda($agenda))

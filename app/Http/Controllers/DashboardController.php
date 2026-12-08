@@ -2,12 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\AcademicYear;
 use App\Models\Agenda;
-use App\Models\Department;
-use App\Models\Employee;
-use App\Models\Student;
-use App\Models\StudentAcademicRecord;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -36,6 +31,11 @@ class DashboardController extends Controller
         12 => 'Des',
     ];
 
+    public function __construct(
+        private readonly StatisticsController $statisticsController
+    ) {
+    }
+
     /**
      * Display the Beranda dashboard with synced agenda, info, student, and employee statistics.
      */
@@ -44,8 +44,8 @@ class DashboardController extends Controller
         return Inertia::render('Dashboard', [
             'upcomingAgendas' => $this->getUpcomingAgendas(),
             'announcements' => $this->getAnnouncements(),
-            'studentStats' => $this->getStudentStats(),
-            'employeeStats' => $this->getEmployeeStats(),
+            'studentStats' => $this->statisticsController->getDashboardStudentSummary(),
+            'employeeStats' => $this->statisticsController->getDashboardEmployeeSummary(),
         ]);
     }
 
@@ -73,13 +73,7 @@ class DashboardController extends Controller
         $today = Carbon::today()->toDateString();
 
         return Agenda::query()
-            ->where(function ($query) use ($today): void {
-                $query->whereDate('end_date', '>=', $today)
-                    ->orWhere(function ($sub) use ($today): void {
-                        $sub->whereNull('end_date')
-                            ->whereDate('start_date', '>=', $today);
-                    });
-            })
+            ->whereDate('start_date', '>', $today)
             ->orderBy('start_date')
             ->orderByDesc('is_full_day')
             ->orderBy('time_start')
@@ -150,161 +144,5 @@ class DashboardController extends Controller
             ])
             ->values()
             ->all();
-    }
-
-    /**
-     * Build active student statistics synchronized with StudentStatistics.
-     *
-     * @return array{academicYear: ?string, educationUnits: array<int, string>, students: array<int, array{id: int, jk: string, unit: string, unit_pesantren: string, program: string}>}
-     */
-    private function getStudentStats(): array
-    {
-        $educationUnits = Schema::hasTable('departments')
-            ? Department::satuanPendidikanUnits()
-            : [
-                'SDIT Ulil Albab',
-                'SMP IT TQ Ulil Albab',
-                'PPTQ Ulil Albab',
-                'SMA IT UAGS',
-            ];
-
-        if (! Schema::hasTable('students')) {
-            return [
-                'academicYear' => null,
-                'educationUnits' => $educationUnits,
-                'students' => [],
-            ];
-        }
-
-        $currentYear = Schema::hasTable('academic_years')
-            ? (AcademicYear::current() ?? AcademicYear::query()->orderByDesc('name')->first())
-            : null;
-        $academicYearName = $currentYear?->name;
-
-        $matchingYearIds = $academicYearName && Schema::hasTable('academic_years')
-            ? AcademicYear::query()->where('name', $academicYearName)->pluck('id')->all()
-            : [];
-
-        $students = [];
-
-        if (! empty($matchingYearIds) && Schema::hasTable('student_academic_records')) {
-            $students = StudentAcademicRecord::query()
-                ->join('students', 'students.id', '=', 'student_academic_records.student_id')
-                ->whereIn('student_academic_records.academic_year_id', $matchingYearIds)
-                ->where('student_academic_records.student_status', 'aktif')
-                ->select([
-                    'students.id as id',
-                    'students.jk as jk',
-                    DB::raw('COALESCE(student_academic_records.unit, students.unit) as unit'),
-                    'students.unit_pesantren as unit_pesantren',
-                    DB::raw('COALESCE(student_academic_records.program, students.program) as program'),
-                ])
-                ->get()
-                ->unique('id')
-                ->map(fn (object $row): array => [
-                    'id' => (int) $row->id,
-                    'jk' => strtoupper(trim((string) ($row->jk ?? ''))),
-                    'unit' => (string) ($row->unit ?? ''),
-                    'unit_pesantren' => (string) ($row->unit_pesantren ?? ''),
-                    'program' => (string) ($row->program ?? ''),
-                ])
-                ->values()
-                ->all();
-        } else {
-            $students = Student::query()
-                ->where(function ($query): void {
-                    $query->whereNull('status_siswa')
-                        ->orWhereRaw('LOWER(status_siswa) = ?', ['aktif']);
-                })
-                ->get(['id', 'jk', 'unit', 'unit_pesantren', 'program'])
-                ->map(fn (Student $student): array => [
-                    'id' => (int) $student->id,
-                    'jk' => strtoupper(trim((string) ($student->jk ?? ''))),
-                    'unit' => (string) ($student->unit ?? ''),
-                    'unit_pesantren' => (string) ($student->unit_pesantren ?? ''),
-                    'program' => (string) ($student->program ?? ''),
-                ])
-                ->values()
-                ->all();
-        }
-
-        return [
-            'academicYear' => $academicYearName,
-            'educationUnits' => $educationUnits,
-            'students' => $students,
-        ];
-    }
-
-    /**
-     * Build employee statistics synchronized with StatisticsController::staffIndex.
-     *
-     * @return array{total: int, active: int, inactive: int, genderL: int, genderP: int, unitPositions: array<int, array{unit: string, total: int}>, employmentTypes: array<int, array{type: string, total: int}>}
-     */
-    private function getEmployeeStats(): array
-    {
-        if (! Schema::hasTable('employees')) {
-            return [
-                'total' => 0,
-                'active' => 0,
-                'inactive' => 0,
-                'genderL' => 0,
-                'genderP' => 0,
-                'unitPositions' => [],
-                'employmentTypes' => [],
-            ];
-        }
-
-        $employees = Employee::query()->get(['id', 'jk', 'status_keaktifan']);
-        $total = $employees->count();
-        $active = $employees
-            ->filter(fn (Employee $employee): bool => strtolower(trim((string) ($employee->status_keaktifan ?? 'aktif'))) === 'aktif')
-            ->count();
-        $inactive = $total - $active;
-        $genderL = $employees->filter(fn (Employee $employee): bool => strtoupper(trim((string) $employee->jk)) === 'L')->count();
-        $genderP = $employees->filter(fn (Employee $employee): bool => strtoupper(trim((string) $employee->jk)) === 'P')->count();
-
-        $unitPositions = Schema::hasTable('employee_positions')
-            ? DB::table('employee_positions')
-                ->select('unit_kerja', DB::raw('COUNT(DISTINCT employee_id) as total'))
-                ->whereNotNull('unit_kerja')
-                ->where('unit_kerja', '!=', '')
-                ->groupBy('unit_kerja')
-                ->orderByDesc('total')
-                ->limit(4)
-                ->get()
-                ->map(fn (object $row): array => [
-                    'unit' => (string) $row->unit_kerja,
-                    'total' => (int) $row->total,
-                ])
-                ->values()
-                ->all()
-            : [];
-
-        $employmentTypes = Schema::hasTable('employee_positions')
-            ? DB::table('employee_positions')
-                ->select('jenis_kepegawaian', DB::raw('COUNT(DISTINCT employee_id) as total'))
-                ->whereNotNull('jenis_kepegawaian')
-                ->where('jenis_kepegawaian', '!=', '')
-                ->groupBy('jenis_kepegawaian')
-                ->orderByDesc('total')
-                ->limit(3)
-                ->get()
-                ->map(fn (object $row): array => [
-                    'type' => (string) $row->jenis_kepegawaian,
-                    'total' => (int) $row->total,
-                ])
-                ->values()
-                ->all()
-            : [];
-
-        return [
-            'total' => $total,
-            'active' => $active,
-            'inactive' => $inactive,
-            'genderL' => $genderL,
-            'genderP' => $genderP,
-            'unitPositions' => $unitPositions,
-            'employmentTypes' => $employmentTypes,
-        ];
     }
 }

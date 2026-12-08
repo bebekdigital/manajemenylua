@@ -428,4 +428,194 @@ class StatisticsController extends Controller
             'employmentTypeStats' => $employmentTypes,
         ]);
     }
+
+    /**
+     * Build active student summary synchronized directly with StudentStatistics.
+     *
+     * @return array{academicYear: ?string, educationUnits: array<int, string>, students: array<int, array{id: int, jk: string, unit: string, unit_pesantren: ?string, program: string}>}
+     */
+    public function getDashboardStudentSummary(): array
+    {
+        $educationUnits = Schema::hasTable('departments')
+            ? Department::satuanPendidikanUnits()
+            : [
+                'SDIT Ulil Albab',
+                'SMP IT TQ Ulil Albab',
+                'PPTQ Ulil Albab',
+                'SMA IT UAGS',
+            ];
+
+        if (! Schema::hasTable('students')) {
+            return [
+                'academicYear' => null,
+                'educationUnits' => $educationUnits,
+                'students' => [],
+            ];
+        }
+
+        $allAcademicYears = AcademicYear::all(['id', 'name', 'semester', 'start_date', 'end_date'])
+            ->sortBy([
+                ['name', 'desc'],
+                ['semester', 'asc'],
+            ])
+            ->values();
+
+        $currentYear = AcademicYear::current() ?? $allAcademicYears->first();
+        $selectedYearName = $currentYear?->name;
+
+        $matchingYears = $selectedYearName
+            ? $allAcademicYears->filter(fn (AcademicYear $y): bool => $y->name === $selectedYearName)
+            : collect();
+
+        $matchingYearIds = $matchingYears->pluck('id')->all();
+        $selectedEndDate = $matchingYears->max('end_date')
+            ? (is_string($matchingYears->max('end_date')) ? $matchingYears->max('end_date') : $matchingYears->max('end_date')->format('Y-m-d'))
+            : null;
+        $selectedStartDate = $matchingYears->min('start_date')
+            ? (is_string($matchingYears->min('start_date')) ? $matchingYears->min('start_date') : $matchingYears->min('start_date')->format('Y-m-d'))
+            : null;
+
+        $studentsQuery = Student::query();
+
+        if (! empty($matchingYearIds)) {
+            $studentsQuery->where(function ($query) use ($matchingYearIds, $selectedStartDate, $selectedEndDate): void {
+                $query->whereHas('academicRecords', function ($sub) use ($matchingYearIds): void {
+                    $sub->whereIn('academic_year_id', $matchingYearIds);
+                });
+
+                if (! empty($selectedStartDate) && ! empty($selectedEndDate)) {
+                    $query->orWhere(function ($sub) use ($selectedStartDate, $selectedEndDate): void {
+                        $sub->whereNotNull('tanggal_diterima')
+                            ->whereBetween('tanggal_diterima', [$selectedStartDate, $selectedEndDate]);
+                    });
+                }
+            });
+        }
+
+        $students = $studentsQuery
+            ->with([
+                'academicRecords' => function ($query) use ($matchingYearIds): void {
+                    if (! empty($matchingYearIds)) {
+                        $query->whereIn('academic_year_id', $matchingYearIds)->with('classroom:id,name,unit,jenjang,grade');
+                    } else {
+                        $query->latest('id')->limit(1)->with('classroom:id,name,unit,jenjang,grade');
+                    }
+                },
+                'currentRecord.classroom',
+            ])
+            ->get()
+            ->map(function (Student $student) use ($selectedEndDate): ?array {
+                $record = $student->academicRecords->first() ?: $student->currentRecord;
+
+                $masterStatus = strtolower(trim((string) ($student->status_keaktifan ?: 'aktif')));
+                $recordKet = $record?->ket_tidak_aktif;
+
+                $lulusBelumTerjadi = $masterStatus === 'lulus'
+                    && $student->tanggal_lulus
+                    && $selectedEndDate
+                    && $student->tanggal_lulus->format('Y-m-d') > $selectedEndDate;
+
+                $isInactive = ! $lulusBelumTerjadi && (
+                    $masterStatus === 'tidak aktif'
+                    || str_contains($masterStatus, 'tidak')
+                    || $masterStatus === 'lulus'
+                    || (! empty($recordKet) && strcasecmp($recordKet, 'aktif') !== 0)
+                );
+
+                if ($isInactive) {
+                    return null;
+                }
+
+                return [
+                    'id' => (int) $student->id,
+                    'jk' => strtoupper(trim((string) ($student->jk ?? ''))),
+                    'unit' => (string) ($record?->unit ?? $student->unit ?? $record?->classroom?->unit ?? '-'),
+                    'unit_pesantren' => $record?->unit_pesantren ?? $student->unit_pesantren,
+                    'program' => (string) ($record?->program ?: ($student->getAttribute('program') ?: 'Umum')),
+                ];
+            })
+            ->filter()
+            ->values()
+            ->all();
+
+        return [
+            'academicYear' => $selectedYearName,
+            'educationUnits' => $educationUnits,
+            'students' => $students,
+        ];
+    }
+
+    /**
+     * Build employee summary synchronized directly with StaffStatistics.
+     *
+     * @return array{total: int, active: int, inactive: int, genderL: int, genderP: int, unitPositions: array<int, array{unit: string, total: int}>, employmentTypes: array<int, array{type: string, total: int}>}
+     */
+    public function getDashboardEmployeeSummary(): array
+    {
+        if (! Schema::hasTable('employees')) {
+            return [
+                'total' => 0,
+                'active' => 0,
+                'inactive' => 0,
+                'genderL' => 0,
+                'genderP' => 0,
+                'unitPositions' => [],
+                'employmentTypes' => [],
+            ];
+        }
+
+        $employeeCollection = Employee::query()->get(['id', 'jk', 'status_keaktifan']);
+        $totalEmployees = $employeeCollection->count();
+        $activeEmployees = $employeeCollection
+            ->filter(fn (Employee $e): bool => strtolower(trim((string) ($e->status_keaktifan ?? 'aktif'))) === 'aktif')
+            ->count();
+        $inactiveEmployees = $totalEmployees - $activeEmployees;
+
+        $genderL = $employeeCollection->filter(fn (Employee $e): bool => strtoupper(trim((string) $e->jk)) === 'L')->count();
+        $genderP = $employeeCollection->filter(fn (Employee $e): bool => strtoupper(trim((string) $e->jk)) === 'P')->count();
+
+        $unitPositions = Schema::hasTable('employee_positions')
+            ? DB::table('employee_positions')
+                ->select('unit_kerja', DB::raw('COUNT(DISTINCT employee_id) as total'))
+                ->whereNotNull('unit_kerja')
+                ->where('unit_kerja', '!=', '')
+                ->groupBy('unit_kerja')
+                ->orderByDesc('total')
+                ->limit(4)
+                ->get()
+                ->map(fn (object $row): array => [
+                    'unit' => (string) $row->unit_kerja,
+                    'total' => (int) $row->total,
+                ])
+                ->values()
+                ->all()
+            : [];
+
+        $employmentTypes = Schema::hasTable('employee_positions')
+            ? DB::table('employee_positions')
+                ->select('jenis_kepegawaian', DB::raw('COUNT(DISTINCT employee_id) as total'))
+                ->whereNotNull('jenis_kepegawaian')
+                ->where('jenis_kepegawaian', '!=', '')
+                ->groupBy('jenis_kepegawaian')
+                ->orderByDesc('total')
+                ->limit(3)
+                ->get()
+                ->map(fn (object $row): array => [
+                    'type' => (string) $row->jenis_kepegawaian,
+                    'total' => (int) $row->total,
+                ])
+                ->values()
+                ->all()
+            : [];
+
+        return [
+            'total' => $totalEmployees,
+            'active' => $activeEmployees,
+            'inactive' => $inactiveEmployees,
+            'genderL' => $genderL,
+            'genderP' => $genderP,
+            'unitPositions' => $unitPositions,
+            'employmentTypes' => $employmentTypes,
+        ];
+    }
 }
