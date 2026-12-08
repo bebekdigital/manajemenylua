@@ -12,7 +12,6 @@ use App\Models\Student;
 use App\Models\StudentAcademicRecord;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
@@ -114,10 +113,8 @@ class PembelajaranController extends Controller
             };
         }
 
-        $studentsCacheKey = "pembelajaran_students_{$scope}_ta_{$selectedAcademicYearId}_v".Student::cacheVersion();
-
         // Fetch students with their academic records & multi-classroom pivots for the selected TA
-        $students = Cache::remember($studentsCacheKey, 120, fn () => Student::with($eagerLoads)
+        $students = Student::with($eagerLoads)
             ->select([
                 'id',
                 'nisn',
@@ -191,7 +188,8 @@ class PembelajaranController extends Controller
                     ])->values()->all(),
                 ];
             })
-            ->values());
+            ->values()
+            ->all();
 
         $programs = Schema::hasTable('school_programs')
             ? SchoolProgram::orderBy('name')->pluck('name')->toArray()
