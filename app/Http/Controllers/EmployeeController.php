@@ -57,7 +57,7 @@ class EmployeeController extends Controller
             : (AcademicYear::current() ?? AcademicYear::first());
 
         $query = Employee::with([
-            'records.document',
+            'records',
             'positions',
             'educationHistories',
             'trainingHistories',
