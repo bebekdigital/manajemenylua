@@ -99,7 +99,7 @@ class EmployeeController extends Controller
         };
 
         return Inertia::render('Staff', [
-            'employees' => Inertia::defer($employeesResolver),
+            'employees' => $employeesResolver(),
             'isTeacher' => $isSelfScope,
             'dataScope' => $dataScope,
             'permissions' => [

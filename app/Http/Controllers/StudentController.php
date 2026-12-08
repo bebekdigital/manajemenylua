@@ -98,7 +98,7 @@ class StudentController extends Controller
         $cacheKey = 'students_directory_list_v'.Student::cacheVersion();
 
         return Inertia::render('Students', [
-            'students' => Inertia::defer(fn (): array => Cache::remember($cacheKey, 180, fn (): array => Student::with([
+            'students' => Cache::remember($cacheKey, 180, fn (): array => Student::with([
                 'siblings',
                 'currentRecord.classroom',
             ])
@@ -192,7 +192,7 @@ class StudentController extends Controller
                     ];
                 })
                 ->values()
-                ->all())),
+                ->all()),
             'permissions' => $permissions,
             'educationUnits' => fn () => Department::satuanPendidikanUnits(),
         ]);

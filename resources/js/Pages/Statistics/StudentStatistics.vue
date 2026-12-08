@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, defineAsyncComponent } from 'vue';
-import { Head, router, Deferred } from '@inertiajs/vue3';
+import { Head, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 const StudentDomicileMap = defineAsyncComponent(() => import('./Partials/StudentDomicileMap.vue'));
 const StudentSchoolOriginChart = defineAsyncComponent(() => import('./Partials/StudentSchoolOriginChart.vue'));
@@ -1175,25 +1175,6 @@ const displayedNewStudents = computed(() => {
             </div>
 
             <!-- ============================================================ -->
-            <!-- KONTEN STATISTIK (DEFERRED + SKELETON)                       -->
-            <!-- ============================================================ -->
-            <Deferred :data="['students', 'allStudents', 'studentsPerClass']">
-                <template #fallback>
-                    <div class="space-y-5 animate-pulse">
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                            <div class="h-24 rounded-2xl bg-slate-100 border border-slate-200"></div>
-                            <div class="h-24 rounded-2xl bg-slate-100 border border-slate-200"></div>
-                        </div>
-                        <div class="h-72 rounded-3xl bg-slate-100 border border-slate-200"></div>
-                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                            <div class="h-56 rounded-3xl bg-slate-100 border border-slate-200"></div>
-                            <div class="h-56 rounded-3xl bg-slate-100 border border-slate-200"></div>
-                        </div>
-                    </div>
-                </template>
-
-            <div>
-            <!-- ============================================================ -->
             <!-- 2 CARD STATISTIK UTAMA: SISWA AKTIF & SISWA BARU             -->
             <!-- ============================================================ -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mb-5">
@@ -1808,8 +1789,6 @@ const displayedNewStudents = computed(() => {
                 :unit="activeUnitLabel"
                 :is-all-time="isAllTime"
             />
-            </div>
-            </Deferred>
         </div>
     </div>
 </template>

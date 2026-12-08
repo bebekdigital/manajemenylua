@@ -135,10 +135,12 @@ class StatisticsController extends Controller
             });
         };
 
+        $periodData = $resolvePeriodData();
+
         return Inertia::render('Statistics/StudentStatistics', [
-            'students' => Inertia::defer(fn (): array => $resolvePeriodData()['students']),
-            'allStudents' => Inertia::defer($resolveAllStudentsChart),
-            'studentsPerClass' => Inertia::defer(fn (): array => $resolvePeriodData()['studentsPerClass']),
+            'students' => $periodData['students'],
+            'allStudents' => $resolveAllStudentsChart(),
+            'studentsPerClass' => $periodData['studentsPerClass'],
             'educationUnits' => fn () => Department::satuanPendidikanUnits(),
             'selectedAcademicYear' => $selectedYearData,
             'currentAcademicYear' => $currentYear ? [
@@ -364,11 +366,13 @@ class StatisticsController extends Controller
             return $cachedStaffData = Cache::remember($empCacheKey, 180, fn (): array => $this->buildStaffStatisticsPayload());
         };
 
+        $staffData = $resolveStaffData();
+
         return Inertia::render('Statistics/EmployeeStatistics', [
-            'employees' => Inertia::defer(fn (): array => $resolveStaffData()['employees']),
-            'metrics' => Inertia::defer(fn (): array => $resolveStaffData()['metrics']),
-            'unitStats' => Inertia::defer(fn (): array => $resolveStaffData()['unitStats']),
-            'employmentTypeStats' => Inertia::defer(fn (): array => $resolveStaffData()['employmentTypeStats']),
+            'employees' => $staffData['employees'],
+            'metrics' => $staffData['metrics'],
+            'unitStats' => $staffData['unitStats'],
+            'employmentTypeStats' => $staffData['employmentTypeStats'],
         ]);
     }
 

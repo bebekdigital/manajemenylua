@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
-import { Head, Link, Deferred } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import {
     BADGE_COLORS,
@@ -764,25 +764,6 @@ const maxEducationCount = computed(() => Math.max(...educationBreakdown.value.ma
             </div>
 
             <!-- ============================================================ -->
-            <!-- KONTEN STATISTIK PEGAWAI (DEFERRED + SKELETON)               -->
-            <!-- ============================================================ -->
-            <Deferred :data="['employees', 'metrics', 'unitStats', 'employmentTypeStats']">
-                <template #fallback>
-                    <div class="space-y-5 animate-pulse">
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                            <div class="h-24 rounded-2xl bg-slate-100 border border-slate-200"></div>
-                            <div class="h-24 rounded-2xl bg-slate-100 border border-slate-200"></div>
-                        </div>
-                        <div class="h-72 rounded-3xl bg-slate-100 border border-slate-200"></div>
-                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                            <div class="h-56 rounded-3xl bg-slate-100 border border-slate-200"></div>
-                            <div class="h-56 rounded-3xl bg-slate-100 border border-slate-200"></div>
-                        </div>
-                    </div>
-                </template>
-
-            <div>
-            <!-- ============================================================ -->
             <!-- 2 CARD STATISTIK UTAMA (IDENTIK DENGAN STUDENT STATISTICS)   -->
             <!-- ============================================================ -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mb-5">
@@ -1300,8 +1281,6 @@ const maxEducationCount = computed(() => Math.max(...educationBreakdown.value.ma
                     </div>
                 </div>
             </div>
-            </div>
-            </Deferred>
         </div>
     </div>
 </template>

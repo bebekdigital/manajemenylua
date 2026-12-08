@@ -1,6 +1,6 @@
 <script setup>
 import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue';
-import { Head, usePage, Link, Deferred } from '@inertiajs/vue3';
+import { Head, usePage, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import StudentToolbar from '@/Components/Students/StudentToolbar.vue';
 import StudentTable from '@/Components/Students/StudentTable.vue';
@@ -853,15 +853,7 @@ const downloadTemplate = async () => {
                         </span>
                     </div>
 
-                    <!-- Daftar Card Siswa (Deferred) -->
-                    <Deferred data="students">
-                        <template #fallback>
-                            <div class="space-y-3 animate-pulse">
-                                <div v-for="n in 5" :key="n" class="h-20 rounded-2xl bg-slate-100 border border-slate-200"></div>
-                            </div>
-                        </template>
-
-                        <div>
+                    <!-- Daftar Card Siswa -->
                     <div v-if="paginatedStudents.length > 0" class="space-y-3">
                         <Link
                             v-for="student in paginatedStudents"
@@ -988,8 +980,6 @@ const downloadTemplate = async () => {
                             Menampilkan {{ ((currentPage - 1) * perPage) + 1 }} - {{ Math.min(currentPage * perPage, filteredStudents.length) }} dari {{ filteredStudents.length }} siswa
                         </div>
                     </div>
-                        </div>
-                    </Deferred>
                 </div>
 
                 <!-- Bottom Sheet / Modal Filter Mobile untuk Siswa (Teleport ke body agar di atas Floating Bottom Nav) -->
@@ -1490,27 +1480,18 @@ const downloadTemplate = async () => {
                     @reset-filters="onResetFilters"
                 />
 
-                <!-- Table Desktop (Deferred) -->
-                <Deferred data="students">
-                    <template #fallback>
-                        <div class="bg-white rounded-2xl border border-slate-200 p-6 space-y-3 animate-pulse">
-                            <div class="h-8 bg-slate-100 rounded-xl w-full"></div>
-                            <div v-for="n in 8" :key="n" class="h-12 bg-slate-100/80 rounded-xl w-full"></div>
-                        </div>
-                    </template>
-
-                    <StudentTable
-                        :students="paginatedStudents"
-                        :current-page="currentPage"
-                        :per-page="perPage"
-                        :total-entries="totalEntries"
-                        :sort-by="sortBy"
-                        :sort-direction="sortDirection"
-                        @update:per-page="onPerPageChange"
-                        @page-change="onPageChange"
-                        @sort-change="onSortChange"
-                    />
-                </Deferred>
+                <!-- Table Desktop -->
+                <StudentTable
+                    :students="paginatedStudents"
+                    :current-page="currentPage"
+                    :per-page="perPage"
+                    :total-entries="totalEntries"
+                    :sort-by="sortBy"
+                    :sort-direction="sortDirection"
+                    @update:per-page="onPerPageChange"
+                    @page-change="onPageChange"
+                    @sort-change="onSortChange"
+                />
             </div>
         </div>
 

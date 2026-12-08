@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue';
-import { Head, Link, usePage, Deferred } from '@inertiajs/vue3';
+import { Head, Link, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import StaffToolbar from '@/Components/Staff/StaffToolbar.vue';
 import StaffTable from '@/Components/Staff/StaffTable.vue';
@@ -628,15 +628,7 @@ function onPageChange(p) {
                         </span>
                     </div>
 
-                    <!-- Daftar Card Pegawai (Deferred) -->
-                    <Deferred data="employees">
-                        <template #fallback>
-                            <div class="space-y-3 animate-pulse">
-                                <div v-for="n in 5" :key="n" class="h-20 rounded-2xl bg-slate-100 border border-slate-200"></div>
-                            </div>
-                        </template>
-
-                        <div>
+                    <!-- Daftar Card Pegawai -->
                     <div v-if="paginatedEmployees.length > 0" class="space-y-3">
                         <Link
                             v-for="emp in paginatedEmployees"
@@ -762,8 +754,6 @@ function onPageChange(p) {
                             Menampilkan {{ ((currentPage - 1) * perPage) + 1 }} - {{ Math.min(currentPage * perPage, filteredEmployees.length) }} dari {{ filteredEmployees.length }} pegawai
                         </div>
                     </div>
-                        </div>
-                    </Deferred>
                 </div>
 
                 <!-- Bottom Sheet / Modal Filter Mobile untuk Jenjang & Unit (Teleport ke body agar di atas Floating Bottom Nav) -->
@@ -1130,28 +1120,19 @@ function onPageChange(p) {
                     @reset-filters="onResetFilters"
                 />
 
-                <!-- Desktop Table (Deferred) -->
-                <Deferred data="employees">
-                    <template #fallback>
-                        <div class="bg-white rounded-2xl border border-slate-200 p-6 space-y-3 animate-pulse">
-                            <div class="h-8 bg-slate-100 rounded-xl w-full"></div>
-                            <div v-for="n in 8" :key="n" class="h-12 bg-slate-100/80 rounded-xl w-full"></div>
-                        </div>
-                    </template>
-
-                    <StaffTable
-                        :employees="paginatedEmployees"
-                        :current-page="currentPage"
-                        :per-page="perPage"
-                        :total-entries="totalEntries"
-                        :sort-by="sortBy"
-                        :sort-direction="sortDirection"
-                        :can-update="permissions?.can_update ?? true"
-                        @update:per-page="onPerPageChange"
-                        @page-change="onPageChange"
-                        @sort-change="onSortChange"
-                    />
-                </Deferred>
+                <!-- Desktop Table -->
+                <StaffTable
+                    :employees="paginatedEmployees"
+                    :current-page="currentPage"
+                    :per-page="perPage"
+                    :total-entries="totalEntries"
+                    :sort-by="sortBy"
+                    :sort-direction="sortDirection"
+                    :can-update="permissions?.can_update ?? true"
+                    @update:per-page="onPerPageChange"
+                    @page-change="onPageChange"
+                    @sort-change="onSortChange"
+                />
             </div>
         </div>
 

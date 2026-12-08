@@ -57,4 +57,9 @@ createInertiaApp({
             .use(plugin)
             .mount(el);
     },
+    progress: {
+        color: '#10b981',
+        includeCSS: true,
+        showSpinner: false,
+    },
 });
