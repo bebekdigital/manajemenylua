@@ -7,63 +7,19 @@ defineOptions({
     layout: AppLayout,
 });
 
+const props = defineProps({
+    announcements: {
+        type: Array,
+        default: () => [],
+    },
+});
+
 const searchQuery = ref('');
 const selectedCategory = ref('all');
 
-const announcements = ref([
-    {
-        id: 1,
-        title: 'Pemberitahuan Libur Nasional & Penyesuaian KBM',
-        category: 'Penting',
-        badgeClass: 'bg-rose-50 text-rose-800 border-rose-200',
-        author: 'Sekretariat Yayasan',
-        publishedAt: 'Hari ini, 09:00 WIB',
-        date: '03 Nov 2026',
-        summary: 'Sehubungan dengan hari libur nasional dan cuti bersama, kegiatan belajar mengajar tatap muka diliburkan.',
-        content: 'Diberitahukan kepada seluruh asatidz, pengasuh, dan wali santri Yayasan Li Ulil Albab Karanganyar, bahwa menindaklanjuti ketetapan bersama Kementerian, seluruh kegiatan pembelajaran formal diliburkan mulai tanggal 12 hingga 14 November 2026. Kegiatan pembinaan pondok pesantren dan kepengasuhan tetap berjalan dengan sistem piket.',
-        attachment: 'Surat_Edaran_Libur_Nov2026.pdf',
-        isPinned: true,
-    },
-    {
-        id: 2,
-        title: 'Pemeliharaan Rutin & Pembaruan Sistem Manajemen Data',
-        category: 'Sistem',
-        badgeClass: 'bg-blue-50 text-blue-800 border-blue-200',
-        author: 'Tim IT & Sistem Informasi',
-        publishedAt: '28 Okt 2026, 14:30 WIB',
-        date: '28 Okt 2026',
-        summary: 'Pembaruan server dan database akan dilakukan pada malam hari untuk meningkatkan performa akses e-Rapor dan presensi.',
-        content: 'Kami menginformasikan bahwa sistem manajemen sekolah (data.ulilalbabkra.sch.id) akan menjalani pemeliharaan berkala pada hari Sabtu malam pukul 23:00 - 03:00 WIB. Layanan input nilai dan data siswa mungkin akan mengalami jeda sesaat. Mohon simpan data pekerjaan Anda sebelum rentang waktu tersebut.',
-        attachment: null,
-        isPinned: true,
-    },
-    {
-        id: 3,
-        title: 'Sosialisasi Alur Pengajuan Perizinan dan Cuti Online Pegawai',
-        category: 'Kepegawaian',
-        badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
-        author: 'Bidang SDM Yayasan',
-        publishedAt: '24 Okt 2026',
-        date: '24 Okt 2026',
-        summary: 'Seluruh pengajuan izin sakit, dinas luar, dan cuti tahunan kini wajib diajukan melalui modul Perizinan Pegawai.',
-        content: 'Dalam rangka tertib administrasi dan transparansi hierarki jabatan, seluruh tenaga pendidik dan kependidikan di unit PPTQ, SDIT, dan SMPIT kini dapat mengajukan perizinan secara mandiri melalui menu Data Pegawai > Tab Perizinan. Persetujuan akan langsung diteruskan secara realtime ke akun atasan langsung sesuai struktur organisasi.',
-        attachment: 'Panduan_Pengajuan_Izin_Pegawai.pdf',
-        isPinned: false,
-    },
-    {
-        id: 4,
-        title: 'Jadwal Penilaian Kinerja Guru (PKG) Semester Gasal',
-        category: 'Akademik',
-        badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-        author: 'Bidang Penjaminan Mutu & Akademik',
-        publishedAt: '18 Okt 2026',
-        date: '18 Okt 2026',
-        summary: 'Supervisi kelas dan evaluasi perangkat ajar guru SDIT & SMPIT akan dimulai pekan depan.',
-        content: 'Kegiatan PKG bertujuan meningkatkan standar mutu pembelajaran dan penguasaan kurikulum. Setiap guru diharapkan telah mempersiapkan modul ajar, rubrik penilaian, serta lembar observasi siswa sebelum jadwal visitasi kepala sekolah dan tim penjamin mutu.',
-        attachment: 'Instrumen_PKG_2026.pdf',
-        isPinned: false,
-    },
-]);
+const announcements = computed(() => (
+    Array.isArray(props.announcements) ? props.announcements : []
+));
 
 const categories = ['Penting', 'Akademik', 'Kepegawaian', 'Sistem'];
 

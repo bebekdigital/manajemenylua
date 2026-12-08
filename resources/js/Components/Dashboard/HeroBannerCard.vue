@@ -4,6 +4,13 @@ import { Link, usePage } from '@inertiajs/vue3';
 import PeekingMascot2D from '@/Components/Dashboard/PeekingMascot2D.vue';
 import RidingMascot2D from '@/Components/Dashboard/RidingMascot2D.vue';
 
+const props = defineProps({
+    upcomingAgendas: {
+        type: Array,
+        default: () => [],
+    },
+});
+
 const page = usePage();
 const user = computed(() => page.props.auth?.user || {});
 
@@ -161,19 +168,20 @@ const formattedToday = computed(() => {
     return `Hari ini · ${formatter.format(now.value)}`;
 });
 
-// 2 Agenda Terdekat (Otomatis bergeser halus antara agenda 1 & 2)
-const upcomingAgendas = [
-    {
-        id: 1,
-        title: 'Rapat Koordinasi Bulanan Yayasan',
-        meta: '10 Nov · 08:00 - 10:00 WIB · Ruang Rapat Utama',
-    },
-    {
-        id: 2,
-        title: 'Pelaksanaan Penilaian Tengah Semester',
-        meta: '15 Nov · 07:30 WIB - Selesai · Seluruh Unit',
-    },
-];
+// Agenda Terdekat (Sinkron dari Menu Agenda)
+const agendas = computed(() => {
+    if (Array.isArray(props.upcomingAgendas) && props.upcomingAgendas.length > 0) {
+        return props.upcomingAgendas;
+    }
+
+    return [
+        {
+            id: 'empty-agenda',
+            title: 'Belum ada agenda terdekat',
+            meta: 'Menu Agenda · Klik untuk melihat atau menambah jadwal',
+        },
+    ];
+});
 
 // Mood karakter, diganti bergiliran lewat satu tombol
 const MOOD_OPTIONS = [
@@ -216,10 +224,14 @@ const isSliderPaused = ref(false);
 let agendaSlideInterval = null;
 let preloadTimer = null;
 
-const currentAgenda = computed(() => upcomingAgendas[activeAgendaIndex.value]);
+const currentAgenda = computed(() => agendas.value[activeAgendaIndex.value] ?? agendas.value[0]);
 
 function nextAgenda() {
-    activeAgendaIndex.value = (activeAgendaIndex.value + 1) % upcomingAgendas.length;
+    if (agendas.value.length <= 1) {
+        activeAgendaIndex.value = 0;
+        return;
+    }
+    activeAgendaIndex.value = (activeAgendaIndex.value + 1) % agendas.value.length;
 }
 
 function preloadPreviewBackgrounds() {
@@ -508,10 +520,14 @@ onUnmounted(() => {
                             <Transition name="agenda-slide" mode="out-in">
                                 <div :key="currentAgenda.id" class="min-w-0">
                                     <div class="flex items-center gap-2">
-                                        <!-- Indikator 2 Slide Minimalis -->
-                                        <span class="inline-flex items-center gap-1 shrink-0" aria-hidden="true">
+                                        <!-- Indikator Slide Minimalis -->
+                                        <span
+                                            v-if="agendas.length > 1"
+                                            class="inline-flex items-center gap-1 shrink-0"
+                                            aria-hidden="true"
+                                        >
                                             <span
-                                                v-for="(item, idx) in upcomingAgendas"
+                                                v-for="(item, idx) in agendas"
                                                 :key="item.id"
                                                 :class="[
                                                     'block h-1 rounded-[9999px] transition-all duration-300',

@@ -5,10 +5,41 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import HeroBannerCard from '@/Components/Dashboard/HeroBannerCard.vue';
 import AnnouncementCard from '@/Components/Dashboard/AnnouncementCard.vue';
 import StatistikCard from '@/Components/Dashboard/StatistikCard.vue';
-import DiagramCard from '@/Components/Dashboard/DiagramCard.vue';
+import EmployeeStatistikCard from '@/Components/Dashboard/EmployeeStatistikCard.vue';
 
 defineOptions({
     layout: AppLayout,
+});
+
+defineProps({
+    upcomingAgendas: {
+        type: Array,
+        default: () => [],
+    },
+    announcements: {
+        type: Array,
+        default: () => [],
+    },
+    studentStats: {
+        type: Object,
+        default: () => ({
+            academicYear: null,
+            educationUnits: [],
+            students: [],
+        }),
+    },
+    employeeStats: {
+        type: Object,
+        default: () => ({
+            total: 0,
+            active: 0,
+            inactive: 0,
+            genderL: 0,
+            genderP: 0,
+            unitPositions: [],
+            employmentTypes: [],
+        }),
+    },
 });
 
 const page = usePage();
@@ -27,7 +58,7 @@ const canViewEmployee = computed(() => {
         <!-- Hero Ilustrasi Gedung (SDIT / SMPIT & PPTQ) + Karakter 3D Clay + Sapaan + 2 Agenda Terdekat -->
         <!-- Mobile: Full-bleed menyatu sampai ke topbar | Desktop: Dibungkus kotak rounded di bawah topbar -->
         <div class="md:mb-6">
-            <HeroBannerCard />
+            <HeroBannerCard :upcoming-agendas="upcomingAgendas" />
         </div>
 
         <!-- Konten Utama Bawah Hero (Pada Mobile: melengkung ke atas seperti sheet aplikasi modern) -->
@@ -123,16 +154,19 @@ const canViewEmployee = computed(() => {
                 </div>
             </div>
 
-            <!-- Row: Pengumuman + Statistik + Diagram -->
+            <!-- Row: Pengumuman + Statistik Siswa + Statistik Pegawai -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <div class="md:col-span-1">
-                    <AnnouncementCard />
+                    <AnnouncementCard :announcements="announcements" />
                 </div>
                 <div class="md:col-span-1">
-                    <StatistikCard />
+                    <StatistikCard :student-stats="studentStats" />
                 </div>
                 <div class="md:col-span-1">
-                    <DiagramCard />
+                    <EmployeeStatistikCard
+                        :employee-stats="employeeStats"
+                        :can-view-employee="canViewEmployee"
+                    />
                 </div>
             </div>
         </div>

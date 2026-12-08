@@ -6,6 +6,7 @@ use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\AdministrationController;
 use App\Http\Controllers\AgendaController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\DepartmentPositionController;
 use App\Http\Controllers\EmployeeController;
@@ -113,9 +114,7 @@ Route::middleware('auth')->group(function () {
     // Force Change Password
     Route::post('/auth/force-change-password', [AuthController::class, 'updateForceChangePassword'])->name('password.force_change.update');
 
-    Route::get('/beranda', function () {
-        return Inertia::render('Dashboard');
-    })->name('dashboard');
+    Route::get('/beranda', [DashboardController::class, 'index'])->name('dashboard');
 
     // Menu Topbar Utama (Agenda, Info, Persetujuan)
     Route::get('/agenda', [AgendaController::class, 'index'])->name('agenda');
@@ -128,9 +127,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('/push-subscriptions', [PushSubscriptionController::class, 'destroy'])->name('push-subscriptions.destroy');
     Route::post('/push-subscriptions/test', [PushSubscriptionController::class, 'sendTest'])->name('push-subscriptions.test');
 
-    Route::get('/info', function () {
-        return Inertia::render('Info');
-    })->name('info');
+    Route::get('/info', [DashboardController::class, 'info'])->name('info');
 
     Route::get('/persetujuan', [EmployeePermitController::class, 'approvalsPage'])->name('persetujuan');
 
