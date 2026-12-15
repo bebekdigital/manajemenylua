@@ -6,6 +6,7 @@ import StudentToolbar from '@/Components/Students/StudentToolbar.vue';
 import StudentTable from '@/Components/Students/StudentTable.vue';
 import StudentImportModal from '@/Components/Students/StudentImportModal.vue';
 import StudentPhotoUploadModal from '@/Components/Students/StudentPhotoUploadModal.vue';
+import StudentIjazahUploadModal from '@/Components/Students/StudentIjazahUploadModal.vue';
 import EditDataButton from '@/Components/Shared/EditDataButton.vue';
 import { getGenderBadgeClass, getGenderLabel } from '@/Utils/studentBadges';
 import {
@@ -134,6 +135,7 @@ const isKelolaOpen = ref(false);
 const isMobileFilterDrawerOpen = ref(false);
 const showImportModal = ref(false);
 const showPhotoUploadModal = ref(false);
+const showIjazahUploadModal = ref(false);
 const dismissedFlash = ref(false);
 const showEditDropdown = ref(false);
 const showTemplateDropdown = ref(false);
@@ -1324,6 +1326,23 @@ const downloadTemplate = async () => {
                                     </div>
                                     <span class="material-symbols-outlined text-[18px] text-slate-400 group-hover:text-purple-800 transition-colors shrink-0">chevron_right</span>
                                 </button>
+
+                                <!-- 6. Upload Ijazah Siswa -->
+                                <button
+                                    v-if="permissions.can_update || permissions.can_create"
+                                    type="button"
+                                    @click="isKelolaOpen = false; showIjazahUploadModal = true"
+                                    class="w-full flex items-center gap-3 p-3.5 rounded-2xl border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/50 bg-white transition-all cursor-pointer group shadow-2xs text-left"
+                                >
+                                    <div class="w-10 h-10 rounded-xl bg-sky-50 border border-sky-200/80 flex items-center justify-center text-sky-800 group-hover:bg-sky-100 transition-colors shrink-0">
+                                        <span class="material-symbols-outlined text-[22px]">upload_file</span>
+                                    </div>
+                                    <div class="flex-1 text-left min-w-0">
+                                        <h4 class="text-xs font-bold text-slate-800 group-hover:text-sky-950 truncate">Upload Ijazah</h4>
+                                        <p class="text-[11px] text-slate-500 font-medium truncate mt-0.5">Upload berkas ijazah massal via NISN</p>
+                                    </div>
+                                    <span class="material-symbols-outlined text-[18px] text-slate-400 group-hover:text-sky-800 transition-colors shrink-0">chevron_right</span>
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -1402,6 +1421,16 @@ const downloadTemplate = async () => {
                                 >
                                     <span class="material-symbols-outlined text-[18px] text-emerald-700">add_a_photo</span>
                                     <span>Upload Foto</span>
+                                </button>
+                                <button
+                                    v-if="permissions.can_update || permissions.can_create"
+                                    type="button"
+                                    @click="showIjazahUploadModal = true; showEditDropdown = false"
+                                    class="flex items-center gap-2.5 px-4 py-2.5 text-[13px] font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-900 transition-colors w-full text-left cursor-pointer"
+                                    title="Upload berkas ijazah siswa secara batch berdasarkan NISN"
+                                >
+                                    <span class="material-symbols-outlined text-[18px] text-emerald-700">upload_file</span>
+                                    <span>Upload Ijazah</span>
                                 </button>
                             </div>
                         </div>
@@ -1507,6 +1536,12 @@ const downloadTemplate = async () => {
         <StudentPhotoUploadModal
             :show="showPhotoUploadModal"
             @close="showPhotoUploadModal = false"
+            @success="() => { dismissedFlash = false; }"
+        />
+
+        <StudentIjazahUploadModal
+            :show="showIjazahUploadModal"
+            @close="showIjazahUploadModal = false"
             @success="() => { dismissedFlash = false; }"
         />
 

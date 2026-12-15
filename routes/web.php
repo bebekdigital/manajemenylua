@@ -157,6 +157,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/api/students/mapping/classes', [StudentMappingController::class, 'getClasses'])->name('students.mapping.classes');
     Route::get('/api/students/mapping/students', [StudentMappingController::class, 'getStudents'])->name('students.mapping.students');
     Route::post('/students/upload-photos', [StudentController::class, 'uploadPhotos'])->name('students.upload-photos');
+    Route::post('/students/upload-ijazah', [StudentDocumentController::class, 'uploadIjazah'])->name('students.upload-ijazah');
     Route::get('/students/photo/{filename}', [StudentController::class, 'showPhoto'])->name('students.photo');
     Route::post('/students/{id}/documents', [StudentDocumentController::class, 'store'])->name('students.documents.store');
     Route::get('/students/{id}/documents/{documentId}/preview', [StudentDocumentController::class, 'preview'])->name('students.documents.preview');

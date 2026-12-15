@@ -15,6 +15,256 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class StudentDocumentController extends Controller
 {
     /**
+     * Bulk upload student ijazah files (ZIP or up to 20 individual files) matched by NISN.
+     */
+    public function uploadIjazah(Request $request): RedirectResponse
+    {
+        $this->authorizeStudentAccess('create');
+
+        if ($request->hasFile('zip')) {
+            return $this->handleIjazahZipUpload($request);
+        }
+
+        $request->validate([
+            'files' => ['required', 'array', 'min:1', 'max:20'],
+            'files.*' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
+        ], [
+            'files.required' => 'Pilih minimal 1 berkas ijazah.',
+            'files.max' => 'Maksimal 20 berkas per upload individu. Gunakan mode ZIP untuk jumlah lebih banyak.',
+            'files.*.mimes' => 'Format berkas harus berupa PDF, JPG, JPEG, PNG, atau WEBP.',
+            'files.*.max' => 'Ukuran berkas maksimal 10 MB per file.',
+        ]);
+
+        $uploadedFiles = $request->file('files');
+        $studentsByNisn = Student::query()
+            ->whereNotNull('nisn')
+            ->where('nisn', '!=', '')
+            ->get(['id', 'nisn', 'nama'])
+            ->keyBy('nisn');
+
+        $matched = 0;
+        $unmatched = [];
+
+        foreach ($uploadedFiles as $file) {
+            $originalBaseName = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
+            $matchedStudent = $this->matchStudentByNisnInFilename($originalBaseName, $studentsByNisn);
+
+            if (! $matchedStudent) {
+                $unmatched[] = $file->getClientOriginalName();
+
+                continue;
+            }
+
+            $this->saveIjazahFromLocalPath(
+                $matchedStudent,
+                $file->getRealPath(),
+                $file->getClientOriginalName(),
+                $file->getMimeType()
+            );
+            $matched++;
+        }
+
+        return $this->buildBulkIjazahResponse($matched, count($uploadedFiles), $unmatched);
+    }
+
+    /**
+     * Extract and process ZIP archive containing student ijazah files matched by NISN.
+     */
+    private function handleIjazahZipUpload(Request $request): RedirectResponse
+    {
+        $request->validate([
+            'zip' => ['required', 'file', 'mimes:zip', 'max:102400'],
+        ], [
+            'zip.required' => 'File ZIP wajib diunggah.',
+            'zip.mimes' => 'File harus berformat .zip.',
+            'zip.max' => 'Ukuran ZIP maksimal 100 MB.',
+        ]);
+
+        $zipPath = $request->file('zip')->getRealPath();
+        $zip = new \ZipArchive;
+
+        if ($zip->open($zipPath) !== true) {
+            return back()->with('error', 'File ZIP tidak valid atau rusak.');
+        }
+
+        $allowedExtensions = ['pdf', 'jpg', 'jpeg', 'png', 'webp'];
+        $extractedFiles = [];
+
+        $tmpDir = sys_get_temp_dir().'/student_ijazah_'.uniqid();
+        @mkdir($tmpDir, 0755, true);
+
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $name = $zip->getNameIndex($i);
+            $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+
+            if (str_ends_with($name, '/') || ! in_array($ext, $allowedExtensions, true)) {
+                continue;
+            }
+
+            $basename = basename($name);
+            $tmpPath = $tmpDir.'/'.$basename;
+            file_put_contents($tmpPath, $zip->getFromIndex($i));
+            $extractedFiles[] = ['path' => $tmpPath, 'name' => $basename];
+        }
+
+        $zip->close();
+
+        $studentsByNisn = Student::query()
+            ->whereNotNull('nisn')
+            ->where('nisn', '!=', '')
+            ->get(['id', 'nisn', 'nama'])
+            ->keyBy('nisn');
+
+        $matched = 0;
+        $unmatched = [];
+
+        foreach ($extractedFiles as $fileInfo) {
+            $originalBaseName = pathinfo($fileInfo['name'], PATHINFO_FILENAME);
+            $matchedStudent = $this->matchStudentByNisnInFilename($originalBaseName, $studentsByNisn);
+
+            if (! $matchedStudent) {
+                $unmatched[] = $fileInfo['name'];
+                @unlink($fileInfo['path']);
+
+                continue;
+            }
+
+            $this->saveIjazahFromLocalPath(
+                $matchedStudent,
+                $fileInfo['path'],
+                $fileInfo['name'],
+                @mime_content_type($fileInfo['path']) ?: null
+            );
+            @unlink($fileInfo['path']);
+            $matched++;
+        }
+
+        @rmdir($tmpDir);
+
+        return $this->buildBulkIjazahResponse($matched, count($extractedFiles), $unmatched);
+    }
+
+    /**
+     * Find a student whose NISN is contained in the given filename.
+     *
+     * @param  \Illuminate\Support\Collection<string, Student>  $studentsByNisn
+     */
+    private function matchStudentByNisnInFilename(string $filenameWithoutExt, \Illuminate\Support\Collection $studentsByNisn): ?Student
+    {
+        foreach ($studentsByNisn as $nisn => $student) {
+            if ($nisn !== '' && str_contains($filenameWithoutExt, (string) $nisn)) {
+                return $student;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Store or replace a student's ijazah document from a local temporary file path.
+     */
+    private function saveIjazahFromLocalPath(Student $student, string $sourcePath, string $originalName, ?string $mimeType): void
+    {
+        $existing = StudentDocument::where('student_id', $student->id)
+            ->where('category', 'ijazah')
+            ->latest('id')
+            ->first();
+
+        if ($existing && $existing->file_path && Storage::disk('local')->exists($existing->file_path)) {
+            Storage::disk('local')->delete($existing->file_path);
+        }
+
+        $dupQuery = StudentDocument::where('student_id', $student->id)
+            ->where('category', 'ijazah');
+        if ($existing) {
+            $dupQuery->where('id', '!=', $existing->id);
+        }
+        foreach ($dupQuery->get() as $dup) {
+            if ($dup->file_path && Storage::disk('local')->exists($dup->file_path)) {
+                Storage::disk('local')->delete($dup->file_path);
+            }
+            $dup->delete();
+        }
+
+        $ext = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+        $isImage = ($mimeType && str_starts_with($mimeType, 'image/'))
+            || in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true);
+
+        $directory = "documents/students/{$student->id}";
+
+        if ($isImage) {
+            $randomFileName = Str::random(40).'.jpg';
+            $path = "{$directory}/{$randomFileName}";
+            $absolutePath = Storage::disk('local')->path($path);
+
+            $this->compressAndSaveAsJpeg($sourcePath, $absolutePath, 1600, 1600, 82);
+
+            $storedFileName = pathinfo($originalName, PATHINFO_FILENAME).'.jpg';
+            $storedFileSize = file_exists($absolutePath) ? (int) filesize($absolutePath) : 0;
+            $storedMime = 'image/jpeg';
+        } else {
+            $safeExt = $ext ?: 'pdf';
+            $randomFileName = Str::random(40).'.'.$safeExt;
+            $path = "{$directory}/{$randomFileName}";
+            $absolutePath = Storage::disk('local')->path($path);
+            $dir = dirname($absolutePath);
+            if (! is_dir($dir)) {
+                @mkdir($dir, 0755, true);
+            }
+            @copy($sourcePath, $absolutePath);
+
+            $storedFileName = $originalName;
+            $storedFileSize = file_exists($absolutePath) ? (int) filesize($absolutePath) : 0;
+            $storedMime = $mimeType ?: 'application/pdf';
+        }
+
+        $title = "Ijazah - {$student->nama}";
+
+        if ($existing) {
+            $existing->update([
+                'title' => $title,
+                'file_path' => $path,
+                'file_name' => $storedFileName,
+                'file_size' => $storedFileSize,
+                'mime_type' => $storedMime,
+                'category' => 'ijazah',
+            ]);
+            $existing->touch();
+        } else {
+            StudentDocument::create([
+                'student_id' => $student->id,
+                'category' => 'ijazah',
+                'title' => $title,
+                'file_path' => $path,
+                'file_name' => $storedFileName,
+                'file_size' => $storedFileSize,
+                'mime_type' => $storedMime,
+            ]);
+        }
+    }
+
+    /**
+     * Build bulk ijazah upload flash redirect message.
+     *
+     * @param  array<int, string>  $unmatched
+     */
+    private function buildBulkIjazahResponse(int $matched, int $total, array $unmatched): RedirectResponse
+    {
+        $msg = "{$matched} dari {$total} berkas ijazah berhasil dicocokkan dan disimpan.";
+
+        if (count($unmatched) > 0) {
+            $failedList = implode(', ', array_slice($unmatched, 0, 5));
+            $msg .= ' File tidak cocok: '.$failedList;
+            if (count($unmatched) > 5) {
+                $msg .= ' dan '.(count($unmatched) - 5).' lainnya';
+            }
+            $msg .= '.';
+        }
+
+        return back()->with($matched > 0 ? 'success' : 'error', $msg);
+    }
+
+    /**
      * Upload and save a student document in private storage.
      */
     public function store(Request $request, string $id): RedirectResponse
