@@ -5,6 +5,7 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import TabIdentitas from './Students/Tabs/TabIdentitas.vue';
 import TabAlamat from './Students/Tabs/TabAlamat.vue';
 import TabRegistrasi from './Students/Tabs/TabRegistrasi.vue';
+import TabDokumen from './Students/Tabs/TabDokumen.vue';
 import {
     getGenderBadgeClass,
     getGenderLabel,
@@ -112,6 +113,57 @@ function closeToast() {
 }
 
 provide('showToast', showToast);
+
+// Custom Delete Confirmation Modal State & Methods
+const isDeleteConfirmModalOpen = ref(false);
+const deleteConfirmData = reactive({
+    title: 'Konfirmasi Hapus',
+    message: 'Apakah Anda yakin ingin menghapus data ini?',
+    itemLabel: '',
+    isDeleting: false,
+    onConfirm: null,
+});
+
+function requestDeleteConfirm({ title, message, itemLabel, onConfirm }) {
+    deleteConfirmData.title = title || 'Konfirmasi Hapus';
+    deleteConfirmData.message = message || 'Apakah Anda yakin ingin menghapus data ini?';
+    deleteConfirmData.itemLabel = itemLabel || '';
+    deleteConfirmData.isDeleting = false;
+    deleteConfirmData.onConfirm = onConfirm;
+    isDeleteConfirmModalOpen.value = true;
+}
+
+function handleConfirmDelete() {
+    if (typeof deleteConfirmData.onConfirm === 'function') {
+        deleteConfirmData.isDeleting = true;
+        deleteConfirmData.onConfirm();
+    }
+}
+
+function closeDeleteConfirmModal(force = false) {
+    if (deleteConfirmData.isDeleting && !force) return;
+    deleteConfirmData.isDeleting = false;
+    isDeleteConfirmModalOpen.value = false;
+}
+
+// Preview Modal State & Methods
+const showPreviewModal = ref(false);
+const previewDoc = ref(null);
+
+function openPreview(doc) {
+    if (!doc) return;
+    previewDoc.value = doc;
+    showPreviewModal.value = true;
+}
+
+function closePreviewModal() {
+    showPreviewModal.value = false;
+    previewDoc.value = null;
+}
+
+provide('openPreview', openPreview);
+provide('requestDeleteConfirm', requestDeleteConfirm);
+provide('closeDeleteConfirmModal', closeDeleteConfirmModal);
 
 watch(
     () => [page.props.flash?.success, page.props.flash?.error],
@@ -250,6 +302,7 @@ const tabs = [
     { id: 'keluarga', label: 'Keluarga', icon: 'family_restroom' },
     { id: 'registrasi', label: 'Registrasi', icon: 'how_to_reg' },
     { id: 'kesejahteraan', label: 'Kesejahteraan', icon: 'volunteer_activism' },
+    { id: 'dokumen', label: 'Dokumen', icon: 'folder_shared' },
 ];
 
 function hitungUsia(tanggalLahir) {
@@ -798,8 +851,163 @@ onUnmounted(() => {
                         </div>
                     </div>
                 </div>
+
+                <!-- TAB: Dokumen -->
+                <TabDokumen
+                    v-if="activeTab === 'dokumen'"
+                    :student="student"
+                    :can-edit="canEdit"
+                    :permissions="permissions"
+                />
             </div>
         </div>
+
+        <!-- PREVIEW DOKUMEN MODAL -->
+        <Teleport to="body">
+            <Transition
+                enter-active-class="transition duration-200 ease-out"
+                enter-from-class="opacity-0"
+                enter-to-class="opacity-100"
+                leave-active-class="transition duration-150 ease-in"
+                leave-from-class="opacity-100"
+                leave-to-class="opacity-0"
+            >
+                <div
+                    v-if="showPreviewModal && previewDoc"
+                    class="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-6 bg-black/75 backdrop-blur-xs"
+                    @click.self="closePreviewModal"
+                >
+                    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl h-[85vh] flex flex-col overflow-hidden border border-slate-200">
+                        <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100 bg-slate-50">
+                            <div class="flex items-center gap-2.5 min-w-0 pr-3">
+                                <div class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
+                                    <span class="material-symbols-outlined text-[18px]">
+                                        {{ previewDoc.mime_type?.includes('pdf') ? 'picture_as_pdf' : 'image' }}
+                                    </span>
+                                </div>
+                                <div class="truncate">
+                                    <h3 class="text-xs sm:text-sm font-bold text-slate-900 truncate">{{ previewDoc.title || previewDoc.file_name }}</h3>
+                                    <p class="text-[11px] text-slate-500 truncate">{{ previewDoc.file_name }} • {{ previewDoc.formatted_file_size }}</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <a
+                                    :href="previewDoc.download_url"
+                                    class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-200 hover:bg-slate-100 text-slate-800 transition-colors cursor-pointer"
+                                    title="Unduh Berkas"
+                                >
+                                    <span class="material-symbols-outlined text-[16px]">download</span>
+                                    <span class="hidden sm:inline">Unduh</span>
+                                </a>
+                                <a
+                                    :href="previewDoc.preview_url"
+                                    target="_blank"
+                                    class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 transition-colors cursor-pointer"
+                                    title="Buka Tab Baru"
+                                >
+                                    <span class="material-symbols-outlined text-[16px]">open_in_new</span>
+                                    <span class="hidden sm:inline">Tab Baru</span>
+                                </a>
+                                <button
+                                    type="button"
+                                    @click="closePreviewModal"
+                                    class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors ml-1 cursor-pointer"
+                                    title="Tutup Preview"
+                                >
+                                    <span class="material-symbols-outlined text-[20px]">close</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="flex-1 bg-white overflow-auto p-4 flex items-center justify-center">
+                            <iframe
+                                v-if="previewDoc.mime_type?.includes('pdf')"
+                                :src="previewDoc.preview_url"
+                                class="w-full h-full rounded-xl border border-slate-200 shadow-inner"
+                                title="Pratinjau Dokumen PDF"
+                            ></iframe>
+                            <img
+                                v-else
+                                :src="previewDoc.preview_url"
+                                :alt="previewDoc.title"
+                                class="max-w-full max-h-full object-contain rounded-xl shadow-lg border border-slate-200"
+                            />
+                        </div>
+                    </div>
+                </div>
+            </Transition>
+        </Teleport>
+
+        <!-- MODAL KONFIRMASI HAPUS DOKUMEN -->
+        <Teleport to="body">
+            <Transition
+                enter-active-class="transition ease-out duration-200"
+                enter-from-class="opacity-0"
+                enter-to-class="opacity-100"
+                leave-active-class="transition ease-in duration-150"
+                leave-from-class="opacity-100"
+                leave-to-class="opacity-0"
+            >
+                <div
+                    v-if="isDeleteConfirmModalOpen"
+                    class="fixed inset-0 z-[9998] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+                    @click.self="closeDeleteConfirmModal"
+                >
+                    <div class="w-full max-w-sm sm:max-w-md bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-100 space-y-4 animate-in zoom-in-95 duration-200">
+                        <div class="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 border border-rose-100 flex items-center justify-center mx-auto shadow-2xs">
+                            <span class="material-symbols-outlined text-3xl">delete_forever</span>
+                        </div>
+
+                        <div class="text-center space-y-1.5">
+                            <h3 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">
+                                {{ deleteConfirmData.title }}
+                            </h3>
+                            <p class="text-xs sm:text-sm text-slate-500 leading-relaxed">
+                                {{ deleteConfirmData.message }}
+                            </p>
+                        </div>
+
+                        <div v-if="deleteConfirmData.itemLabel" class="p-3 bg-slate-50 border border-slate-200/80 rounded-2xl text-center">
+                            <span class="text-xs font-semibold text-slate-800 break-words leading-relaxed font-mono">
+                                {{ deleteConfirmData.itemLabel }}
+                            </span>
+                        </div>
+
+                        <div class="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-center">
+                            <p class="text-[11px] font-medium text-amber-800 leading-tight flex items-center justify-center gap-1.5">
+                                <span class="material-symbols-outlined text-[15px] shrink-0">info</span>
+                                <span>Tindakan ini permanen dan tidak dapat dibatalkan.</span>
+                            </p>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3 pt-2">
+                            <button
+                                type="button"
+                                @click="closeDeleteConfirmModal"
+                                :disabled="deleteConfirmData.isDeleting"
+                                class="w-full py-2.5 px-4 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100 font-bold text-xs sm:text-sm transition-all cursor-pointer disabled:opacity-50"
+                            >
+                                Batal
+                            </button>
+                            <button
+                                type="button"
+                                @click="handleConfirmDelete"
+                                :disabled="deleteConfirmData.isDeleting"
+                                class="w-full py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs sm:text-sm shadow-md shadow-rose-600/20 transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
+                            >
+                                <span v-if="deleteConfirmData.isDeleting" class="material-symbols-outlined text-[18px] animate-spin">
+                                    progress_activity
+                                </span>
+                                <span v-else class="material-symbols-outlined text-[18px]">
+                                    delete
+                                </span>
+                                <span>{{ deleteConfirmData.isDeleting ? 'Menghapus...' : 'Ya, Hapus' }}</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </Transition>
+        </Teleport>
 
         <!-- FLOATING TOAST MELAYANG DENGAN PROGRESS BAR MUNDUR -->
         <Teleport to="body">

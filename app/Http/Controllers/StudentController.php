@@ -23,6 +23,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -679,11 +680,19 @@ class StudentController extends Controller
             'can_import' => RolePermission::canAccess($user, 'student_data', 'import'),
         ];
 
-        $studentModel = Student::with([
+        $withRelations = [
             'academicRecords.classroom',
             'academicRecords.academicYear',
             'siblings',
-        ])->where('nisn', $nisn)->orWhere('id', $nisn)->firstOrFail();
+        ];
+        if (Schema::hasTable('student_documents')) {
+            $withRelations[] = 'documents';
+        }
+
+        $studentModel = Student::with($withRelations)
+            ->where('nisn', $nisn)
+            ->orWhere('id', $nisn)
+            ->firstOrFail();
 
         $activeYear = AcademicYear::current();
         $currentRecord = $studentModel->academicRecords->firstWhere('academic_year_id', $activeYear?->id)
@@ -841,6 +850,12 @@ class StudentController extends Controller
                 'no_kip' => $studentModel->no_kip ?? $currentRecord?->no_kip,
                 'nama_di_kip' => $studentModel->nama_di_kip,
             ],
+            'dokumen_kk' => $studentModel->relationLoaded('documents')
+                ? $studentModel->documents->sortByDesc('updated_at')->firstWhere('category', 'kk')
+                : null,
+            'dokumen_ijazah' => $studentModel->relationLoaded('documents')
+                ? $studentModel->documents->sortByDesc('updated_at')->firstWhere('category', 'ijazah')
+                : null,
         ];
 
         return Inertia::render('StudentDetail', [

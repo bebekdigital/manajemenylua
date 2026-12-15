@@ -151,6 +151,11 @@ class Student extends Model
         return $this->hasMany(StudentSibling::class);
     }
 
+    public function documents(): HasMany
+    {
+        return $this->hasMany(StudentDocument::class);
+    }
+
     /**
      * All academic records across all Tahun Ajaran.
      */

@@ -29,6 +29,7 @@ use App\Http\Controllers\SectionController;
 use App\Http\Controllers\StatisticsController;
 use App\Http\Controllers\StudentCompetitionController;
 use App\Http\Controllers\StudentController;
+use App\Http\Controllers\StudentDocumentController;
 use App\Http\Controllers\StudentMappingController;
 use App\Http\Controllers\SubjectController;
 use App\Http\Controllers\TeachingAssignmentController;
@@ -157,6 +158,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/api/students/mapping/students', [StudentMappingController::class, 'getStudents'])->name('students.mapping.students');
     Route::post('/students/upload-photos', [StudentController::class, 'uploadPhotos'])->name('students.upload-photos');
     Route::get('/students/photo/{filename}', [StudentController::class, 'showPhoto'])->name('students.photo');
+    Route::post('/students/{id}/documents', [StudentDocumentController::class, 'store'])->name('students.documents.store');
+    Route::get('/students/{id}/documents/{documentId}/preview', [StudentDocumentController::class, 'preview'])->name('students.documents.preview');
+    Route::get('/students/{id}/documents/{documentId}/download', [StudentDocumentController::class, 'download'])->name('students.documents.download');
+    Route::delete('/students/{id}/documents/{documentId}', [StudentDocumentController::class, 'destroy'])->name('students.documents.destroy');
     Route::get('/students/{nisn}', [StudentController::class, 'show'])->name('students.show');
     Route::match(['put', 'post'], '/students/{id}', [StudentController::class, 'update'])->name('students.update');
 
