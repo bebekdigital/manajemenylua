@@ -214,6 +214,13 @@ const navItems = computed(() => {
     }
 
     if (section === 'akademik') {
+        const user = page.props.auth?.user;
+        const hasAcademicAccess = user?.role === 'superadmin'
+            || Boolean(page.props.auth?.permissions?.can_view_academic ?? user?.can_view_academic ?? true);
+        if (!hasAcademicAccess) {
+            return [];
+        }
+
         return [
             {
                 label: 'Beranda',

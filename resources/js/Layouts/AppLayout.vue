@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 import SidebarNav from '@/Components/Sidebar/SidebarNav.vue';
 import TopNav from '@/Components/TopNav/TopNav.vue';
@@ -62,6 +62,22 @@ const activeRouteLabel = computed(() => {
 
 const pushBanner = ref(null);
 let pushBannerTimer = null;
+
+const accessDeniedMessage = ref('');
+
+watch(
+    () => page.props.flash?.access_denied,
+    (val) => {
+        if (val) {
+            accessDeniedMessage.value = String(val);
+        }
+    },
+    { immediate: true }
+);
+
+function closeAccessDeniedModal() {
+    accessDeniedMessage.value = '';
+}
 
 function dismissPushBanner() {
     if (pushBannerTimer) {
@@ -167,6 +183,47 @@ onBeforeUnmount(() => {
                 </div>
             </div>
         </Transition>
+
+        <!-- Pop-up Fallback Akses Ditolak (saat mengakses route tanpa izin) -->
+        <Teleport to="body">
+            <Transition
+                enter-active-class="transition ease-out duration-200"
+                enter-from-class="opacity-0"
+                enter-to-class="opacity-100"
+                leave-active-class="transition ease-in duration-150"
+                leave-from-class="opacity-100"
+                leave-to-class="opacity-0"
+            >
+                <div
+                    v-if="accessDeniedMessage"
+                    class="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+                    @click.self="closeAccessDeniedModal"
+                >
+                    <div class="w-full max-w-sm sm:max-w-md bg-white rounded-3xl p-6 sm:p-7 shadow-2xl border border-slate-100 space-y-4">
+                        <div class="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 border border-rose-100 flex items-center justify-center mx-auto shadow-2xs">
+                            <span class="material-symbols-outlined text-3xl">lock</span>
+                        </div>
+                        <div class="text-center space-y-1.5">
+                            <h3 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">
+                                Akses Ditolak
+                            </h3>
+                            <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                                {{ accessDeniedMessage }}
+                            </p>
+                        </div>
+                        <div class="pt-2">
+                            <button
+                                type="button"
+                                @click="closeAccessDeniedModal"
+                                class="w-full py-2.5 px-4 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-yellow-200 font-bold text-xs sm:text-sm shadow-xs transition-all cursor-pointer"
+                            >
+                                Mengerti
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </Transition>
+        </Teleport>
     </div>
 </template>
 

@@ -154,6 +154,15 @@ class RolePermission extends Model
                 'parent_group' => 'employee_detail_history',
                 'supported_actions' => ['view', 'create', 'update', 'delete', 'export'],
             ],
+            // Kategori: Akademik (Menu Akademik)
+            [
+                'group' => 'academic_menu',
+                'name' => 'Menu Akademik',
+                'category' => 'Akademik',
+                'description' => 'Akses menu Akademik (Pembelajaran, Jurnal KBM, Jurnal Halaqah, Daftar Kelas, Daftar Halaqah) pada sidebar dan navigasi.',
+                'parent_group' => null,
+                'supported_actions' => ['view', 'create', 'update', 'delete'],
+            ],
             // Kategori: Pengaturan Master (Tab Akademik)
             [
                 'group' => 'setting_academic',
@@ -328,6 +337,8 @@ class RolePermission extends Model
             $canonicalGroup = 'employee_positions';
         } elseif ($group === 'employee_documents') {
             $canonicalGroup = 'employee_documents';
+        } elseif (in_array($group, ['academic_menu', 'pembelajaran', 'akademik'])) {
+            $canonicalGroup = 'academic_menu';
         } elseif (in_array($group, ['academic', 'setting_academic', 'portal_academic'])) {
             $canonicalGroup = 'setting_academic';
         } elseif (in_array($group, ['organization', 'setting_organization', 'portal_organization', 'unit_bidang'])) {
@@ -666,6 +677,18 @@ class RolePermission extends Model
                 'create' => false,
                 'update' => false,
                 'delete' => false,
+                'export' => false,
+                'import' => false,
+            ];
+        }
+
+        // Modul Menu Akademik (Sidebar & Submenu Pembelajaran)
+        if ($group === 'academic_menu') {
+            return [
+                'view' => true,
+                'create' => true,
+                'update' => true,
+                'delete' => $isSDM || str_contains($lowerRole, 'kepala') || str_contains($lowerRole, 'kurikulum'),
                 'export' => false,
                 'import' => false,
             ];

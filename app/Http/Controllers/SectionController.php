@@ -209,6 +209,13 @@ class SectionController extends Controller
             }
         }
 
+        // Validasi akses khusus Menu Akademik
+        if ($slug === 'akademik' && ! RolePermission::canAccess($request->user(), 'academic_menu', 'view')) {
+            return redirect()
+                ->route('dashboard')
+                ->with('access_denied', 'Anda tidak memiliki hak akses untuk membuka Menu Akademik. Silakan hubungi Superadmin apabila memerlukan akses.');
+        }
+
         return redirect($primarySubmenuRoutes[$slug]);
     }
 }

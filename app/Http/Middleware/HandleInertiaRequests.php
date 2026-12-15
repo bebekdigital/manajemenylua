@@ -44,6 +44,7 @@ class HandleInertiaRequests extends Middleware
                     'user' => null,
                     'permissions' => [
                         'can_view_employee' => false,
+                        'can_view_academic' => false,
                     ],
                 ],
                 'pending_approvals_count' => 0,
@@ -54,12 +55,14 @@ class HandleInertiaRequests extends Middleware
                 'flash' => [
                     'success' => fn () => $request->session()->get('success'),
                     'error' => fn () => $request->session()->get('error'),
+                    'access_denied' => fn () => $request->session()->get('access_denied'),
                     'import_summary' => fn () => $request->session()->get('import_summary'),
                 ],
             ];
         }
 
         $canViewEmployee = RolePermission::canAccess($user, 'employee_detail_history', 'view');
+        $canViewAcademic = RolePermission::canAccess($user, 'academic_menu', 'view');
         $emp = $user->employeeProfile();
         if ($emp) {
             $emp->loadMissing(['positions', 'currentPosition']);
@@ -88,9 +91,11 @@ class HandleInertiaRequests extends Middleware
                     'jabatan' => $resolvedJabatan,
                     'must_change_password' => (bool) ($user->must_change_password ?? false),
                     'can_view_employee' => $canViewEmployee,
+                    'can_view_academic' => $canViewAcademic,
                 ],
                 'permissions' => [
                     'can_view_employee' => $canViewEmployee,
+                    'can_view_academic' => $canViewAcademic,
                 ],
             ],
             'pending_approvals_count' => fn () => $user->getCachedPendingPermitApprovalsCount(),
@@ -101,6 +106,7 @@ class HandleInertiaRequests extends Middleware
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
+                'access_denied' => fn () => $request->session()->get('access_denied'),
                 'import_summary' => fn () => $request->session()->get('import_summary'),
             ],
         ];

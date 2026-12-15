@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureAcademicMenuAccess;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\TrackUserActivity;
 use Illuminate\Foundation\Application;
@@ -14,6 +15,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->alias([
+            'academic.access' => EnsureAcademicMenuAccess::class,
+        ]);
+
         $middleware->web(append: [
             HandleInertiaRequests::class,
             TrackUserActivity::class,

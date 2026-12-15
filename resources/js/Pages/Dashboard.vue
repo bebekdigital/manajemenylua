@@ -49,6 +49,13 @@ const canViewEmployee = computed(() => {
     if (user.role === 'superadmin') return true;
     return Boolean(page.props.auth?.permissions?.can_view_employee ?? user.can_view_employee ?? false);
 });
+
+const canViewAcademic = computed(() => {
+    const user = page.props.auth?.user;
+    if (!user) return false;
+    if (user.role === 'superadmin') return true;
+    return Boolean(page.props.auth?.permissions?.can_view_academic ?? user.can_view_academic ?? true);
+});
 </script>
 
 <template>
@@ -121,6 +128,7 @@ const canViewEmployee = computed(() => {
 
                     <!-- 4. Section: Akademik (Langsung ke Pembelajaran) -->
                     <Link
+                        v-if="canViewAcademic"
                         href="/pembelajaran/perangkat"
                         class="flex flex-col items-center group cursor-pointer text-center"
                     >

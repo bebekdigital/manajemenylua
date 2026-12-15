@@ -21,6 +21,13 @@ const canViewEmployee = computed(() => {
     if (user.role === 'superadmin') return true;
     return Boolean(page.props.auth?.permissions?.can_view_employee ?? user.can_view_employee ?? false);
 });
+
+const canViewAcademic = computed(() => {
+    const user = page.props.auth?.user;
+    if (!user) return false;
+    if (user.role === 'superadmin') return true;
+    return Boolean(page.props.auth?.permissions?.can_view_academic ?? user.can_view_academic ?? true);
+});
 </script>
 
 <template>
@@ -156,10 +163,10 @@ const canViewEmployee = computed(() => {
             </div>
 
             <!-- Garis Pemisah Kategori -->
-            <div class="h-[1px] bg-emerald-800/80 mx-2"></div>
+            <div v-if="canViewAcademic" class="h-[1px] bg-emerald-800/80 mx-2"></div>
 
             <!-- Category: AKADEMIK -->
-            <div>
+            <div v-if="canViewAcademic">
                 <div class="px-3 pb-1 text-[10.5px] font-medium text-emerald-200/70 tracking-wider uppercase">
                     Akademik
                 </div>
