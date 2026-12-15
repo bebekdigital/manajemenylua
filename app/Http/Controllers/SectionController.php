@@ -109,6 +109,14 @@ class SectionController extends Controller
                     'badge' => 'Portal Eksternal',
                     'external' => true,
                 ],
+                [
+                    'title' => 'Presensi',
+                    'subtitle' => 'Portal presensi kehadiran siswa dan pegawai Yayasan Li Ulil Albab.',
+                    'icon' => 'fact_check',
+                    'href' => 'https://presensiulilalbab.com/',
+                    'badge' => 'Portal Eksternal',
+                    'external' => true,
+                ],
             ],
         ],
         'akademik' => [

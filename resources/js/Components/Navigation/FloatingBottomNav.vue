@@ -210,6 +210,13 @@ const navItems = computed(() => {
                 active: false,
                 external: true,
             },
+            {
+                label: 'Presensi',
+                href: 'https://presensiulilalbab.com/',
+                icon: 'fact_check',
+                active: false,
+                external: true,
+            },
         ];
     }
 

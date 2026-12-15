@@ -159,6 +159,12 @@ const canViewAcademic = computed(() => {
                         label="Aset"
                         :external="true"
                     />
+                    <SidebarMenuItem
+                        href="https://presensiulilalbab.com/"
+                        icon="fact_check"
+                        label="Presensi"
+                        :external="true"
+                    />
                 </ul>
             </div>
 
