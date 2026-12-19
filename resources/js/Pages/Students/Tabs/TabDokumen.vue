@@ -52,13 +52,12 @@ const dokumenSiswaList = computed(() => {
         {
             id: 'ijazah',
             no: 2,
-            nama: 'Ijazah',
-            keterangan: props.student.sekolah_asal
-                ? `Sekolah Asal: ${props.student.sekolah_asal}`
-                : 'Berkas Ijazah / Surat Keterangan Lulus jenjang sebelumnya',
+            nama: 'Ijazah Jenjang Ini',
+            keterangan: [props.student.jenjang, props.student.unit].filter(Boolean).join(' • ')
+                || 'Berkas Ijazah jenjang dan unit pendidikan ini',
             document: props.student.dokumen_ijazah || null,
             uploadCategory: 'ijazah',
-            uploadTitle: `Ijazah - ${props.student.nama}`,
+            uploadTitle: `Ijazah Jenjang Ini - ${props.student.nama}`,
             icon: 'school',
         },
     ];
